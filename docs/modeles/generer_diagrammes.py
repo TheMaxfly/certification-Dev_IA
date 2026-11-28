@@ -25,19 +25,23 @@ from layout import (
     Boite,
     Colonne,
     Lien,
-    ancres,
+    ancres_du_lien,
+    placer_etiquettes,
     route,
+    texte_etiquette,
     verifier_disposition,
 )
 
 ICI = Path(__file__).resolve().parent
 
 # ------------------------------------------------------------- perimetre ---
-# Planche 1 : le coeur d'identite et les tables TYPEES des 4 sources.
-# Volontairement absentes (note portee sur la planche) : le schema `bench.*`
-# (module 06, experimental), les tables et vues RAG heritage
-# (`rag_*`, `manga.ms_reviews`) et les tables `*_stg` / `*_stage` heritage,
-# qui sont du staging deguise en table applicative.
+# Planche 1 : le coeur d'identite, les tables TYPEES des 4 sources, le
+# referentiel de genres et les personnages (module 08). Les tables de `manga`
+# absentes sont declarees dans EXCLUES_PLANCHE1, avec leur motif. Le schema
+# `bench` n'est pas dessine : il porte la recherche (corpus versionnes,
+# fragments, vecteurs, registre des encodages, jeu d'evaluation, mesures), lue
+# par les modules 05, 10 et 11 — pas le referentiel du bloc 1 que ces planches
+# decrivent.
 PLANCHE1 = {
     "coeur": ["manga.work_identity", "manga.volume_identity"],
     "journal": ["manga.match_decision", "manga.v_match_current", "manga.llm_avis"],
@@ -69,7 +73,64 @@ PLANCHE1 = {
     # decrit pas une source, il decrit le VOCABULAIRE CIBLE vers lequel les
     # libelles bruts des sources sont ramenes.
     "genre": ["manga.genre_ref", "manga.genre_mapping"],
+    # Personnages (module 08, migration 015) : une fiche par source, sans moyeu
+    # d'identite. `character_work` designe une serie d'une source par le couple
+    # (oeuvre_source, oeuvre_id), SANS contrainte : trait pointille.
+    "perso": [
+        "manga.characters",
+        "manga.character_forms",
+        "manga.character_work",
+        "manga.character_descriptions",
+    ],
 }
+
+# Le perimetre est DECLARE : toute table de `manga` est dessinee (PLANCHE1) ou
+# exclue ici, avec son motif — jamais ni l'un ni l'autre. Le generateur refuse
+# d'ecrire si une table manque (`verifier_perimetre`), et la tache `statique`
+# rejoue la meme regle (`tester_modeles.py`).
+MOTIF_RAG = "heritage du corpus RAG"
+MOTIF_STAGING = "staging herite reste dans manga, sans role applicatif"
+EXCLUES_PLANCHE1 = {
+    "manga.rag_kitsu_docs": MOTIF_RAG,
+    "manga.rag_reviews_docs": MOTIF_RAG,
+    # 3 187 documents RAG : ce n'est pas le referentiel des critiques, qui est
+    # `ms_reviews_all`, lui dessine.
+    "manga.ms_reviews": MOTIF_RAG,
+    "manga.kitsu_series_core_stg": MOTIF_STAGING,
+    "manga.kitsu_series_core_stage": MOTIF_STAGING,
+    "manga.kitsu_series_authors_stg": MOTIF_STAGING,
+    "manga.kitsu_weekly_snapshot_stg": MOTIF_STAGING,
+}
+
+
+def verifier_perimetre(schema: Schema) -> list[str]:
+    """Tables de `manga` = PLANCHE1 (tables) + EXCLUES_PLANCHE1, sans recouvrement.
+
+    Rend la liste des ecarts, chacun nommant sa table ; vide si la regle tient.
+    """
+    tables = {
+        k
+        for k, t in schema.tables.items()
+        if k.startswith("manga.") and t == "BASE TABLE"
+    }
+    dessinees = {k for cles in PLANCHE1.values() for k in cles}
+    ecarts = [
+        f"{k} : ni dessinee ni exclue"
+        for k in sorted(tables - dessinees - set(EXCLUES_PLANCHE1))
+    ]
+    ecarts += [
+        f"{k} : dessinee ET exclue" for k in sorted(dessinees & set(EXCLUES_PLANCHE1))
+    ]
+    ecarts += [
+        f"{k} : declaree, absente de schema.json"
+        for k in sorted((dessinees | set(EXCLUES_PLANCHE1)) - set(schema.tables))
+    ]
+    ecarts += [
+        f"{k} : exclue, mais n'est pas une table"
+        for k in sorted(set(EXCLUES_PLANCHE1) & set(schema.tables) - tables)
+    ]
+    return ecarts
+
 
 # Placement : (x, y) pour le coeur et le journal (corridor central) ;
 # grilles de famille pour les couronnes. Tout est multiple de 20.
@@ -93,9 +154,15 @@ POSITIONS = {
     # --- Referentiel de genres : ilot en haut, sous la legende ---
     "manga.genre_ref": (680, 340),
     "manga.genre_mapping": (680, 620),
-    # --- Manga Insight : aucune FK, cluster compact en bas a gauche ---
-    "manga.mi_series": (60, 1540),
-    "manga.mi_sorties": (680, 1540),
+    # --- Manga Insight : aucune FK ; deplacee en bas a droite (la seule
+    # famille deplacee) pour laisser le bas a gauche aux personnages ---
+    "manga.mi_series": (1800, 1720),
+    "manga.mi_sorties": (2140, 1720),
+    # --- Personnages : sous ms_series_enriched, que `character_work` designe ---
+    "manga.character_work": (680, 1120),
+    "manga.characters": (680, 1460),
+    "manga.character_descriptions": (680, 1720),
+    "manga.character_forms": (60, 1560),
     # --- Wikidata : pivot interne, dependants en colonne mediane ---
     "manga.wd_pivot": (1800, 420),
     "manga.wd_formes": (2140, 340),
@@ -117,15 +184,50 @@ LARGEUR_BOITE = 260
 # ferait passer un lien a travers le corridor central (verifie par
 # `verifier_disposition`, qui refuse toute traversee de boite).
 GAUCHE, DROITE = (0.0, 0.5), (1.0, 0.5)
+HAUT, BAS = (0.5, 0.0), (0.5, 1.0)
+
+
+def _face_gauche(y_relatif: float) -> tuple[float, float]:
+    return (0.0, y_relatif)
+
+
+# Les cinq liens Manga Sanctuary entrent chacun a SA hauteur sur la face gauche
+# de ms_series_enriched : un dernier segment par lien, pour y poser son
+# etiquette. Couloirs (x = 500 + decalage) ordonnes pour qu'aucun lien n'en
+# coupe un autre : ceux du haut d'autant plus a droite qu'ils partent haut,
+# ceux du bas d'autant plus a droite qu'ils partent bas.
 ROUTAGES = {
-    ("manga.ms_formes", "manga.ms_series_enriched"): (None, None, -120),
-    ("manga.ms_kitsu_map", "manga.ms_series_enriched"): (None, None, -60),
-    ("manga.ms_kitsu_ambiguous", "manga.ms_series_enriched"): (None, None, 0),
-    ("manga.ms_reviews_all", "manga.ms_series_enriched"): (None, None, 60),
-    ("manga.ms_volumes_enriched", "manga.ms_series_enriched"): (None, None, 120),
+    ("manga.ms_formes", "manga.ms_series_enriched"): (None, _face_gauche(0.15), 120),
+    ("manga.ms_kitsu_map", "manga.ms_series_enriched"): (None, _face_gauche(0.3), 0),
+    ("manga.ms_kitsu_ambiguous", "manga.ms_series_enriched"): (
+        None,
+        _face_gauche(0.45),
+        -120,
+    ),
+    ("manga.ms_reviews_all", "manga.ms_series_enriched"): (
+        None,
+        _face_gauche(0.6),
+        -60,
+    ),
+    ("manga.ms_volumes_enriched", "manga.ms_series_enriched"): (
+        None,
+        _face_gauche(0.75),
+        60,
+    ),
     ("manga.match_decision", "manga.ms_series_enriched"): (GAUCHE, DROITE, -60),
     ("manga.llm_avis", "manga.ms_series_enriched"): (GAUCHE, DROITE, -110),
     ("manga.match_decision", "manga.wd_pivot"): (DROITE, GAUCHE, 0),
+    # Wikidata : 80 px entre le pivot et ses dependants, trop peu pour une
+    # etiquette ; les deux liens passent par le haut et par le bas.
+    ("manga.wd_formes", "manga.wd_pivot"): (HAUT, HAUT, -80),
+    ("manga.wd_auteurs", "manga.wd_pivot"): (BAS, BAS, 69),
+    # Kitsu : meme raison ; le releve hebdomadaire sort par le bas et entre par
+    # la face droite du pivot, sous les autres.
+    ("manga.kitsu_weekly_snapshot", "manga.kitsu_series_core"): (
+        BAS,
+        (1.0, 220 / 236),
+        18,
+    ),
 }
 
 MAX_COLONNES_CENTRE = 12
@@ -139,6 +241,8 @@ PIVOTS = {
     # colonne. Au plafond peripherique (6), elle serait tronquee — et la
     # planche perdrait justement ce qu'elle doit montrer.
     "manga.genre_ref",
+    # Le pivot des personnages : ses neuf colonnes se lisent toutes.
+    "manga.characters",
 }
 MAX_COLONNES_PIVOT = 10
 
@@ -263,6 +367,7 @@ def batir_planche1(schema: Schema) -> tuple[dict[str, Boite], list[Lien]]:
                 maximum = MAX_COLONNES_PERIPHERIE
             x, y = POSITIONS[cle]
             cols, note = construire_colonnes(schema, cle, maximum)
+            note = "\n".join([n for n in [note] if n] + NOTES_BOITES.get(cle, []))
             boites[cle] = Boite(
                 cle=cle,
                 titre=cle,
@@ -311,7 +416,29 @@ LIENS_APPLICATIFS = [
         applicatif=True,
         vue=True,
     ),
+    # `character_work (oeuvre_source = 'manga_sanctuary', oeuvre_id)` designe
+    # `ms_series_enriched.series_id` : 13 703 lignes, toutes jointes (mesure du
+    # 2026-11-28). Le lien vers Kitsu (`oeuvre_source = 'kitsu'`, 99,19 %
+    # joint) n'est pas trace : il croiserait le corridor central ; la note de
+    # la boite le dit (NOTES_BOITES).
+    Lien(
+        "manga.character_work",
+        "manga.ms_series_enriched",
+        "oeuvre_id",
+        "0,n",
+        "0,1",
+        applicatif=True,
+    ),
 ]
+
+# Ce qu'une boite doit dire et que son trace ne peut pas montrer : une ligne de
+# plus sous ses colonnes.
+NOTES_BOITES = {
+    "manga.character_work": [
+        "oeuvre kitsu -> kitsu_series_core.kitsu_id :",
+        "99,19 % joint ; trait non trace (croisement)",
+    ],
+}
 
 
 def liens_reels(schema: Schema, presentes: set[str]) -> list[Lien]:
@@ -517,44 +644,41 @@ def xml_planche(
                 f'height="{HAUTEUR_LIGNE}" as="geometry" /></mxCell>'
             )
             y += HAUTEUR_LIGNE
-        if boite.note:
+        for j, ligne in enumerate(boite.lignes_note):
+            suffixe = "" if j == 0 else str(j)
             parties.append(
-                f'<mxCell id="{bid}note" value="{html.escape(boite.note)}" '
+                f'<mxCell id="{bid}note{suffixe}" value="{html.escape(ligne)}" '
                 f'style="text;html=1;strokeColor=none;fillColor=none;align=left;'
                 f"verticalAlign=middle;spacingLeft=8;fontSize=10;fontStyle=2;"
                 f'fontColor=#455A64;" vertex="1" parent="{bid}">'
                 f'<mxGeometry y="{y}" width="{boite.largeur}" '
                 f'height="{HAUTEUR_LIGNE}" as="geometry" /></mxCell>'
             )
+            y += HAUTEUR_LIGNE
 
+    places = placer_etiquettes(boites, liens)
     for k, lien in enumerate(liens):
         if lien.source not in ident or lien.cible not in ident:
             continue
         a, b = boites[lien.source], boites[lien.cible]
-        (sx, sy), (tx, ty) = ancres(a, b)
-        etiquette = lien.etiquette
-        if lien.cardinalite_source or lien.cardinalite_cible:
-            etiquette = (
-                f"{lien.etiquette}\n({lien.cardinalite_source} → "
-                f"{lien.cardinalite_cible})"
-                if lien.etiquette
-                else f"{lien.cardinalite_source} → {lien.cardinalite_cible}"
-            )
-        # Boucle reflexive : on impose les points de passage, sinon draw.io
-        # choisit sa propre boucle et la planche editable ne montre plus le
-        # meme trace que le PNG. Les points sont ceux de `route()`, aux
-        # extremites pres (draw.io les deduit des ancres).
-        geometrie = '<mxGeometry relative="1" as="geometry" />'
-        if lien.source == lien.cible:
-            intermediaires = route(a, b, lien)[1:-1]
-            points = "".join(
-                f'<mxPoint x="{x:.0f}" y="{y:.0f}" />' for x, y in intermediaires
-            )
-            geometrie = (
-                '<mxGeometry relative="1" as="geometry">'
-                f'<Array as="points">{points}</Array>'
-                "</mxGeometry>"
-            )
+        # Les ancres et les points de passage sont ceux de `route()`, celle que
+        # le controle mesure : sans eux, draw.io choisirait son propre trace
+        # et la planche editable ne montrerait plus ce qui a ete verifie. Les
+        # extremites se deduisent des ancres.
+        (sx, sy), (tx, ty) = ancres_du_lien(a, b, lien)
+        trace = route(a, b, lien)
+        points = "".join(f'<mxPoint x="{x:.0f}" y="{y:.0f}" />' for x, y in trace[1:-1])
+        etiquette = texte_etiquette(lien)
+        # Position relative de l'etiquette le long du trace (-1 a la source,
+        # 1 a la cible) : la meme que dans le SVG.
+        position = 0.0
+        if k in places:
+            position = 2 * _fraction_le_long(trace, places[k]) - 1
+        geometrie = (
+            f'<mxGeometry x="{position:.4f}" relative="1" as="geometry">'
+            f'<Array as="points">{points}</Array>'
+            "</mxGeometry>"
+        )
         parties.append(
             f'<mxCell id="e{k}" value="{html.escape(etiquette)}" '
             f'style="{style_lien(lien)}exitX={sx};exitY={sy};exitDx=0;exitDy=0;'
@@ -567,6 +691,27 @@ def xml_planche(
     return "\n".join(parties)
 
 
+def _fraction_le_long(
+    trace: list[tuple[float, float]], point: tuple[float, float]
+) -> float:
+    """Part de la longueur du trace parcourue jusqu'a `point` (qui est sur lui)."""
+    total, parcouru, trouve = 0.0, 0.0, False
+    for a, b in zip(trace, trace[1:], strict=False):
+        longueur = abs(b[0] - a[0]) + abs(b[1] - a[1])
+        if not trouve:
+            dedans = (
+                min(a[0], b[0]) - 0.5 <= point[0] <= max(a[0], b[0]) + 0.5
+                and min(a[1], b[1]) - 0.5 <= point[1] <= max(a[1], b[1]) + 0.5
+            )
+            if dedans:
+                parcouru += abs(point[0] - a[0]) + abs(point[1] - a[1])
+                trouve = True
+            else:
+                parcouru += longueur
+        total += longueur
+    return parcouru / total if total else 0.5
+
+
 LEGENDE_MPD = html.escape(
     "LEGENDE\n"
     "PK nom : type   cle primaire (gras + souligne)\n"
@@ -576,18 +721,37 @@ LEGENDE_MPD = html.escape(
     "--- trait plein : contrainte FK reelle du catalogue\n"
     "--- pointille  : lien applicatif, sans contrainte FK\n"
     "boucle sur la boite : FK d'une table VERS ELLE-MEME (hierarchie)\n"
-    "Couleurs : coeur / journal / Manga Sanctuary / Wikidata / Kitsu / "
-    "Manga Insight / Referentiel de genres"
+    "Couleurs : coeur / journal / Manga Sanctuary / Wikidata / Kitsu /\n"
+    "Manga Insight / Referentiel de genres / Personnages (module 08)"
 ).replace("\n", "&#10;")
 
-NOTES_MPD = html.escape(
-    "HORS PERIMETRE de cette planche\n"
-    "- schema bench.* (module 06, experimental) ;\n"
-    "- vues et tables RAG heritage (rag_*, manga.ms_reviews : corpus RAG de "
-    "3 187 documents, a ne pas confondre avec ms_reviews_all, le referentiel) ;\n"
-    "- tables *_stg / *_stage heritage (staging deguise).\n"
-    "Le detail complet des colonnes vit dans schema_reel.md."
-).replace("\n", "&#10;")
+
+def _notes_mpd() -> str:
+    """HORS PERIMETRE : nourrie par EXCLUES_PLANCHE1, motif par motif."""
+    lignes = [
+        f"HORS PERIMETRE : {len(EXCLUES_PLANCHE1)} tables manga (EXCLUES_PLANCHE1)"
+    ]
+    for motif in dict.fromkeys(EXCLUES_PLANCHE1.values()):
+        tables = [k.split(".", 1)[1] for k, m in EXCLUES_PLANCHE1.items() if m == motif]
+        lignes.append(f"- {motif} :")
+        ligne = "  "
+        for i, nom in enumerate(tables):
+            morceau = nom + (", " if i < len(tables) - 1 else "")
+            if len(ligne) + len(morceau) > 62:
+                lignes.append(ligne.rstrip())
+                ligne = "  "
+            ligne += morceau
+        lignes.append(ligne.rstrip())
+    lignes += [
+        "  (ms_reviews : 3 187 documents RAG ; le referentiel est ms_reviews_all)",
+        "Schema bench (recherche : corpus, vecteurs, jeu d'evaluation,",
+        "mesures) : hors du referentiel du bloc 1 que decrit cette planche.",
+        "Detail complet des colonnes : schema_reel.md.",
+    ]
+    return html.escape("\n".join(lignes)).replace("\n", "&#10;")
+
+
+NOTES_MPD = _notes_mpd()
 
 LEGENDE_STAGING = html.escape(
     "LEGENDE\n"
@@ -609,12 +773,11 @@ LEGENDE_MCD = html.escape(
 ).replace("\n", "&#10;")
 
 
-def ecrire_drawio(chemin: Path, planches: list[str]) -> None:
-    contenu = (
+def texte_drawio(planches: list[str]) -> str:
+    return (
         '<mxfile host="app.diagrams.net" agent="generer_diagrammes.py" '
         'version="24.0.0">\n' + "\n".join(planches) + "\n</mxfile>\n"
     )
-    chemin.write_text(contenu, encoding="utf-8")
 
 
 # ------------------------------------------------------------- rendu SVG ----
@@ -647,10 +810,11 @@ def svg_planche(
     if notes:
         bloc_texte(1880, 60, 440, 200, notes, "#FFFDE7", "#F9A825", 11)
 
-    for lien in liens:
+    places = placer_etiquettes(boites, liens)
+    for k, lien in enumerate(liens):
         if lien.source not in boites or lien.cible not in boites:
             continue
-        points = route(boites[lien.source], boites[lien.cible])
+        points = route(boites[lien.source], boites[lien.cible], lien)
         chemin = " ".join(f"{x:.0f},{y:.0f}" for x, y in points)
         style = (
             'stroke="#78909C" stroke-dasharray="8,5"'
@@ -660,15 +824,9 @@ def svg_planche(
         out.append(
             f'<polyline points="{chemin}" fill="none" {style} stroke-width="2"/>'
         )
-        mx, my = points[len(points) // 2]
-        etiquette = lien.etiquette
-        if lien.cardinalite_source or lien.cardinalite_cible:
-            etiquette = (
-                f"{etiquette} ({lien.cardinalite_source}→{lien.cardinalite_cible})"
-                if etiquette
-                else f"{lien.cardinalite_source}→{lien.cardinalite_cible}"
-            )
+        etiquette = texte_etiquette(lien)
         if etiquette:
+            mx, my = places[k]
             largeur = 7 * len(etiquette)
             out.append(
                 f'<rect x="{mx - largeur / 2:.0f}" y="{my - 11:.0f}" '
@@ -706,11 +864,12 @@ def svg_planche(
                 f"{html.escape(colonne.libelle())}</text>"
             )
             y += HAUTEUR_LIGNE
-        if boite.note:
+        for ligne in boite.lignes_note:
             out.append(
                 f'<text x="{boite.x + 8}" y="{y}" font-size="10" font-style="italic" '
-                f'fill="#455A64">{html.escape(boite.note)}</text>'
+                f'fill="#455A64">{html.escape(ligne)}</text>'
             )
+            y += HAUTEUR_LIGNE
     out.append("</svg>")
     return "\n".join(out)
 
@@ -746,36 +905,35 @@ def mermaid(schema: Schema, boites: dict[str, Boite], liens: list[Lien]) -> str:
 
 
 # --------------------------------------------------------------------- main --
-def main() -> int:
-    schema = Schema(ICI / "schema.json")
+FICHIERS_SVG = {
+    "MPD coeur — referentiel d'identite manga": "mpd_coeur.svg",
+    "MPD staging (annexe) — tables jetables": "mpd_staging.svg",
+    "MCD — modele conceptuel (Merise)": "mcd.svg",
+}
 
+
+def produire(schema: Schema) -> tuple[dict[str, str], dict]:
+    """Le contenu de chaque fichier genere, et le rapport de controle.
+
+    Rien n'est ecrit ici : `main` ecrit, et les essais (`tester_modeles.py`)
+    comparent ce contenu aux fichiers versionnes.
+    """
     b1, l1 = batir_planche1(schema)
     b2, l2 = batir_planche2(schema)
     b3, l3 = batir_planche3()
-
     planches = [
         ("MPD coeur — referentiel d'identite manga", b1, l1, LEGENDE_MPD, NOTES_MPD),
         ("MPD staging (annexe) — tables jetables", b2, l2, LEGENDE_STAGING, ""),
         ("MCD — modele conceptuel (Merise)", b3, l3, LEGENDE_MCD, ""),
     ]
-
-    ecrire_drawio(
-        ICI / "modele_donnees.drawio",
-        [xml_planche(n, b, li, le, no) for n, b, li, le, no in planches],
-    )
-
-    fichiers_png = {
-        "MPD coeur — referentiel d'identite manga": "mpd_coeur",
-        "MPD staging (annexe) — tables jetables": "mpd_staging",
-        "MCD — modele conceptuel (Merise)": "mcd",
+    fichiers = {
+        "modele_donnees.drawio": texte_drawio(
+            [xml_planche(n, b, li, le, no) for n, b, li, le, no in planches]
+        ),
+        "modele_donnees.mmd": mermaid(schema, b1, l1),
     }
     for nom, b, li, le, no in planches:
-        svg = svg_planche(nom, b, li, le, no)
-        base = fichiers_png[nom]
-        (ICI / f"{base}.svg").write_text(svg, encoding="utf-8")
-
-    (ICI / "modele_donnees.mmd").write_text(mermaid(schema, b1, l1), encoding="utf-8")
-
+        fichiers[FICHIERS_SVG[nom]] = svg_planche(nom, b, li, le, no)
     rapport = {
         "planche1": verifier_disposition(b1, l1),
         "planche2": verifier_disposition(b2, l2),
@@ -786,6 +944,24 @@ def main() -> int:
         "liens_reels_planche1": sum(1 for x in l1 if not x.applicatif),
         "liens_applicatifs_planche1": sum(1 for x in l1 if x.applicatif),
     }
+    return fichiers, rapport
+
+
+def main() -> int:
+    schema = Schema(ICI / "schema.json")
+
+    ecarts = verifier_perimetre(schema)
+    if ecarts:
+        print(
+            "Perimetre de la planche 1 non tenu — rien n'est ecrit :\n  "
+            + "\n  ".join(ecarts),
+            file=sys.stderr,
+        )
+        return 1
+
+    fichiers, rapport = produire(schema)
+    for nom, contenu in fichiers.items():
+        (ICI / nom).write_text(contenu, encoding="utf-8")
     json.dump(rapport, sys.stdout, ensure_ascii=False, indent=2)
     print()
     return 0

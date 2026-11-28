@@ -53,7 +53,15 @@ FAMILLES: dict[str, Famille] = {
     "genre": Famille(
         "genre", "Referentiel de genres (vocabulaire cible)", "#EFEBE9", "#BCAAA4"
     ),
+    "perso": Famille("perso", "Personnages (module 08)", "#E0F2F1", "#80CBC4"),
 }
+
+# Etiquettes des liens : boite englobante ESTIMEE, la meme que le fond blanc que
+# le SVG dessine sous le texte (7 px par caractere a 11 px, 18 px de haut, ligne
+# de base a +3). Le controle des etiquettes se mesure sur cette boite.
+LARGEUR_CARACTERE = 7
+HAUTEUR_ETIQUETTE = 18
+MARGE_ETIQUETTE = 2
 
 
 @dataclass
@@ -109,8 +117,12 @@ class Boite:
     est_vue: bool = False
 
     @property
+    def lignes_note(self) -> list[str]:
+        return self.note.split("\n") if self.note else []
+
+    @property
     def hauteur(self) -> int:
-        lignes = len(self.colonnes) + (1 if self.note else 0)
+        lignes = len(self.colonnes) + len(self.lignes_note)
         return HAUTEUR_ENTETE + lignes * HAUTEUR_LIGNE + MARGE_BOITE
 
     @property
@@ -298,6 +310,139 @@ def liens_traversant_une_boite(
     return fautifs
 
 
+# ------------------------------------------------------------- etiquettes ---
+Rect = tuple[float, float, float, float]  # x1, y1, x2, y2
+
+
+def texte_etiquette(lien: Lien) -> str:
+    """Le texte ecrit sur le lien : son etiquette, et ses cardinalites."""
+    if lien.cardinalite_source or lien.cardinalite_cible:
+        cardinalites = f"{lien.cardinalite_source}→{lien.cardinalite_cible}"
+        return f"{lien.etiquette} ({cardinalites})" if lien.etiquette else cardinalites
+    return lien.etiquette
+
+
+def rect_etiquette(centre: tuple[float, float], texte: str) -> Rect:
+    x, y = centre
+    demi = LARGEUR_CARACTERE * len(texte) / 2
+    return (x - demi, y - 11, x + demi, y - 11 + HAUTEUR_ETIQUETTE)
+
+
+def _rects_se_touchent(a: Rect, b: Rect, marge: float = MARGE_ETIQUETTE) -> bool:
+    return not (
+        a[2] + marge <= b[0]
+        or b[2] + marge <= a[0]
+        or a[3] + marge <= b[1]
+        or b[3] + marge <= a[1]
+    )
+
+
+def _rect_touche_segment(r: Rect, s: tuple, marge: float = MARGE_ETIQUETTE) -> bool:
+    (xa, ya), (xb, yb) = s
+    return not (
+        max(xa, xb) < r[0] - marge
+        or min(xa, xb) > r[2] + marge
+        or max(ya, yb) < r[1] - marge
+        or min(ya, yb) > r[3] + marge
+    )
+
+
+def _candidats(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Positions essayees, dans un ordre FIXE : le milieu du plus long segment
+    d'abord, puis les autres milieux, puis des glissements de 20 px."""
+    segments = [(a, b) for a, b in zip(points, points[1:], strict=False) if a != b]
+    par_longueur = sorted(
+        segments, key=lambda s: -(abs(s[1][0] - s[0][0]) + abs(s[1][1] - s[0][1]))
+    )
+    candidats = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in par_longueur]
+    for a, b in par_longueur:
+        longueur = abs(b[0] - a[0]) + abs(b[1] - a[1])
+        pas = int(longueur // GRILLE)
+        for k in range(1, pas):
+            t = k / pas
+            candidats.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+    return candidats
+
+
+def obstacles_fixes() -> list[Rect]:
+    """Cadres de legende et de notes, communs a toutes les planches (SVG)."""
+    return [(60, 60, 520, 260), (1880, 60, 2320, 260)]
+
+
+def placer_etiquettes(
+    boites: dict[str, Boite], liens: list[Lien], fixes: list[Rect] | None = None
+) -> dict[int, tuple[float, float]]:
+    """Centre de l'etiquette de chaque lien (indice dans `liens`).
+
+    Premier candidat qui ne touche ni une boite, ni un cadre, ni le trait d'un
+    autre lien, ni une etiquette deja placee. A defaut, le milieu du plus long
+    segment : le controle le signalera.
+    """
+    fixes = obstacles_fixes() if fixes is None else fixes
+    routes = {
+        i: route(boites[lien.source], boites[lien.cible], lien)
+        for i, lien in enumerate(liens)
+        if lien.source in boites and lien.cible in boites
+    }
+    rects_boites = [(b.x, b.y, b.x2, b.y2) for b in boites.values()]
+    places: dict[int, tuple[float, float]] = {}
+    rects_places: list[Rect] = []
+    for i, points in routes.items():
+        texte = texte_etiquette(liens[i])
+        if not texte:
+            continue
+        autres = [s for j, p in routes.items() if j != i for s in _segments(p)]
+        choisi = None
+        candidats = _candidats(points)
+        for c in candidats:
+            r = rect_etiquette(c, texte)
+            if any(
+                _rects_se_touchent(r, o) for o in rects_boites + fixes + rects_places
+            ):
+                continue
+            if any(_rect_touche_segment(r, s) for s in autres):
+                continue
+            choisi = c
+            break
+        places[i] = choisi or candidats[0]
+        rects_places.append(rect_etiquette(places[i], texte))
+    return places
+
+
+def defauts_etiquettes(
+    boites: dict[str, Boite],
+    liens: list[Lien],
+    places: dict[int, tuple[float, float]],
+    fixes: list[Rect] | None = None,
+) -> list[tuple[str, str]]:
+    """Etiquettes qui en touchent une autre, ou une boite, un cadre, un trait
+    qu'elles ne nomment pas."""
+    fixes = obstacles_fixes() if fixes is None else fixes
+    routes = {
+        i: route(boites[lien.source], boites[lien.cible], lien)
+        for i, lien in enumerate(liens)
+        if lien.source in boites and lien.cible in boites
+    }
+    rects = {i: rect_etiquette(c, texte_etiquette(liens[i])) for i, c in places.items()}
+    nom = {i: f"{liens[i].source}->{liens[i].cible}" for i in rects}
+    defauts = []
+    ordre = sorted(rects)
+    for k, i in enumerate(ordre):
+        for j in ordre[k + 1 :]:
+            if _rects_se_touchent(rects[i], rects[j]):
+                defauts.append((nom[i], f"etiquette {nom[j]}"))
+        for cle, b in boites.items():
+            if _rects_se_touchent(rects[i], (b.x, b.y, b.x2, b.y2)):
+                defauts.append((nom[i], f"boite {cle}"))
+        for f in fixes:
+            if _rects_se_touchent(rects[i], f):
+                defauts.append((nom[i], "cadre"))
+        for j, p in routes.items():
+            if j != i and any(_rect_touche_segment(rects[i], s) for s in _segments(p)):
+                defauts.append((nom[i], f"trait {nom[j]}"))
+    return defauts
+
+
 def verifier_disposition(boites: dict[str, Boite], liens: list[Lien]) -> dict:
     """Controle les contraintes dures et rend un rapport exploitable."""
     valeurs = list(boites.values())
@@ -321,4 +466,7 @@ def verifier_disposition(boites: dict[str, Boite], liens: list[Lien]) -> dict:
         "debordements": debordements,
         "croisements": compter_croisements(boites, liens),
         "traversees": liens_traversant_une_boite(boites, liens),
+        "etiquettes": defauts_etiquettes(
+            boites, liens, placer_etiquettes(boites, liens)
+        ),
     }
