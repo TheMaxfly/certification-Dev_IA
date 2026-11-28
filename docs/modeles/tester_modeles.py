@@ -15,7 +15,10 @@ Joues par la tache `statique` de `verification/verifier.sh`. Ils lisent
    croisements, superpositions de traces) ;
 5. etiquettes : aucune n'en touche une autre, ni ne recouvre une boite, un
    cadre ou un trait qu'elle ne nomme pas — boite englobante estimee (7 px par
-   caractere, 18 px de haut), mesuree sur le SVG.
+   caractere, 18 px de haut), mesuree sur le SVG ;
+6. Merise : chaque entite du MCD a au moins un attribut souligne ; chaque
+   association a deux pattes, chacune avec sa cardinalite `[01],[1n]`, ecrite
+   pres de son entite.
 
 Code 0 si tout passe.
 """
@@ -75,6 +78,28 @@ def boites_svg(svg: str) -> dict[str, tuple[int, int, int, int]]:
     return boites
 
 
+def noeuds_svg(svg: str) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """Associations du MCD : forme arrondie, puis leur nom en gras italique."""
+    motif = re.compile(
+        r'<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" rx="18" ry="18" '
+        r'fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>\n'
+        r'<text[^>]*font-weight="bold" font-style="italic"[^>]*>([^<]+)</text>'
+    )
+    noeuds = []
+    for m in motif.finditer(svg):
+        x, y, w, h = map(int, m.groups()[:4])
+        noeuds.append((m.group(5), (x, y, x + w, y + h)))
+    return noeuds
+
+
+def formes_svg(svg: str) -> dict[str, tuple[int, int, int, int]]:
+    """Tout ce qu'un trait relie : boites et associations (cle unique)."""
+    formes = dict(boites_svg(svg))
+    for k, (nom, r) in enumerate(noeuds_svg(svg)):
+        formes[f"association {k + 1} : {nom}"] = r
+    return formes
+
+
 def traits_svg(svg: str) -> list[list[Point]]:
     traits = []
     for m in re.finditer(r'<polyline points="([^"]+)"', svg):
@@ -84,21 +109,39 @@ def traits_svg(svg: str) -> list[list[Point]]:
     return traits
 
 
-def etiquettes_svg(svg: str) -> list[tuple[int, tuple[int, int, int, int]]]:
-    """(indice du trait qu'elle nomme, rectangle) : le fond blanc qui suit le trait."""
+def etiquettes_textes_svg(
+    svg: str,
+) -> list[tuple[int, tuple[int, int, int, int], str]]:
+    """(indice du trait nomme, rectangle, texte) : le fond blanc qui suit le trait."""
     etiquettes, trait = [], -1
     for ligne in svg.splitlines():
         if ligne.startswith("<polyline "):
             trait += 1
         m = re.match(
             r'<rect x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)" '
-            r'fill="#FFFFFF" opacity="0.9"/>',
+            r'fill="#FFFFFF" opacity="0.9"/><text[^>]*>([^<]*)</text>',
             ligne,
         )
         if m:
-            x, y, w, h = map(int, m.groups())
-            etiquettes.append((trait, (x, y, x + w, y + h)))
+            x, y, w, h = map(int, m.groups()[:4])
+            etiquettes.append((trait, (x, y, x + w, y + h), m.group(5)))
     return etiquettes
+
+
+def etiquettes_svg(svg: str) -> list[tuple[int, tuple[int, int, int, int]]]:
+    return [(i, r) for i, r, _ in etiquettes_textes_svg(svg)]
+
+
+def soulignes_svg(svg: str) -> list[tuple[int, int, int]]:
+    """Soulignements traces : (x1, x2, y)."""
+    return [
+        (int(a), int(b), int(y))
+        for a, y, b in re.findall(
+            r'<line x1="(\d+)" y1="(\d+)" x2="(\d+)" y2="\2" stroke="#000000" '
+            r'stroke-width="1"/>',
+            svg,
+        )
+    ]
 
 
 def cadres_svg(svg: str) -> list[tuple[int, int, int, int]]:
@@ -129,7 +172,7 @@ def _rect_segment(r: tuple, s: tuple[Point, Point]) -> bool:
 
 
 def defauts_etiquettes_svg(svg: str) -> list[str]:
-    boites = boites_svg(svg)
+    boites = formes_svg(svg)
     traits = traits_svg(svg)
     etiquettes = etiquettes_svg(svg)
     defauts = []
@@ -163,7 +206,7 @@ def _segments(trait: list[Point]) -> list[tuple[Point, Point]]:
 
 def defauts_svg(svg: str) -> dict[str, list]:
     """Mesure ce que le SVG DESSINE, sans le generateur."""
-    boites = boites_svg(svg)
+    boites = formes_svg(svg)
     traits = traits_svg(svg)
     bouts = [extremites(t, boites) for t in traits]
     traversees, croisements, superpositions = [], [], []
@@ -219,10 +262,11 @@ def onglets_drawio(texte: str | None = None) -> dict[str, ET.Element]:
 def boites_drawio(onglet: ET.Element) -> dict[str, dict]:
     cellules = {}
     for c in onglet.iter("mxCell"):
+        style = c.get("style") or ""
         if (
             c.get("vertex") == "1"
             and c.get("parent") == "1"
-            and "swimlane" in (c.get("style") or "")
+            and ("swimlane" in style or "rounded=1" in style)
         ):
             g = c.find("mxGeometry")
             assert g is not None
@@ -362,8 +406,10 @@ class Routes(unittest.TestCase):
         onglets = onglets_drawio(PRODUITS["modele_donnees.drawio"])
         for base, (boites, liens) in planches_calculees().items():
             with self.subTest(planche=base):
-                ecrites = sorted(traits_drawio(onglets[PLANCHES[base]]))
-                calculees = sorted(routes_calculees(boites, liens))
+                ecrites = sorted(
+                    p for _, _, p in traits_drawio(onglets[PLANCHES[base]])
+                )
+                calculees = sorted(p for _, _, p in routes_calculees(boites, liens))
                 self.assertEqual(ecrites, calculees)
 
     def test_zero_mesure_sur_le_svg_ecrit(self) -> None:
@@ -391,9 +437,71 @@ class Etiquettes(unittest.TestCase):
                 self.assertEqual(defauts_etiquettes_svg(PRODUITS[f"{base}.svg"]), [])
 
     def test_chaque_trait_nomme_a_son_etiquette(self) -> None:
-        svg = PRODUITS["mpd_coeur.svg"]
-        nommes = {i for i, _ in etiquettes_svg(svg)}
-        self.assertEqual(nommes, set(range(len(traits_svg(svg)))))
+        for base in ("mpd_coeur", "mcd"):
+            with self.subTest(planche=base):
+                svg = PRODUITS[f"{base}.svg"]
+                nommes = {i for i, _ in etiquettes_svg(svg)}
+                self.assertEqual(nommes, set(range(len(traits_svg(svg)))))
+
+
+CARDINALITE = re.compile(r"^[01],[1n](?: |$)")
+
+
+class Merise(unittest.TestCase):
+    """6. Le MCD respecte le formalisme : identifiant souligne, une cardinalite
+    par patte, pres de son entite."""
+
+    def setUp(self) -> None:
+        self.svg = PRODUITS["mcd.svg"]
+        self.entites = boites_svg(self.svg)
+        self.noeuds = noeuds_svg(self.svg)
+
+    def test_chaque_entite_a_un_identifiant_souligne(self) -> None:
+        traits = soulignes_svg(self.svg)
+        sans = [
+            nom
+            for nom, (x1, y1, x2, y2) in self.entites.items()
+            if not any(x1 < a < x2 and y1 < y < y2 for a, _, y in traits)
+        ]
+        self.assertEqual(sans, [], f"entites sans identifiant souligne : {sans}")
+
+    def test_chaque_association_a_deux_pattes_avec_leur_cardinalite(self) -> None:
+        traits = traits_svg(self.svg)
+        etiquettes = {i: (r, texte) for i, r, texte in etiquettes_textes_svg(self.svg)}
+        ecarts = []
+        for nom, r in self.noeuds:
+            pattes = [
+                (i, t) for i, t in enumerate(traits) if _sur(t[0], r) or _sur(t[-1], r)
+            ]
+            if len(pattes) != 2:
+                ecarts.append(f"{nom} : {len(pattes)} pattes")
+            for i, t in pattes:
+                cote_entite = t[-1] if _sur(t[0], r) else t[0]
+                cote_noeud = t[0] if _sur(t[0], r) else t[-1]
+                if not any(_sur(cote_entite, b) for b in self.entites.values()):
+                    ecarts.append(f"{nom} : patte {i} sans entite")
+                if i not in etiquettes or not CARDINALITE.match(etiquettes[i][1]):
+                    ecarts.append(f"{nom} : patte {i} sans cardinalite [01],[1n]")
+                    continue
+                er = etiquettes[i][0]
+                cx, cy = (er[0] + er[2]) / 2, (er[1] + er[3]) / 2
+                d_entite = abs(cote_entite[0] - cx) + abs(cote_entite[1] - cy)
+                d_noeud = abs(cote_noeud[0] - cx) + abs(cote_noeud[1] - cy)
+                if d_entite >= d_noeud:
+                    ecarts.append(
+                        f"{nom} : cardinalite de la patte {i} loin de l'entite"
+                    )
+        self.assertEqual(ecarts, [])
+
+    def test_comptes(self) -> None:
+        self.assertEqual(len(self.entites), 13)
+        self.assertEqual(len(self.noeuds), 14)
+        cardinalites = [
+            texte
+            for _, _, texte in etiquettes_textes_svg(self.svg)
+            if CARDINALITE.match(texte)
+        ]
+        self.assertEqual(len(cardinalites), 28)
 
 
 if __name__ == "__main__":

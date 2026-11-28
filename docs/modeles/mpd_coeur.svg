@@ -71,7 +71,8 @@
 <rect x="1240" y="380" width="260" height="218" fill="#E8EAF6" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1240" y="380" width="260" height="30" fill="#9FA8DA" stroke="#37474F" stroke-width="1.5"/>
 <text x="1370.0" y="400" font-size="13" font-weight="bold" text-anchor="middle">manga.work_identity</text>
-<text x="1248" y="423" font-size="11" font-weight="bold" text-decoration="underline">PK work_uid : bigint *</text>
+<text x="1248" y="423" font-size="11" font-weight="bold">PK work_uid : bigint *</text>
+<line x1="1248" y1="425" x2="1362" y2="425" stroke="#000000" stroke-width="1"/>
 <text x="1248" y="441" font-size="11">U series_id : int</text>
 <text x="1248" y="459" font-size="11">U wikidata_qid : text</text>
 <text x="1248" y="477" font-size="11">U kitsu_id : text</text>
@@ -84,7 +85,8 @@
 <rect x="1240" y="700" width="260" height="146" fill="#E8EAF6" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1240" y="700" width="260" height="30" fill="#9FA8DA" stroke="#37474F" stroke-width="1.5"/>
 <text x="1370.0" y="720" font-size="13" font-weight="bold" text-anchor="middle">manga.volume_identity</text>
-<text x="1248" y="743" font-size="11" font-weight="bold" text-decoration="underline">PK volume_url : text *</text>
+<text x="1248" y="743" font-size="11" font-weight="bold">PK volume_url : text *</text>
+<line x1="1248" y1="745" x2="1362" y2="745" stroke="#000000" stroke-width="1"/>
 <text x="1248" y="761" font-size="11" font-style="italic">FK work_uid : bigint</text>
 <text x="1248" y="779" font-size="11">isbn13 : char</text>
 <text x="1248" y="797" font-size="11">isbn13_valide : bool</text>
@@ -93,7 +95,8 @@
 <rect x="1240" y="940" width="260" height="200" fill="#F3E5F5" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1240" y="940" width="260" height="30" fill="#CE93D8" stroke="#37474F" stroke-width="1.5"/>
 <text x="1370.0" y="960" font-size="13" font-weight="bold" text-anchor="middle">manga.match_decision</text>
-<text x="1248" y="983" font-size="11" font-weight="bold" text-decoration="underline">PK decision_id : bigint *</text>
+<text x="1248" y="983" font-size="11" font-weight="bold">PK decision_id : bigint *</text>
+<line x1="1248" y1="985" x2="1374" y2="985" stroke="#000000" stroke-width="1"/>
 <text x="1248" y="1001" font-size="11">series_id : int *</text>
 <text x="1248" y="1019" font-size="11">wikidata_qid : text</text>
 <text x="1248" y="1037" font-size="11">method : text *</text>
@@ -116,7 +119,8 @@
 <rect x="1240" y="1500" width="260" height="272" fill="#F3E5F5" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1240" y="1500" width="260" height="30" fill="#CE93D8" stroke="#37474F" stroke-width="1.5"/>
 <text x="1370.0" y="1520" font-size="13" font-weight="bold" text-anchor="middle">manga.llm_avis</text>
-<text x="1248" y="1543" font-size="11" font-weight="bold" text-decoration="underline">PK avis_id : bigint *</text>
+<text x="1248" y="1543" font-size="11" font-weight="bold">PK avis_id : bigint *</text>
+<line x1="1248" y1="1545" x2="1351" y2="1545" stroke="#000000" stroke-width="1"/>
 <text x="1248" y="1561" font-size="11" font-style="italic">FK U series_id : int *</text>
 <text x="1248" y="1579" font-size="11">U run_ts : timestamptz *</text>
 <text x="1248" y="1597" font-size="11">U phase : text *</text>
@@ -132,7 +136,8 @@
 <rect x="60" y="340" width="260" height="164" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="60" y="340" width="260" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="190.0" y="360" font-size="13" font-weight="bold" text-anchor="middle">manga.ms_formes</text>
-<text x="68" y="383" font-size="11" font-weight="bold" text-decoration="underline">PK forme_id : bigint *</text>
+<text x="68" y="383" font-size="11" font-weight="bold">PK forme_id : bigint *</text>
+<line x1="68" y1="385" x2="180" y2="385" stroke="#000000" stroke-width="1"/>
 <text x="68" y="401" font-size="11" font-style="italic">FK U series_id : bigint *</text>
 <text x="68" y="419" font-size="11">forme : text *</text>
 <text x="68" y="437" font-size="11">U forme_norm : text *</text>
@@ -142,7 +147,8 @@
 <rect x="60" y="1060" width="260" height="164" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="60" y="1060" width="260" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="190.0" y="1080" font-size="13" font-weight="bold" text-anchor="middle">manga.ms_reviews_all</text>
-<text x="68" y="1103" font-size="11" font-weight="bold" text-decoration="underline">PK review_id : bigint *</text>
+<text x="68" y="1103" font-size="11" font-weight="bold">PK review_id : bigint *</text>
+<line x1="68" y1="1105" x2="184" y2="1105" stroke="#000000" stroke-width="1"/>
 <text x="68" y="1121" font-size="11" font-style="italic">FK series_id : bigint</text>
 <text x="68" y="1139" font-size="11">series_title : text</text>
 <text x="68" y="1157" font-size="11">series_url : text</text>
@@ -152,7 +158,8 @@
 <rect x="680" y="820" width="260" height="236" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="680" y="820" width="260" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="810.0" y="840" font-size="13" font-weight="bold" text-anchor="middle">manga.ms_series_enriched</text>
-<text x="688" y="863" font-size="11" font-weight="bold" text-decoration="underline">PK series_id : bigint *</text>
+<text x="688" y="863" font-size="11" font-weight="bold">PK series_id : bigint *</text>
+<line x1="688" y1="865" x2="801" y2="865" stroke="#000000" stroke-width="1"/>
 <text x="688" y="881" font-size="11">series_url : text</text>
 <text x="688" y="899" font-size="11">series_title : text</text>
 <text x="688" y="917" font-size="11">series_type : text</text>
@@ -166,7 +173,8 @@
 <rect x="60" y="580" width="260" height="164" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="60" y="580" width="260" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="190.0" y="600" font-size="13" font-weight="bold" text-anchor="middle">manga.ms_kitsu_map</text>
-<text x="68" y="623" font-size="11" font-weight="bold" text-decoration="underline" font-style="italic">PK FK series_id : bigint *</text>
+<text x="68" y="623" font-size="11" font-weight="bold" font-style="italic">PK FK series_id : bigint *</text>
+<line x1="68" y1="625" x2="199" y2="625" stroke="#000000" stroke-width="1"/>
 <text x="68" y="641" font-size="11">kitsu_id : bigint</text>
 <text x="68" y="659" font-size="11">match_method : text</text>
 <text x="68" y="677" font-size="11">match_score : double</text>
@@ -176,14 +184,16 @@
 <rect x="60" y="820" width="260" height="110" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="60" y="820" width="260" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="190.0" y="840" font-size="13" font-weight="bold" text-anchor="middle">manga.ms_kitsu_ambiguous</text>
-<text x="68" y="863" font-size="11" font-weight="bold" text-decoration="underline" font-style="italic">PK FK series_id : bigint *</text>
+<text x="68" y="863" font-size="11" font-weight="bold" font-style="italic">PK FK series_id : bigint *</text>
+<line x1="68" y1="865" x2="199" y2="865" stroke="#000000" stroke-width="1"/>
 <text x="68" y="881" font-size="11">ms_title_main : text</text>
 <text x="68" y="899" font-size="11">ms_title_norm : text</text>
 <text x="68" y="917" font-size="11">n_exact_candidates : int</text>
 <rect x="60" y="1300" width="260" height="164" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="60" y="1300" width="260" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="190.0" y="1320" font-size="13" font-weight="bold" text-anchor="middle">manga.ms_volumes_enriched</text>
-<text x="68" y="1343" font-size="11" font-weight="bold" text-decoration="underline">PK volume_url : text *</text>
+<text x="68" y="1343" font-size="11" font-weight="bold">PK volume_url : text *</text>
+<line x1="68" y1="1345" x2="182" y2="1345" stroke="#000000" stroke-width="1"/>
 <text x="68" y="1361" font-size="11">volume_title : text</text>
 <text x="68" y="1379" font-size="11">volume_number : int</text>
 <text x="68" y="1397" font-size="11">volume_publication_date : date</text>
@@ -193,7 +203,8 @@
 <rect x="1800" y="420" width="260" height="236" fill="#E8F5E9" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1800" y="420" width="260" height="30" fill="#A5D6A7" stroke="#37474F" stroke-width="1.5"/>
 <text x="1930.0" y="440" font-size="13" font-weight="bold" text-anchor="middle">manga.wd_pivot</text>
-<text x="1808" y="463" font-size="11" font-weight="bold" text-decoration="underline">PK qid : text *</text>
+<text x="1808" y="463" font-size="11" font-weight="bold">PK qid : text *</text>
+<line x1="1808" y1="465" x2="1880" y2="465" stroke="#000000" stroke-width="1"/>
 <text x="1808" y="481" font-size="11">label_principal : text</text>
 <text x="1808" y="499" font-size="11">annee : int</text>
 <text x="1808" y="517" font-size="11">mal_id : text</text>
@@ -207,7 +218,8 @@
 <rect x="2140" y="340" width="260" height="164" fill="#E8F5E9" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2140" y="340" width="260" height="30" fill="#A5D6A7" stroke="#37474F" stroke-width="1.5"/>
 <text x="2270.0" y="360" font-size="13" font-weight="bold" text-anchor="middle">manga.wd_formes</text>
-<text x="2148" y="383" font-size="11" font-weight="bold" text-decoration="underline">PK forme_id : bigint *</text>
+<text x="2148" y="383" font-size="11" font-weight="bold">PK forme_id : bigint *</text>
+<line x1="2148" y1="385" x2="2260" y2="385" stroke="#000000" stroke-width="1"/>
 <text x="2148" y="401" font-size="11" font-style="italic">FK U qid : text *</text>
 <text x="2148" y="419" font-size="11">forme : text *</text>
 <text x="2148" y="437" font-size="11">U forme_norm : text *</text>
@@ -217,8 +229,10 @@
 <rect x="2140" y="580" width="260" height="146" fill="#E8F5E9" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2140" y="580" width="260" height="30" fill="#A5D6A7" stroke="#37474F" stroke-width="1.5"/>
 <text x="2270.0" y="600" font-size="13" font-weight="bold" text-anchor="middle">manga.wd_auteurs</text>
-<text x="2148" y="623" font-size="11" font-weight="bold" text-decoration="underline" font-style="italic">PK FK qid : text *</text>
-<text x="2148" y="641" font-size="11" font-weight="bold" text-decoration="underline">PK auteur_qid : text *</text>
+<text x="2148" y="623" font-size="11" font-weight="bold" font-style="italic">PK FK qid : text *</text>
+<line x1="2148" y1="625" x2="2237" y2="625" stroke="#000000" stroke-width="1"/>
+<text x="2148" y="641" font-size="11" font-weight="bold">PK auteur_qid : text *</text>
+<line x1="2148" y1="643" x2="2259" y2="643" stroke="#000000" stroke-width="1"/>
 <text x="2148" y="659" font-size="11">auteur : text</text>
 <text x="2148" y="677" font-size="11">auteur_norm : text</text>
 <text x="2148" y="695" font-size="11">loaded_at : timestamptz *</text>
@@ -226,7 +240,8 @@
 <rect x="2480" y="340" width="260" height="164" fill="#E8F5E9" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2480" y="340" width="260" height="30" fill="#A5D6A7" stroke="#37474F" stroke-width="1.5"/>
 <text x="2610.0" y="360" font-size="13" font-weight="bold" text-anchor="middle">manga.wd_auteurs_formes</text>
-<text x="2488" y="383" font-size="11" font-weight="bold" text-decoration="underline">PK forme_id : bigint *</text>
+<text x="2488" y="383" font-size="11" font-weight="bold">PK forme_id : bigint *</text>
+<line x1="2488" y1="385" x2="2600" y2="385" stroke="#000000" stroke-width="1"/>
 <text x="2488" y="401" font-size="11">U auteur_qid : text *</text>
 <text x="2488" y="419" font-size="11">forme : text *</text>
 <text x="2488" y="437" font-size="11">U forme_norm : text *</text>
@@ -236,7 +251,8 @@
 <rect x="1800" y="1240" width="260" height="236" fill="#FFF8E1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1800" y="1240" width="260" height="30" fill="#FFD54F" stroke="#37474F" stroke-width="1.5"/>
 <text x="1930.0" y="1260" font-size="13" font-weight="bold" text-anchor="middle">manga.kitsu_series_core</text>
-<text x="1808" y="1283" font-size="11" font-weight="bold" text-decoration="underline">PK kitsu_id : bigint *</text>
+<text x="1808" y="1283" font-size="11" font-weight="bold">PK kitsu_id : bigint *</text>
+<line x1="1808" y1="1285" x2="1915" y2="1285" stroke="#000000" stroke-width="1"/>
 <text x="1808" y="1301" font-size="11">slug : text</text>
 <text x="1808" y="1319" font-size="11">status : text</text>
 <text x="1808" y="1337" font-size="11">title_canonical : text</text>
@@ -250,7 +266,8 @@
 <rect x="2480" y="1020" width="260" height="164" fill="#FFF8E1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2480" y="1020" width="260" height="30" fill="#FFD54F" stroke="#37474F" stroke-width="1.5"/>
 <text x="2610.0" y="1040" font-size="13" font-weight="bold" text-anchor="middle">manga.kitsu_formes</text>
-<text x="2488" y="1063" font-size="11" font-weight="bold" text-decoration="underline">PK forme_id : bigint *</text>
+<text x="2488" y="1063" font-size="11" font-weight="bold">PK forme_id : bigint *</text>
+<line x1="2488" y1="1065" x2="2600" y2="1065" stroke="#000000" stroke-width="1"/>
 <text x="2488" y="1081" font-size="11">U kitsu_id : bigint *</text>
 <text x="2488" y="1099" font-size="11">forme : text *</text>
 <text x="2488" y="1117" font-size="11">U forme_norm : text *</text>
@@ -267,7 +284,8 @@
 <rect x="2480" y="1500" width="260" height="146" fill="#FFF8E1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2480" y="1500" width="260" height="30" fill="#FFD54F" stroke="#37474F" stroke-width="1.5"/>
 <text x="2610.0" y="1520" font-size="13" font-weight="bold" text-anchor="middle">manga.kitsu_staff</text>
-<text x="2488" y="1543" font-size="11" font-weight="bold" text-decoration="underline">PK staff_row_id : bigint *</text>
+<text x="2488" y="1543" font-size="11" font-weight="bold">PK staff_row_id : bigint *</text>
+<line x1="2488" y1="1545" x2="2618" y2="1545" stroke="#000000" stroke-width="1"/>
 <text x="2488" y="1561" font-size="11">U kitsu_id : bigint *</text>
 <text x="2488" y="1579" font-size="11">personne : text *</text>
 <text x="2488" y="1597" font-size="11">U personne_norm : text *</text>
@@ -276,22 +294,29 @@
 <rect x="2140" y="1500" width="260" height="110" fill="#FFF8E1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2140" y="1500" width="260" height="30" fill="#FFD54F" stroke="#37474F" stroke-width="1.5"/>
 <text x="2270.0" y="1520" font-size="13" font-weight="bold" text-anchor="middle">manga.kitsu_meta</text>
-<text x="2148" y="1543" font-size="11" font-weight="bold" text-decoration="underline">PK kitsu_id : bigint *</text>
+<text x="2148" y="1543" font-size="11" font-weight="bold">PK kitsu_id : bigint *</text>
+<line x1="2148" y1="1545" x2="2255" y2="1545" stroke="#000000" stroke-width="1"/>
 <text x="2148" y="1561" font-size="11">annee : int</text>
 <text x="2148" y="1579" font-size="11">subtype : text *</text>
 <text x="2148" y="1597" font-size="11">loaded_at : timestamptz *</text>
 <rect x="2140" y="1020" width="260" height="92" fill="#FFF8E1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2140" y="1020" width="260" height="30" fill="#FFD54F" stroke="#37474F" stroke-width="1.5"/>
 <text x="2270.0" y="1040" font-size="13" font-weight="bold" text-anchor="middle">manga.kitsu_series_authors</text>
-<text x="2148" y="1063" font-size="11" font-weight="bold" text-decoration="underline" font-style="italic">PK FK kitsu_id : bigint *</text>
-<text x="2148" y="1081" font-size="11" font-weight="bold" text-decoration="underline">PK author_name : text *</text>
-<text x="2148" y="1099" font-size="11" font-weight="bold" text-decoration="underline">PK author_role : text *</text>
+<text x="2148" y="1063" font-size="11" font-weight="bold" font-style="italic">PK FK kitsu_id : bigint *</text>
+<line x1="2148" y1="1065" x2="2273" y2="1065" stroke="#000000" stroke-width="1"/>
+<text x="2148" y="1081" font-size="11" font-weight="bold">PK author_name : text *</text>
+<line x1="2148" y1="1083" x2="2272" y2="1083" stroke="#000000" stroke-width="1"/>
+<text x="2148" y="1099" font-size="11" font-weight="bold">PK author_role : text *</text>
+<line x1="2148" y1="1101" x2="2264" y2="1101" stroke="#000000" stroke-width="1"/>
 <rect x="2140" y="1260" width="260" height="164" fill="#FFF8E1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2140" y="1260" width="260" height="30" fill="#FFD54F" stroke="#37474F" stroke-width="1.5"/>
 <text x="2270.0" y="1280" font-size="13" font-weight="bold" text-anchor="middle">manga.kitsu_weekly_snapshot</text>
-<text x="2148" y="1303" font-size="11" font-weight="bold" text-decoration="underline">PK list_name : text *</text>
-<text x="2148" y="1321" font-size="11" font-weight="bold" text-decoration="underline">PK fetched_at_ts : timestamptz *</text>
-<text x="2148" y="1339" font-size="11" font-weight="bold" text-decoration="underline" font-style="italic">PK FK kitsu_id : bigint *</text>
+<text x="2148" y="1303" font-size="11" font-weight="bold">PK list_name : text *</text>
+<line x1="2148" y1="1305" x2="2254" y2="1305" stroke="#000000" stroke-width="1"/>
+<text x="2148" y="1321" font-size="11" font-weight="bold">PK fetched_at_ts : timestamptz *</text>
+<line x1="2148" y1="1323" x2="2319" y2="1323" stroke="#000000" stroke-width="1"/>
+<text x="2148" y="1339" font-size="11" font-weight="bold" font-style="italic">PK FK kitsu_id : bigint *</text>
+<line x1="2148" y1="1341" x2="2273" y2="1341" stroke="#000000" stroke-width="1"/>
 <text x="2148" y="1357" font-size="11">position : int *</text>
 <text x="2148" y="1375" font-size="11">list_rank : int</text>
 <text x="2148" y="1393" font-size="11">trend_rank : int</text>
@@ -299,7 +324,8 @@
 <rect x="1800" y="1720" width="260" height="164" fill="#FCE4EC" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1800" y="1720" width="260" height="30" fill="#F48FB1" stroke="#37474F" stroke-width="1.5"/>
 <text x="1930.0" y="1740" font-size="13" font-weight="bold" text-anchor="middle">manga.mi_series</text>
-<text x="1808" y="1763" font-size="11" font-weight="bold" text-decoration="underline">PK serie_id : bigint *</text>
+<text x="1808" y="1763" font-size="11" font-weight="bold">PK serie_id : bigint *</text>
+<line x1="1808" y1="1765" x2="1915" y2="1765" stroke="#000000" stroke-width="1"/>
 <text x="1808" y="1781" font-size="11">original_url : text</text>
 <text x="1808" y="1799" font-size="11">adresse : text</text>
 <text x="1808" y="1817" font-size="11">adresse_1 : text</text>
@@ -309,7 +335,8 @@
 <rect x="2140" y="1720" width="260" height="164" fill="#FCE4EC" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2140" y="1720" width="260" height="30" fill="#F48FB1" stroke="#37474F" stroke-width="1.5"/>
 <text x="2270.0" y="1740" font-size="13" font-weight="bold" text-anchor="middle">manga.mi_sorties</text>
-<text x="2148" y="1763" font-size="11" font-weight="bold" text-decoration="underline">PK sortie_id : bigint *</text>
+<text x="2148" y="1763" font-size="11" font-weight="bold">PK sortie_id : bigint *</text>
+<line x1="2148" y1="1765" x2="2259" y2="1765" stroke="#000000" stroke-width="1"/>
 <text x="2148" y="1781" font-size="11">ean : text</text>
 <text x="2148" y="1799" font-size="11">ean_valide : bool</text>
 <text x="2148" y="1817" font-size="11">titre : text</text>
@@ -319,7 +346,8 @@
 <rect x="680" y="340" width="260" height="164" fill="#EFEBE9" stroke="#37474F" stroke-width="1.5"/>
 <rect x="680" y="340" width="260" height="30" fill="#BCAAA4" stroke="#37474F" stroke-width="1.5"/>
 <text x="810.0" y="360" font-size="13" font-weight="bold" text-anchor="middle">manga.genre_ref</text>
-<text x="688" y="383" font-size="11" font-weight="bold" text-decoration="underline">PK code : text *</text>
+<text x="688" y="383" font-size="11" font-weight="bold">PK code : text *</text>
+<line x1="688" y1="385" x2="769" y2="385" stroke="#000000" stroke-width="1"/>
 <text x="688" y="401" font-size="11">label_fr : text *</text>
 <text x="688" y="419" font-size="11">label_en : text</text>
 <text x="688" y="437" font-size="11">label_ja : text</text>
@@ -329,15 +357,18 @@
 <rect x="680" y="620" width="260" height="128" fill="#EFEBE9" stroke="#37474F" stroke-width="1.5"/>
 <rect x="680" y="620" width="260" height="30" fill="#BCAAA4" stroke="#37474F" stroke-width="1.5"/>
 <text x="810.0" y="640" font-size="13" font-weight="bold" text-anchor="middle">manga.genre_mapping</text>
-<text x="688" y="663" font-size="11" font-weight="bold" text-decoration="underline">PK source : text *</text>
-<text x="688" y="681" font-size="11" font-weight="bold" text-decoration="underline">PK libelle_brut : text *</text>
+<text x="688" y="663" font-size="11" font-weight="bold">PK source : text *</text>
+<line x1="688" y1="665" x2="779" y2="665" stroke="#000000" stroke-width="1"/>
+<text x="688" y="681" font-size="11" font-weight="bold">PK libelle_brut : text *</text>
+<line x1="688" y1="683" x2="802" y2="683" stroke="#000000" stroke-width="1"/>
 <text x="688" y="699" font-size="11" font-style="italic">FK code : text</text>
 <text x="688" y="717" font-size="11">statut : text *</text>
 <text x="688" y="735" font-size="11">note : text</text>
 <rect x="680" y="1460" width="260" height="200" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="680" y="1460" width="260" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="810.0" y="1480" font-size="13" font-weight="bold" text-anchor="middle">manga.characters</text>
-<text x="688" y="1503" font-size="11" font-weight="bold" text-decoration="underline">PK character_uid : bigint *</text>
+<text x="688" y="1503" font-size="11" font-weight="bold">PK character_uid : bigint *</text>
+<line x1="688" y1="1505" x2="826" y2="1505" stroke="#000000" stroke-width="1"/>
 <text x="688" y="1521" font-size="11">U source : text *</text>
 <text x="688" y="1539" font-size="11">U source_id : text *</text>
 <text x="688" y="1557" font-size="11">slug : text</text>
@@ -349,7 +380,8 @@
 <rect x="60" y="1560" width="260" height="164" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="60" y="1560" width="260" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="190.0" y="1580" font-size="13" font-weight="bold" text-anchor="middle">manga.character_forms</text>
-<text x="68" y="1603" font-size="11" font-weight="bold" text-decoration="underline">PK forme_id : bigint *</text>
+<text x="68" y="1603" font-size="11" font-weight="bold">PK forme_id : bigint *</text>
+<line x1="68" y1="1605" x2="180" y2="1605" stroke="#000000" stroke-width="1"/>
 <text x="68" y="1621" font-size="11" font-style="italic">FK U character_uid : bigint *</text>
 <text x="68" y="1639" font-size="11">forme : text *</text>
 <text x="68" y="1657" font-size="11">U forme_norm : text *</text>
@@ -359,7 +391,8 @@
 <rect x="680" y="1120" width="260" height="200" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="680" y="1120" width="260" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="810.0" y="1140" font-size="13" font-weight="bold" text-anchor="middle">manga.character_work</text>
-<text x="688" y="1163" font-size="11" font-weight="bold" text-decoration="underline">PK lien_id : bigint *</text>
+<text x="688" y="1163" font-size="11" font-weight="bold">PK lien_id : bigint *</text>
+<line x1="688" y1="1165" x2="788" y2="1165" stroke="#000000" stroke-width="1"/>
 <text x="688" y="1181" font-size="11" font-style="italic">FK U character_uid : bigint *</text>
 <text x="688" y="1199" font-size="11">U oeuvre_source : text *</text>
 <text x="688" y="1217" font-size="11">U oeuvre_id : text *</text>
@@ -371,7 +404,8 @@
 <rect x="680" y="1720" width="260" height="164" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="680" y="1720" width="260" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="810.0" y="1740" font-size="13" font-weight="bold" text-anchor="middle">manga.character_descriptions</text>
-<text x="688" y="1763" font-size="11" font-weight="bold" text-decoration="underline">PK description_id : bigint *</text>
+<text x="688" y="1763" font-size="11" font-weight="bold">PK description_id : bigint *</text>
+<line x1="688" y1="1765" x2="829" y2="1765" stroke="#000000" stroke-width="1"/>
 <text x="688" y="1781" font-size="11" font-style="italic">FK U character_uid : bigint *</text>
 <text x="688" y="1799" font-size="11">U source : text *</text>
 <text x="688" y="1817" font-size="11">lang : text</text>

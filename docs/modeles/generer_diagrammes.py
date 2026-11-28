@@ -26,6 +26,7 @@ from layout import (
     Colonne,
     Lien,
     ancres_du_lien,
+    largeur_texte,
     placer_etiquettes,
     route,
     texte_etiquette,
@@ -499,59 +500,289 @@ def batir_planche2(schema: Schema) -> tuple[dict[str, Boite], list[Lien]]:
 
 
 # -------------------------------------------------------------- planche 3 ---
-# MCD Merise : entites METIER et associations. Ni type, ni cle technique — un
-# MCD decrit ce que le domaine contient, pas comment PostgreSQL le stocke.
+# MCD au formalisme Merise : ENTITES (rectangle, nom, attributs, identifiant
+# souligne) et ASSOCIATIONS (forme arrondie, nommee par un verbe, attributs
+# propres dedans). Chaque PATTE porte sa cardinalite (min,max), ecrite pres de
+# son entite : combien de fois UNE occurrence de cette entite participe a
+# l'association. Ni type, ni cle technique. L'identifiant se lit dans la cle
+# primaire de la table (schema.json) ; ce qui le fonde, et chaque cardinalite
+# avec sa contrainte ou sa mesure, est dans le README (table des cardinalites).
+# (nom, x, y, largeur, famille, [identifiant : un attribut, ou plusieurs s'il
+# est compose], [autres attributs])
 ENTITES_MCD = [
-    ("FORME", 1240, 340, ["libelle normalise", "type de forme", "langue"]),
-    ("SERIE-SOURCE", 1240, 800, ["titre", "annee", "plateforme d'origine"]),
-    ("OEUVRE", 1240, 1240, ["identite consolidee", "identifiants externes"]),
-    ("VOLUME", 1240, 1620, ["numero", "ISBN-13", "date de parution"]),
-    ("AUTEUR", 500, 800, ["nom", "role"]),
-    ("DECISION-DE-RAPPROCHEMENT", 2140, 340, ["methode", "score", "statut", "date"]),
-    ("AVIS-LLM", 2140, 700, ["verdict", "confiance", "justification", "modele"]),
-    ("CRITIQUE", 2140, 1240, ["texte", "note", "date"]),
+    (
+        "OEUVRE",
+        1240,
+        580,
+        320,
+        "coeur",
+        ["numero d'oeuvre"],
+        ["identite consolidee", "identifiants externes"],
+    ),
+    (
+        "VOLUME",
+        560,
+        560,
+        300,
+        "coeur",
+        ["url du volume"],
+        ["numero", "ISBN-13", "date de parution"],
+    ),
+    (
+        "SERIE-SOURCE",
+        1240,
+        900,
+        320,
+        "ms",
+        ["plateforme d'origine", "identifiant dans la source"],
+        ["titre", "annee"],
+    ),
+    (
+        "FORME",
+        300,
+        780,
+        300,
+        "ms",
+        ["numero de forme"],
+        ["libelle normalise", "type de forme", "langue"],
+    ),
+    ("AUTEUR", 300, 960, 300, "ms", ["identifiant de l'auteur"], ["nom"]),
+    (
+        "CRITIQUE",
+        300,
+        1100,
+        300,
+        "ms",
+        ["numero de critique"],
+        ["texte", "note", "date"],
+    ),
+    (
+        "DECISION-DE-RAPPROCHEMENT",
+        2000,
+        500,
+        300,
+        "journal",
+        ["numero de decision"],
+        ["methode", "score", "statut", "date"],
+    ),
+    (
+        "AVIS-LLM",
+        2000,
+        860,
+        300,
+        "journal",
+        ["numero d'avis"],
+        ["verdict", "confiance", "justification", "modele"],
+    ),
+    (
+        "PERSONNAGE",
+        1180,
+        1260,
+        320,
+        "perso",
+        ["numero de personnage"],
+        ["nom canonique", "source d'origine"],
+    ),
+    (
+        "FORME-DE-PERSONNAGE",
+        300,
+        1280,
+        300,
+        "perso",
+        ["numero de forme"],
+        ["libelle normalise", "type de forme", "langue"],
+    ),
+    (
+        "DESCRIPTION-DE-PERSONNAGE",
+        1180,
+        1560,
+        320,
+        "perso",
+        ["numero de description"],
+        ["texte", "langue", "licence", "provenance"],
+    ),
+    (
+        "GENRE",
+        1900,
+        1260,
+        300,
+        "genre",
+        ["code"],
+        ["libelle", "nature (genre ou format)"],
+    ),
+    (
+        "LIBELLE-DE-SOURCE",
+        1820,
+        1560,
+        300,
+        "genre",
+        ["source", "libelle brut"],
+        ["statut"],
+    ),
 ]
 
+# (nom, x, y, largeur, [attributs propres], [patte]) ; une patte :
+# (entite, cardinalite) quand le trait est droit (l'association fait face a
+# l'entite), sinon (entite, cardinalite, ancre_association, ancre_entite,
+# decalage). La cardinalite d'une patte reflexive porte aussi son role.
 ASSOCIATIONS_MCD = [
-    ("SERIE-SOURCE", "OEUVRE", "designe", "0,n", "0,1"),
-    ("OEUVRE", "VOLUME", "regroupe", "1,1", "0,n"),
-    ("SERIE-SOURCE", "FORME", "se nomme", "1,1", "0,n"),
-    ("SERIE-SOURCE", "AUTEUR", "est signee par", "0,n", "0,n"),
-    ("SERIE-SOURCE", "CRITIQUE", "recoit", "1,1", "0,n"),
-    ("DECISION-DE-RAPPROCHEMENT", "SERIE-SOURCE", "tranche", "0,n", "1,1"),
-    ("AVIS-LLM", "SERIE-SOURCE", "porte sur", "0,n", "1,1"),
-    ("AVIS-LLM", "DECISION-DE-RAPPROCHEMENT", "eclaire", "0,n", "0,1"),
+    ("designe", 1340, 760, 120, [], [("SERIE-SOURCE", "0,1"), ("OEUVRE", "1,n")]),
+    ("regroupe", 960, 600, 120, [], [("OEUVRE", "0,n"), ("VOLUME", "0,1")]),
+    (
+        "se nomme",
+        820,
+        800,
+        120,
+        [],
+        [("SERIE-SOURCE", "0,n", DROITE, (0.0, 0.2), 0), ("FORME", "1,1")],
+    ),
+    (
+        "est signee par",
+        820,
+        940,
+        160,
+        ["role"],
+        [("SERIE-SOURCE", "0,n"), ("AUTEUR", "1,n")],
+    ),
+    (
+        "recoit",
+        820,
+        1120,
+        100,
+        [],
+        [("SERIE-SOURCE", "0,n", DROITE, (0.0, 100 / 110), 0), ("CRITIQUE", "1,1")],
+    ),
+    (
+        "tranche",
+        1680,
+        540,
+        100,
+        [],
+        [
+            ("SERIE-SOURCE", "0,n", BAS, (0.9, 0.0), 0),
+            ("DECISION-DE-RAPPROCHEMENT", "1,1"),
+        ],
+    ),
+    ("porte sur", 1680, 960, 120, [], [("SERIE-SOURCE", "0,n"), ("AVIS-LLM", "1,1")]),
+    (
+        "eclaire",
+        2100,
+        700,
+        100,
+        [],
+        [("AVIS-LLM", "0,1"), ("DECISION-DE-RAPPROCHEMENT", "0,1")],
+    ),
+    (
+        "se nomme",
+        900,
+        1280,
+        120,
+        [],
+        [("PERSONNAGE", "1,n"), ("FORME-DE-PERSONNAGE", "1,1")],
+    ),
+    (
+        "est decrit par",
+        1260,
+        1440,
+        160,
+        [],
+        [("PERSONNAGE", "0,1"), ("DESCRIPTION-DE-PERSONNAGE", "1,1")],
+    ),
+    (
+        "apparait dans",
+        1260,
+        1120,
+        160,
+        ["role"],
+        [("SERIE-SOURCE", "0,n"), ("PERSONNAGE", "1,n")],
+    ),
+    (
+        "specialise",
+        2320,
+        1280,
+        160,
+        [],
+        [("GENRE", "0,1 enfant"), ("GENRE", "0,n parent", BAS, (0.75, 1.0), 65)],
+    ),
+    (
+        "se ramene a",
+        1900,
+        1440,
+        140,
+        [],
+        [("LIBELLE-DE-SOURCE", "0,1"), ("GENRE", "0,n")],
+    ),
+    (
+        "est classee dans",
+        1960,
+        1120,
+        180,
+        [],
+        [("SERIE-SOURCE", "0,n", HAUT, (0.75, 1.0), 0), ("GENRE", "1,n")],
+    ),
 ]
+
+
+def _ancres_droites(noeud: Boite, entite: Boite) -> tuple[tuple, tuple]:
+    """Patte droite : l'association fait face a l'entite, sur un axe."""
+    cx, cy = noeud.centre
+    if entite.x < cx < entite.x2:
+        fraction = (cx - entite.x) / entite.largeur
+        if entite.y2 <= noeud.y:
+            return HAUT, (fraction, 1.0)
+        return BAS, (fraction, 0.0)
+    if entite.y < cy < entite.y2:
+        fraction = (cy - entite.y) / entite.hauteur
+        if entite.x2 <= noeud.x:
+            return GAUCHE, (1.0, fraction)
+        return DROITE, (0.0, fraction)
+    raise ValueError(f"{noeud.titre} -> {entite.titre} : ancres a donner")
 
 
 def batir_planche3() -> tuple[dict[str, Boite], list[Lien]]:
-    boites = {}
-    for nom, x, y, attributs in ENTITES_MCD:
+    boites: dict[str, Boite] = {}
+    for nom, x, y, largeur, famille, identifiant, attributs in ENTITES_MCD:
         boites[nom] = Boite(
             cle=nom,
             titre=nom,
-            famille=(
-                "coeur"
-                if nom in ("OEUVRE", "VOLUME")
-                else "journal"
-                if nom in ("DECISION-DE-RAPPROCHEMENT", "AVIS-LLM")
-                else "ms"
-            ),
+            famille=famille,
             x=x,
             y=y,
-            largeur=300,
-            colonnes=[Colonne(a, "") for a in attributs],
+            largeur=largeur,
+            colonnes=[Colonne(a, "", identifiant=True) for a in identifiant]
+            + [Colonne(a, "") for a in attributs],
         )
-    liens = [Lien(a, b, libelle, cs, cc) for a, b, libelle, cs, cc in ASSOCIATIONS_MCD]
-    # Deux associations arrivent sur la meme face de SERIE-SOURCE : on decale
-    # leurs corridors pour que les etiquettes ne se superposent pas.
-    decalages = {
-        ("DECISION-DE-RAPPROCHEMENT", "SERIE-SOURCE"): -120,
-        ("AVIS-LLM", "SERIE-SOURCE"): 0,
-        ("SERIE-SOURCE", "CRITIQUE"): 120,
-    }
-    for lien in liens:
-        lien.decalage = decalages.get((lien.source, lien.cible), 0)
+    liens: list[Lien] = []
+    for k, (nom, x, y, largeur, attributs, pattes) in enumerate(ASSOCIATIONS_MCD):
+        cle = f"association {k + 1} : {nom}"
+        noeud = Boite(
+            cle=cle,
+            titre=nom,
+            famille="coeur",
+            x=x,
+            y=y,
+            largeur=largeur,
+            colonnes=[Colonne(a, "") for a in attributs],
+            association=True,
+        )
+        boites[cle] = noeud
+        for patte in pattes:
+            entite, cardinalite = patte[0], patte[1]
+            if len(patte) == 2:
+                ancre_n, ancre_e = _ancres_droites(noeud, boites[entite])
+                decalage = 0
+            else:
+                ancre_n, ancre_e, decalage = patte[2], patte[3], patte[4]
+            liens.append(
+                Lien(
+                    cle,
+                    entite,
+                    patte=cardinalite,
+                    ancre_source=ancre_n,
+                    ancre_cible=ancre_e,
+                    decalage=decalage,
+                )
+            )
     return boites, liens
 
 
@@ -574,7 +805,16 @@ def style_lien(lien: Lien) -> str:
     )
     if lien.applicatif:
         return base + "dashed=1;strokeColor=#78909C;endArrow=open;endFill=0;"
+    if lien.patte:  # patte d'association (MCD) : un trait, sans fleche
+        return base + "strokeColor=#37474F;endArrow=none;endFill=0;"
     return base + "strokeColor=#37474F;endArrow=block;endFill=1;"
+
+
+STYLE_ASSOCIATION = (
+    "rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#FFFFFF;"
+    "strokeColor=#37474F;fontSize=12;fontColor=#000000;verticalAlign=top;"
+    "spacingTop=4;"
+)
 
 
 def _identifiant(nom: str) -> str:
@@ -627,6 +867,17 @@ def xml_planche(
 
     for cle, boite in boites.items():
         bid = ident[cle]
+        if boite.association:
+            contenu = f"<b><i>{boite.titre}</i></b>" + "".join(
+                f"<br>{c.nom}" for c in boite.colonnes
+            )
+            parties.append(
+                f'<mxCell id="{bid}" value="{html.escape(contenu)}" '
+                f'style="{STYLE_ASSOCIATION}" vertex="1" parent="1">'
+                f'<mxGeometry x="{boite.x}" y="{boite.y}" width="{boite.largeur}" '
+                f'height="{boite.hauteur}" as="geometry" /></mxCell>'
+            )
+            continue
         parties.append(
             f'<mxCell id="{bid}" value="{html.escape(boite.titre)}" '
             f'style="{style_boite(boite)}" vertex="1" parent="1">'
@@ -764,12 +1015,26 @@ LEGENDE_STAGING = html.escape(
 
 LEGENDE_MCD = html.escape(
     "LEGENDE — MCD (Merise)\n"
-    "Entites METIER et associations, avec cardinalites (min,max).\n"
-    "Ni type, ni cle technique : un MCD dit ce que le domaine contient,\n"
-    "pas comment PostgreSQL le stocke.\n"
-    "Lecture : SERIE-SOURCE (0,n) --designe--> (0,1) OEUVRE se lit\n"
-    "« une serie designe au plus une oeuvre ; une oeuvre est designee\n"
-    "par zero a n series de sources differentes »."
+    "Entite : rectangle, nom en tete, attributs, IDENTIFIANT SOULIGNE.\n"
+    "Association : forme arrondie, nommee par un verbe ; ses attributs\n"
+    "propres dedans (role).\n"
+    "LECTURE : la cardinalite d'une patte, ecrite pres de son entite,\n"
+    "dit combien de fois UNE occurrence de cette entite participe a\n"
+    "l'association (min,max). SERIE-SOURCE 0,1 — designe — 1,n OEUVRE :\n"
+    "une serie designe au plus une oeuvre ; une oeuvre est designee par\n"
+    "une serie au moins, plusieurs au plus, de sources differentes."
+).replace("\n", "&#10;")
+
+NOTES_MCD = html.escape(
+    "DEUX DECISIONS DE CONCEPTION\n"
+    "- Le nom est separe du personnage : une forme par ecriture, par\n"
+    "  langue et par source (FORME-DE-PERSONNAGE) — un parti pris sur\n"
+    "  ce qu'est un nom.\n"
+    "- Pas d'identite consolidee du personnage : un personnage est la\n"
+    "  fiche d'UNE source ; aucun moyeu comme pour les oeuvres. C'est\n"
+    "  une decision, pas un oubli.\n"
+    "Identifiant de SERIE-SOURCE : sa plateforme et la cle de sa table.\n"
+    "Fondement de chaque cardinalite : README, table des cardinalites."
 ).replace("\n", "&#10;")
 
 
@@ -836,6 +1101,25 @@ def svg_planche(
             )
 
     for boite in boites.values():
+        if boite.association:
+            cx = boite.x + boite.largeur / 2
+            out.append(
+                f'<rect x="{boite.x}" y="{boite.y}" width="{boite.largeur}" '
+                f'height="{boite.hauteur}" rx="18" ry="18" fill="#FFFFFF" '
+                f'stroke="#37474F" stroke-width="1.5"/>'
+            )
+            out.append(
+                f'<text x="{cx}" y="{boite.y + 23}" font-size="13" font-weight="bold" '
+                f'font-style="italic" text-anchor="middle">'
+                f"{html.escape(boite.titre)}</text>"
+            )
+            for j, colonne in enumerate(boite.colonnes):
+                out.append(
+                    f'<text x="{cx}" y="{boite.y + 23 + (j + 1) * HAUTEUR_LIGNE}" '
+                    f'font-size="11" text-anchor="middle">'
+                    f"{html.escape(colonne.nom)}</text>"
+                )
+            continue
         famille = FAMILLES[boite.famille]
         tirets = ' stroke-dasharray="6,4"' if boite.est_vue else ""
         out.append(
@@ -855,14 +1139,19 @@ def svg_planche(
         )
         y = boite.y + HAUTEUR_ENTETE + 13
         for colonne in boite.colonnes:
-            gras = (
-                ' font-weight="bold" text-decoration="underline"' if colonne.pk else ""
-            )
+            gras = ' font-weight="bold"' if colonne.pk else ""
             italique = ' font-style="italic"' if colonne.fk else ""
             out.append(
                 f'<text x="{boite.x + 8}" y="{y}" font-size="11"{gras}{italique}>'
                 f"{html.escape(colonne.libelle())}</text>"
             )
+            if colonne.pk or colonne.identifiant:
+                # Soulignement TRACE : cairosvg ignore `text-decoration`.
+                fin = boite.x + 8 + largeur_texte(colonne.libelle(), 11, colonne.pk)
+                out.append(
+                    f'<line x1="{boite.x + 8}" y1="{y + 2}" x2="{fin:.0f}" '
+                    f'y2="{y + 2}" stroke="#000000" stroke-width="1"/>'
+                )
             y += HAUTEUR_LIGNE
         for ligne in boite.lignes_note:
             out.append(
@@ -924,7 +1213,7 @@ def produire(schema: Schema) -> tuple[dict[str, str], dict]:
     planches = [
         ("MPD coeur — referentiel d'identite manga", b1, l1, LEGENDE_MPD, NOTES_MPD),
         ("MPD staging (annexe) — tables jetables", b2, l2, LEGENDE_STAGING, ""),
-        ("MCD — modele conceptuel (Merise)", b3, l3, LEGENDE_MCD, ""),
+        ("MCD — modele conceptuel (Merise)", b3, l3, LEGENDE_MCD, NOTES_MCD),
     ]
     fichiers = {
         "modele_donnees.drawio": texte_drawio(
@@ -940,7 +1229,9 @@ def produire(schema: Schema) -> tuple[dict[str, str], dict]:
         "planche3": verifier_disposition(b3, l3),
         "tables_planche1": len(b1),
         "tables_planche2": len(b2),
-        "entites_planche3": len(b3),
+        "entites_planche3": sum(1 for b in b3.values() if not b.association),
+        "associations_planche3": sum(1 for b in b3.values() if b.association),
+        "cardinalites_planche3": sum(1 for x in l3 if x.patte),
         "liens_reels_planche1": sum(1 for x in l1 if not x.applicatif),
         "liens_applicatifs_planche1": sum(1 for x in l1 if x.applicatif),
     }

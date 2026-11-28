@@ -1,0 +1,7 @@
+id = "MOD-05"
+origine = "Schémas, spec 01 bis (2026-11-28) — l'identifiant d'une entité du MCD n'est plus souligné : le modèle conceptuel perdrait ce que le formalisme Merise exige"
+fichier = "docs/modeles/generer_diagrammes.py"
+avant = '''if colonne.pk or colonne.identifiant:'''
+apres = '''if colonne.pk:'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

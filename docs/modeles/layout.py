@@ -63,6 +63,216 @@ LARGEUR_CARACTERE = 7
 HAUTEUR_ETIQUETTE = 18
 MARGE_ETIQUETTE = 2
 
+# Chasses de Helvetica (millièmes de corps, AFM d'Adobe), romain et gras, de
+# l'espace (32) au tilde (126). Le moteur des PNG (cairosvg) ignore
+# `text-decoration` : le soulignement des cles et des identifiants est donc un
+# TRAIT, de la longueur du texte, que ces chasses estiment (police rendue :
+# Helvetica ou une police aux memes metriques, Nimbus Sans, Liberation Sans).
+_CHASSES_ROMAIN = (
+    278,
+    278,
+    355,
+    556,
+    556,
+    889,
+    667,
+    191,
+    333,
+    333,
+    389,
+    584,
+    278,
+    333,
+    278,
+    278,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    278,
+    278,
+    584,
+    584,
+    584,
+    556,
+    1015,
+    667,
+    667,
+    722,
+    722,
+    667,
+    611,
+    778,
+    722,
+    278,
+    500,
+    667,
+    556,
+    833,
+    722,
+    778,
+    667,
+    778,
+    722,
+    667,
+    611,
+    722,
+    667,
+    944,
+    667,
+    667,
+    611,
+    278,
+    278,
+    278,
+    469,
+    556,
+    333,
+    556,
+    556,
+    500,
+    556,
+    556,
+    278,
+    556,
+    556,
+    222,
+    222,
+    500,
+    222,
+    833,
+    556,
+    556,
+    556,
+    556,
+    333,
+    500,
+    278,
+    556,
+    500,
+    722,
+    500,
+    500,
+    500,
+    334,
+    260,
+    334,
+    584,
+)
+_CHASSES_GRAS = (
+    278,
+    333,
+    474,
+    556,
+    556,
+    889,
+    722,
+    238,
+    333,
+    333,
+    389,
+    584,
+    278,
+    333,
+    278,
+    278,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    333,
+    333,
+    584,
+    584,
+    584,
+    611,
+    975,
+    722,
+    722,
+    722,
+    722,
+    667,
+    611,
+    778,
+    722,
+    278,
+    556,
+    722,
+    611,
+    833,
+    722,
+    778,
+    667,
+    778,
+    722,
+    667,
+    611,
+    722,
+    667,
+    944,
+    667,
+    667,
+    611,
+    333,
+    278,
+    333,
+    584,
+    556,
+    333,
+    556,
+    611,
+    556,
+    611,
+    556,
+    333,
+    611,
+    611,
+    278,
+    278,
+    556,
+    278,
+    889,
+    611,
+    611,
+    611,
+    611,
+    389,
+    556,
+    333,
+    611,
+    556,
+    778,
+    556,
+    556,
+    500,
+    389,
+    280,
+    389,
+    584,
+)
+
+
+def largeur_texte(texte: str, taille: float, gras: bool = False) -> float:
+    """Largeur estimee d'un texte en Helvetica (hors ASCII : la chasse du `n`)."""
+    chasses = _CHASSES_GRAS if gras else _CHASSES_ROMAIN
+    total = sum(
+        chasses[ord(c) - 32] if 32 <= ord(c) <= 126 else chasses[ord("n") - 32]
+        for c in texte
+    )
+    return total * taille / 1000
+
 
 @dataclass
 class Colonne:
@@ -72,6 +282,9 @@ class Colonne:
     fk: bool = False
     unique: bool = False
     non_nul: bool = False
+    # MCD (Merise) : l'attribut est l'identifiant de son entite, ou une partie
+    # de lui ; il est SOULIGNE, sans marque de cle technique.
+    identifiant: bool = False
 
     def libelle(self) -> str:
         """`PK`/`FK`/`U` en prefixe, ` *` en suffixe si NOT NULL."""
@@ -99,6 +312,8 @@ class Colonne:
         texte = self.libelle()
         if self.pk:
             return f"<b><u>{texte}</u></b>"
+        if self.identifiant:
+            return f"<u>{texte}</u>"
         if self.fk:
             return f"<i>{texte}</i>"
         return texte
@@ -115,6 +330,8 @@ class Boite:
     colonnes: list[Colonne] = field(default_factory=list)
     note: str = ""  # ex. "… (61 autres colonnes)"
     est_vue: bool = False
+    # MCD : une ASSOCIATION (forme arrondie, nommee par un verbe), pas une entite.
+    association: bool = False
 
     @property
     def lignes_note(self) -> list[str]:
@@ -160,7 +377,10 @@ class Lien:
     # doivent contourner le corridor central au lieu de le traverser.
     ancre_source: tuple[float, float] | None = None
     ancre_cible: tuple[float, float] | None = None
-    decalage: int = 0  # decale le corridor (px) pour ne pas superposer 2 liens
+    decalage: float = 0  # decale le corridor (px) pour ne pas superposer 2 liens
+    # MCD : une PATTE d'association (source = l'association, cible = l'entite) ;
+    # son texte est la cardinalite, ecrite PRES DE L'ENTITE.
+    patte: str = ""
 
 
 def _echapper(texte: str) -> str:
@@ -316,6 +536,8 @@ Rect = tuple[float, float, float, float]  # x1, y1, x2, y2
 
 def texte_etiquette(lien: Lien) -> str:
     """Le texte ecrit sur le lien : son etiquette, et ses cardinalites."""
+    if lien.patte:
+        return lien.patte
     if lien.cardinalite_source or lien.cardinalite_cible:
         cardinalites = f"{lien.cardinalite_source}→{lien.cardinalite_cible}"
         return f"{lien.etiquette} ({cardinalites})" if lien.etiquette else cardinalites
@@ -364,6 +586,34 @@ def _candidats(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     return candidats
 
 
+def _candidats_pres_cible(
+    points: list[tuple[float, float]], texte: str
+) -> list[tuple[float, float]]:
+    """Patte de MCD : le long du DERNIER segment, au plus pres de l'entite,
+    puis de 2 px en 2 px en s'eloignant."""
+    segments = [(a, b) for a, b in zip(points, points[1:], strict=False) if a != b]
+    (xa, ya), (xb, yb) = segments[-1]
+    demi_l = LARGEUR_CARACTERE * len(texte) / 2
+    candidats = []
+    for ecart in range(6, 80, 2):
+        if xa == xb:  # entree verticale
+            if yb > ya:  # par le haut de l'entite
+                c = (xb, yb - 7 - ecart)
+            else:  # par le bas
+                c = (xb, yb + 11 + ecart)
+        elif xb > xa:  # entree par la face gauche
+            c = (xb - demi_l - ecart, yb)
+        else:  # par la face droite
+            c = (xb + demi_l + ecart, yb)
+        dedans = (
+            min(xa, xb) - 0.5 <= c[0] <= max(xa, xb) + 0.5
+            and min(ya, yb) - 0.5 <= c[1] <= max(ya, yb) + 0.5
+        )
+        if dedans:
+            candidats.append(c)
+    return candidats or [((xa + xb) / 2, (ya + yb) / 2)]
+
+
 def obstacles_fixes() -> list[Rect]:
     """Cadres de legende et de notes, communs a toutes les planches (SVG)."""
     return [(60, 60, 520, 260), (1880, 60, 2320, 260)]
@@ -393,7 +643,11 @@ def placer_etiquettes(
             continue
         autres = [s for j, p in routes.items() if j != i for s in _segments(p)]
         choisi = None
-        candidats = _candidats(points)
+        candidats = (
+            _candidats_pres_cible(points, texte)
+            if liens[i].patte
+            else _candidats(points)
+        )
         for c in candidats:
             r = rect_etiquette(c, texte)
             if any(
