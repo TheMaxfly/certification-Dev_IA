@@ -1,0 +1,7 @@
+id = "MOD-02"
+origine = "Schémas, spec 01 (2026-11-28) — un nombre du README remis à sa valeur fausse (11 tables de staging au lieu de 15, écrit de juillet à novembre 2026) : le README mentirait sans que rien ne le dise"
+fichier = "docs/modeles/README.md"
+avant = '''Les 15 tables `staging.*`'''
+apres = '''Les 11 tables `staging.*`'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

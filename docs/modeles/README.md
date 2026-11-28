@@ -4,17 +4,35 @@ Livrable documentaire du bloc C4. Les planches sont **derivees du schema reel**
 de la base `apimanga` : aucune table, aucune colonne, aucune cle etrangere n'y
 est saisie a la main.
 
-**Regenere le 2026-11-11** (E4, lot 8) sur la **production** (`apimanga`, 30 migrations,
-`027` a `029` appliquees le jour meme), sous `verif_lecture` en lecture seule. L'extraction
-couvre desormais trois schemas — `manga`, `staging` et **`application`**, l'application
-du libraire (`027`, `029`) — plus les **fonctions** des migrations (`manga.normaliser`,
-`028`), les **droits par role** et les **commentaires** de la base : 58 tables
-(36 `manga`, 15 `staging`, 7 `application`), 10 vues, 781 colonnes, 28 FK, 133 index
-dont les quatre index de trigrammes de la `028`, 1 fonction, 106 droits accordes. La
-structure de `manga` et de `staging` est identique a celle extraite le 2026-11-08 sur
-la preproduction, comptes compris. Les planches, qui ne dessinent que `manga` et
-`staging`, sont inchangees ; le schema `application` a sa page, avec son diagramme :
-**`application.md`**.
+**Extraction du 2026-11-11** (E4, lot 8) sur la **production** (`apimanga`, 30 migrations,
+`027` a `029` appliquees le jour meme), sous `verif_lecture` en lecture seule. Elle couvre
+trois schemas — `manga`, `staging` et **`application`**, l'application du libraire (`027`,
+`029`) — plus les **fonctions** des migrations (`manga.normaliser`, `028`), les **droits
+par role** et les **commentaires** de la base : 58 tables (36 `manga`, 15 `staging`,
+7 `application`), 10 vues, 781 colonnes, 28 FK, 133 index dont les quatre index de
+trigrammes de la `028`, 1 fonction, 106 droits accordes. Rejouee le 2026-11-28 : identique
+a l'octet (`schema.json`, SHA-256 `c12bfdde…640a`), la base n'a pas bouge ; `schema.json`,
+`schema_reel.md` et `application.md` ne sont donc pas regeneres. Le schema `application`
+a sa page, avec son diagramme : **`application.md`**.
+
+**Planches regenerees le 2026-11-28** — la seconde et la derniere regeneration :
+
+- planche 1 : les **quatre tables des personnages** (module 08) en cinquieme famille de
+  source ; le **perimetre declare** (`EXCLUES_PLANCHE1`) ; Manga Insight deplacee en bas a
+  droite pour leur faire place ;
+- planche 3 : le **MCD au formalisme Merise** — 13 entites, 14 associations, une
+  cardinalite par patte, les identifiants soulignes ;
+- les traces ecrits (SVG, PNG, `.drawio`) sont **ceux que le controle mesure**, ancres et
+  decalages compris. Jusque-la, le SVG et le `.drawio` retracaient chaque lien sans eux :
+  la planche 1 dessinait une traversee (`llm_avis -> ms_series_enriched` a travers
+  `v_match_current`) que le rapport de controle disait absente, et deux etiquettes du MCD
+  etaient ecrites au meme point. Les etiquettes sont desormais placees et controlees ;
+- les cles (planche 1) et les identifiants (planche 3) sont **soulignes par un trait** : le
+  moteur des PNG ignore `text-decoration`, et la planche 1 montrait ses cles en gras
+  seulement, malgre sa legende.
+
+La planche 2 (staging) est inchangee : `mpd_staging.svg` et `mpd_staging.png` identiques a
+l'octet.
 
 ## Fichiers
 
@@ -28,19 +46,23 @@ la preproduction, comptes compris. Les planches, qui ne dessinent que `manga` et
 | `modele_donnees.mmd` | Version Mermaid du MPD coeur (secondaire, rendu automatique sur GitHub). |
 | `schema.json` | Extraction brute, source des generateurs. |
 | `extraire_schema.py` · `generer_schema_reel.py` · `generer_application.py` · `generer_diagrammes.py` · `layout.py` | La chaine de production, rejouable. |
+| `tester_modeles.py` | **Le controle**, sans base, joue par `make verify` (tache `statique`). |
 
 ## Regenerer
 
-L'extraction est jouee sous le **role de consultation** `manga_api`, en session
-`default_transaction_read_only = on` : le livrable se produit avec les droits
-les plus faibles, pas avec ceux du proprietaire. Le 2026-11-11, sur la production,
-sous `verif_lecture` (`verif_ro`, lecture seule lui aussi, sans droit sur `staging` ni
-sur `application` : leurs comptes sont indisponibles, leur structure et leurs droits
-se lisent dans `pg_catalog`) ; la base et le role lus sont ecrits dans `schema.json`
-(`source`) et en tete de `schema_reel.md` et d'`application.md`.
+L'extraction est jouee sous **`verif_lecture`** (role `verif_ro`, migration `022`), en
+session `default_transaction_read_only = on` : le livrable se produit avec des droits de
+lecture, pas avec ceux du proprietaire. Ce role n'a de droit ni sur `staging` ni sur
+`application` : leurs comptes sont indisponibles, leur structure et leurs droits se lisent
+dans `pg_catalog`. La base et le role lus sont ecrits dans `schema.json` (`source`) et en
+tete de `schema_reel.md` et d'`application.md`.
+
+L'extraction releve les droits accordes **sur les objets** (schemas, tables, vues,
+sequences, fonctions), pas ceux accordes **colonne par colonne** : ceux de la migration
+`023` (`modele_ro`) se lisent dans la migration.
 
 ```bash
-export DATABASE_URL='postgresql://manga_api@localhost:5432/apimanga?options=-c%20default_transaction_read_only%3Don'
+export DATABASE_URL='postgresql://verif_lecture@localhost:5432/apimanga?options=-c%20default_transaction_read_only%3Don'
 cd docs/modeles
 uv run --with 'psycopg[binary]' python extraire_schema.py > schema.json   # lecture seule
 uv run python generer_schema_reel.py                                      # schema_reel.md
@@ -50,22 +72,41 @@ uv run --with cairosvg python -c "
 import cairosvg
 for b in ['mpd_coeur','mpd_staging','mcd']:
     cairosvg.svg2png(url=f'{b}.svg', write_to=f'{b}.png')"
+uv run --no-project python -I tester_modeles.py                           # le controle, sans base
 ```
 
-`generer_diagrammes.py` sort un rapport JSON de controle : positions hors
-grille, chevauchements, gouttieres trop courtes, debordements, **croisements de
-liens** et **traversees de boite**. L'etat vise et atteint est **0 partout**.
+`generer_diagrammes.py` **refuse d'ecrire** si une table de `manga` n'est ni dessinee ni
+exclue (voir « Perimetre exclu »). Il sort un rapport JSON de controle : positions hors
+grille, chevauchements, gouttieres trop courtes, debordements, **croisements de liens**,
+**traversees de boite** et **etiquettes** (une etiquette ne touche ni une autre
+etiquette, ni une boite, ni un cadre, ni un trait qu'elle ne nomme pas ; boite englobante
+estimee : 7 px par caractere, 18 px de haut). L'etat vise et atteint est **0 partout**,
+sur les trois planches.
+
+`tester_modeles.py` rejoue, sans base, ce que les planches doivent tenir :
+
+1. **perimetre** : les tables de `manga` sont exactement celles de la planche 1 et celles
+   d'`EXCLUES_PLANCHE1`, sans recouvrement ;
+2. **planches a jour** : les tables nommees dans le SVG, l'onglet 1 du `.drawio` et le
+   `.mmd` sont celles de la planche 1, tout `staging` est sur la planche 2, et chaque
+   fichier genere est celui que le generateur produit aujourd'hui ;
+3. **README** : les nombres de ce fichier relus contre `schema.json` et le generateur ;
+4. **routes** : les traces ecrits sont ceux que le controle calcule, et le zero se mesure
+   sur ce qui est ecrit ;
+5. **etiquettes** : mesurees sur le SVG ;
+6. **Merise** : chaque entite du MCD a un identifiant souligne, chaque association deux
+   pattes, chacune avec sa cardinalite, pres de son entite.
 
 ## Ce que montre chaque planche
 
 ### Planche 1 — MPD coeur
 
-`manga.work_identity` au centre ; les quatre familles de sources en couronnes
-(Manga Sanctuary a gauche, Wikidata en haut a droite, Kitsu en bas a droite,
-Manga Insight en bas a gauche) ; le bloc journal — `match_decision`,
-`v_match_current`, `llm_avis` — sous le centre, avec `volume_identity` ; et,
-en haut a gauche, l'ilot du **referentiel de genres**, qui n'est pas une source
-mais le vocabulaire cible (cf. plus bas).
+`manga.work_identity` au centre ; les cinq familles de sources en couronnes (Manga
+Sanctuary a gauche, Wikidata en haut a droite, Kitsu a droite, Manga Insight en bas a
+droite, les personnages en bas a gauche) ; le bloc journal — `match_decision`,
+`v_match_current`, `llm_avis` — sous le centre, avec `volume_identity` ; et, en haut a
+gauche, l'ilot du **referentiel de genres**, qui n'est pas une source mais le vocabulaire
+cible (cf. plus bas).
 
 Ce qu'il faut y lire :
 
@@ -77,7 +118,20 @@ Ce qu'il faut y lire :
   n'est qu'une lecture de la decision courante — d'ou le trait pointille ;
 - **`match_decision` n'a aucune contrainte FK.** Ses rattachements a
   `ms_series_enriched` et `wd_pivot` sont applicatifs, donc en pointille. Les
-  dessiner en trait plein aurait ete un mensonge sur le schema.
+  dessiner en trait plein aurait ete un mensonge sur le schema ;
+- **les personnages** (module 08, migration `015`) : `characters` est le pivot, ses neuf
+  colonnes se lisent toutes ; `character_forms`, `character_descriptions` et
+  `character_work` lui sont rattachees par **trois cles etrangeres** (traits pleins). Un
+  personnage est la fiche d'**une** source : il n'y a pas de moyeu d'identite des
+  personnages, comme il y en a un pour les oeuvres ;
+- **`character_work` designe une serie d'une source sans contrainte**, par le couple
+  (`oeuvre_source`, `oeuvre_id`). Mesure du 2026-11-28 : `manga_sanctuary` ->
+  `ms_series_enriched.series_id`, 13 703 lignes, **100 %** jointes — le trait pointille ;
+  `kitsu` -> `kitsu_series_core.kitsu_id`, 39 161 lignes, 38 844 jointes (**99,19 %**),
+  317 orphelines — trait **non trace**, parce qu'il croiserait le corridor central ; la
+  note de la boite le dit ;
+- la colonne `position` de `character_work`, envisagee en septembre, est **abandonnee**
+  (decision du 2026-11-20) : elle n'a jamais ete creee.
 
 ### Le referentiel de genres, et pourquoi il est a part
 
@@ -89,8 +143,8 @@ les libelles bruts des sources sont ramenes. 73 codes, dont 14 ont un parent.
 Deux choses doivent se lire sur la planche.
 
 **1. `genre_ref.parent` est la seule FK du schema qui pointe sur sa propre
-table** — 20 FK au catalogue, une seule reflexive. Elle est dessinee comme
-telle : une **boucle** qui sort du bord droit de la boite et rentre par son bord
+table** — 23 cles etrangeres dans `manga`, une seule reflexive. Elle est dessinee
+comme telle : une **boucle** qui sort du bord droit de la boite et rentre par son bord
 superieur.
 
 Ce qu'elle sert : une serie cataloguee `yaoi` est *mieux* documentee qu'une
@@ -133,7 +187,7 @@ d'au moins un code mappe**, sinon c'est du vocabulaire mort.
 
 ### Planche 2 — MPD staging (annexe)
 
-Les 11 tables `staging.*`, en representation **simplifiee** : nom, mention
+Les 15 tables `staging.*`, en representation **simplifiee** : nom, mention
 « toutes colonnes en text », colonnes techniques de tracabilite et nombre total
 de colonnes. Le detail n'apporte rien parce que ces tables sont **jetables** :
 elles recoivent le fichier brut sans typage ni rejet, et le typage a lieu
@@ -141,18 +195,98 @@ ensuite, en SQL, vers `manga.*`. C'est le L et le T de l'ELT.
 
 ### Planche 3 — MCD (Merise)
 
-Huit entites metier — OEUVRE, VOLUME, SERIE-SOURCE, FORME, AUTEUR, CRITIQUE,
-DECISION-DE-RAPPROCHEMENT, AVIS-LLM — et leurs associations avec cardinalites
-(min,max). **Ni type, ni cle technique** : un MCD dit ce que le domaine
-contient, pas comment PostgreSQL le stocke.
+13 entites metier — OEUVRE, VOLUME, SERIE-SOURCE, FORME, AUTEUR, CRITIQUE,
+DECISION-DE-RAPPROCHEMENT, AVIS-LLM, PERSONNAGE, FORME-DE-PERSONNAGE,
+DESCRIPTION-DE-PERSONNAGE, GENRE, LIBELLE-DE-SOURCE — et 14 associations. **Ni type, ni
+cle technique** : un MCD dit ce que le domaine contient, pas comment PostgreSQL le stocke.
 
-L'association centrale se lit : *SERIE-SOURCE (0,n) --designe--> (0,1) OEUVRE*,
-c'est-a-dire « une serie de source designe au plus une oeuvre ; une oeuvre est
-designee par zero a n series venues de plateformes differentes ». C'est le
-verrou du projet exprime en conceptuel : **aucune plateforme ne partage
-d'identifiant**, donc l'oeuvre est une construction, pas une donnee recue.
+Le formalisme est celui de **Merise** :
+
+- une **entite** est un rectangle : son nom en tete, ses attributs dessous, son
+  **identifiant souligne** (chaque composant, quand il est compose) ;
+- une **association** est une forme arrondie, nommee par un verbe ; ses attributs propres
+  sont ecrits dedans (le **role**, pour « est signee par » et « apparait dans ») ;
+- chaque **patte** porte sa **cardinalite** `min,max`, ecrite **pres de son entite** : elle
+  dit combien de fois **une occurrence de cette entite** participe a l'association. C'est
+  l'inverse de la lecture de la planche precedente, qui ecrivait les deux cardinalites au
+  milieu du trait, chacune du cote de l'autre entite.
+
+L'association centrale se lit : **SERIE-SOURCE 0,1 — designe — 1,n OEUVRE** : une serie
+d'une source designe **au plus une** oeuvre ; une oeuvre est designee par **une serie au
+moins**, et par plusieurs, de sources differentes. C'est le verrou du projet exprime en
+conceptuel : **aucune plateforme ne partage d'identifiant**, donc l'oeuvre est une
+construction, pas une donnee recue.
+
+Deux decisions se lisent sur la planche, en note :
+
+- **le nom est separe du personnage** : une forme par ecriture, par langue et par source
+  (FORME-DE-PERSONNAGE) ; c'est un parti pris sur ce qu'est un nom ;
+- **pas d'identite consolidee du personnage** : un personnage est la fiche d'**une**
+  source ; il n'existe pas de moyeu pour les personnages comme il en existe un pour les
+  oeuvres. C'est une decision, pas un oubli.
+
+« Est classee dans » (SERIE-SOURCE — GENRE) est **portee par une colonne, pas par une
+table** : `ms_series_enriched.series_genres_enriched` (`jsonb`, tableau de codes de
+`genre_ref`). Le 2026-11-28, ses 41 603 codes sont **tous** au referentiel (73 codes
+distincts) ; seules les series Manga Sanctuary sont classees.
+
+**Les identifiants**, lus dans la cle primaire des tables (`schema.json`) :
+
+| Entite | Identifiant | Ce qui le fonde |
+| --- | --- | --- |
+| OEUVRE | numero d'oeuvre | PK `work_identity (work_uid)` |
+| VOLUME | url du volume | PK `volume_identity (volume_url)`, la meme que `ms_volumes_enriched` |
+| SERIE-SOURCE | plateforme d'origine + identifiant dans la source | une table par plateforme, chacune avec sa PK : `ms_series_enriched (series_id)`, `kitsu_series_core (kitsu_id)`, `wd_pivot (qid)`, `mi_series (serie_id)` ; la plateforme n'est portee par aucune contrainte : c'est la table |
+| FORME | numero de forme | PK `(forme_id)` de `ms_formes`, `wd_formes`, `kitsu_formes` |
+| AUTEUR | identifiant de l'auteur | **partiel** : `auteur_qid`, composant de la PK `wd_auteurs (qid, auteur_qid)` ; Kitsu n'a pas d'identifiant de personne, seulement le nom normalise (`kitsu_staff`, UNIQUE `(kitsu_id, personne_norm, role)`) |
+| CRITIQUE | numero de critique | PK `ms_reviews_all (review_id)` |
+| DECISION-DE-RAPPROCHEMENT | numero de decision | PK `match_decision (decision_id)` |
+| AVIS-LLM | numero d'avis | PK `llm_avis (avis_id)` |
+| PERSONNAGE | numero de personnage | PK `characters (character_uid)` ; UNIQUE `(source, source_id)` |
+| FORME-DE-PERSONNAGE | numero de forme | PK `character_forms (forme_id)` |
+| DESCRIPTION-DE-PERSONNAGE | numero de description | PK `character_descriptions (description_id)` |
+| GENRE | code | PK `genre_ref (code)` |
+| LIBELLE-DE-SOURCE | source + libelle brut | PK `genre_mapping (source, libelle_brut)` |
+
+**Les cardinalites, patte par patte**, et ce qui les fonde : une **contrainte** pour le
+minimum et le maximum structurels (`NOT NULL`, `UNIQUE`, cle etrangere, une seule
+colonne), une **mesure** pour le reste (`SELECT` du minimum et du maximum observes, sous
+`verif_lecture`, le 2026-11-28).
+
+| Association | Patte | Cardinalite | Ce qui la fonde |
+| --- | --- | --- | --- |
+| designe | SERIE-SOURCE | 0,1 | max : les index UNIQUE partiels de `work_identity` (une colonne par plateforme) — un identifiant de serie figure dans une oeuvre au plus ; min : mesure — 36 371 series Kitsu sur 43 085 et 5 078 series Wikidata sur 8 214 ne designent aucune oeuvre, ni aucune des 10 162 series Manga Insight (`madb_id` non alimente) ; chaque serie Manga Sanctuary en designe une |
+| designe | OEUVRE | 1,n | mesure : 1 a 3 series par oeuvre (14 670 oeuvres, chacune avec sa serie Manga Sanctuary ; 7 233 en ont plusieurs) ; « de sources differentes » : une colonne UNIQUE par plateforme |
+| regroupe | OEUVRE | 0,n | aucune contrainte de maximum ; mesure : 0 volume par oeuvre |
+| regroupe | VOLUME | 0,1 | max : une seule colonne, `volume_identity.work_uid` (FK) ; min : nullable — **nulle sur les 104 107 volumes** : le rattachement volume -> oeuvre est concu, pas alimente (les volumes sont rattaches aux series Manga Sanctuary par `ms_volumes_enriched.series_id`) |
+| se nomme | SERIE-SOURCE | 0,n | mesure : 0 a 11 formes (Manga Sanctuary, 18 series sans), 0 a 36 (Kitsu), 0 a 28 (Wikidata) ; Manga Insight n'a pas de formes |
+| se nomme | FORME | 1,1 | une colonne NOT NULL : `ms_formes.series_id` et `wd_formes.qid` (FK) ; `kitsu_formes.kitsu_id` sans FK — 44 534 formes sur 155 003 designent un `kitsu_id` absent de `kitsu_series_core` |
+| est signee par (role) | SERIE-SOURCE | 0,n | mesure : 0 a 16 auteurs (Wikidata, 2 864 series sans), 0 a 55 personnes (Kitsu, 25 201 series sans) |
+| est signee par (role) | AUTEUR | 1,n | min : un auteur n'existe que par ce lien — aucune table d'auteurs (`wd_auteurs` a pour cle `(qid, auteur_qid)`) ; max : mesure — 44 series (Wikidata), 106 (Kitsu) |
+| recoit | SERIE-SOURCE | 0,n | mesure : 0 a 77 critiques (Manga Sanctuary, 11 207 series sans) ; aucune critique hors Manga Sanctuary |
+| recoit | CRITIQUE | 1,1 | max : une seule colonne, `ms_reviews_all.series_id` (FK) ; min : nullable, nulle sur 0 des 11 074 critiques (mesure) |
+| tranche | DECISION-DE-RAPPROCHEMENT | 1,1 | une colonne `match_decision.series_id` NOT NULL, sans FK ; mesure : 0 decision hors `ms_series_enriched` |
+| tranche | SERIE-SOURCE | 0,n | mesure : 0 a 3 decisions (5 304 series Manga Sanctuary sans) |
+| porte sur | AVIS-LLM | 1,1 | `llm_avis.series_id` NOT NULL + FK |
+| porte sur | SERIE-SOURCE | 0,n | mesure : 0 a 11 avis (12 579 series Manga Sanctuary sans) |
+| eclaire | AVIS-LLM | 0,1 | aucune contrainte ; mesure : 0 ou 1 decision par avis (1 779 avis sur 2 759 n'en eclairent aucune) |
+| eclaire | DECISION-DE-RAPPROCHEMENT | 0,1 | max : une seule cle `avis_id` dans `match_decision.details` (`jsonb`, sans FK) ; min : mesure — seules les 980 decisions `llm_review` en portent une, chacune vers un avis existant de la meme serie |
+| se nomme | PERSONNAGE | 1,n | aucune contrainte ; mesure : 1 a 13 formes (aucun des 47 394 personnages sans forme) |
+| se nomme | FORME-DE-PERSONNAGE | 1,1 | `character_forms.character_uid` NOT NULL + FK |
+| est decrit par | PERSONNAGE | 0,1 | max : UNIQUE `(character_uid, source)` — une description par source ; mesure : 0 ou 1 (7 825 personnages sans) |
+| est decrit par | DESCRIPTION-DE-PERSONNAGE | 1,1 | `character_descriptions.character_uid` NOT NULL + FK |
+| apparait dans (role) | PERSONNAGE | 1,n | mesure : 1 a 12 series (aucun personnage sans lien) |
+| apparait dans (role) | SERIE-SOURCE | 0,n | aucune contrainte (la serie est designee sans FK) ; mesure : 0 a 896 personnages (Manga Sanctuary, 13 797 series sans), 0 a 635 (Kitsu, 40 084 sans) |
+| specialise | GENRE (enfant) | 0,1 | une seule colonne, `genre_ref.parent`, nullable (FK reflexive DEFERRABLE) ; 14 codes sur 73 ont un parent |
+| specialise | GENRE (parent) | 0,n | mesure : 0 a 3 enfants (10 codes en ont) |
+| se ramene a | LIBELLE-DE-SOURCE | 0,1 | une seule colonne, `genre_mapping.code`, nullable + FK ; 30 libelles sur 154 sans code (22 `inconnu`, 8 `exclu`) |
+| se ramene a | GENRE | 0,n | mesure : 0 a 7 libelles ; un code sans libelle, `adulte` |
+| est classee dans | SERIE-SOURCE | 0,n | aucune contrainte (colonne `jsonb`) ; mesure : 0 a 13 codes (1 718 series Manga Sanctuary sans) ; seules les series Manga Sanctuary sont classees |
+| est classee dans | GENRE | 1,n | mesure : 1 a 4 532 series ; aucun code sans serie |
 
 ## Conventions de lecture (rappelees en legende sur chaque planche)
+
+Planches 1 et 2 (MPD) :
 
 | Notation | Sens |
 | --- | --- |
@@ -163,15 +297,21 @@ d'identifiant**, donc l'oeuvre est une construction, pas une donnee recue.
 | trait plein | contrainte FK reelle du catalogue |
 | trait pointille | lien applicatif, **sans** contrainte FK |
 | boucle sur la boite | FK d'une table **vers elle-meme** (`genre_ref.parent`) |
-| couleur | famille : coeur / journal / Manga Sanctuary / Wikidata / Kitsu / Manga Insight / Referentiel de genres |
+| couleur | famille : coeur / journal / Manga Sanctuary / Wikidata / Kitsu / Manga Insight / Referentiel de genres / Personnages |
 
-Les tables de plus de 12 colonnes sont **tronquees** a l'affichage, avec la
-mention `… (n autres colonnes)`. La lisibilite prime ; le detail complet est
-dans `schema_reel.md`.
+Le nombre de colonnes affichees a **trois plafonds** : 12 au centre (coeur et journal), 10
+pour les pivots de famille, 6 en peripherie ; au-dela, la mention `… (n autres colonnes)`.
+La lisibilite prime ; le detail complet est dans `schema_reel.md`.
+
+Planche 3 (MCD) : rectangle = entite, identifiant souligne ; forme arrondie = association,
+nommee par un verbe ; `min,max` pres d'une entite = sa participation a l'association.
 
 ## Perimetre exclu, et pourquoi
 
-Sept tables `manga` ne figurent pas sur la planche 1 :
+7 tables `manga` ne figurent pas sur la planche 1. Elles sont **declarees** dans
+`EXCLUES_PLANCHE1` (`generer_diagrammes.py`), chacune avec son motif, qui nourrit la note
+« HORS PERIMETRE » de la planche ; le generateur refuse d'ecrire, et le controle echoue,
+si une table de `manga` n'est ni dessinee ni exclue :
 
 - `rag_kitsu_docs`, `rag_reviews_docs` et **`ms_reviews`** — heritage du corpus
   RAG. Attention au piege : `ms_reviews` contient **3 187 documents RAG**, ce
@@ -181,14 +321,22 @@ Sept tables `manga` ne figurent pas sur la planche 1 :
   `kitsu_series_authors_stg`, `kitsu_weekly_snapshot_stg` — du staging heritage
   reste dans le schema `manga`, sans role applicatif.
 
-Le schema `bench.*` (module 06, experimental) est hors sujet de ce modele : il
-sert aux benchmarks d'embeddings, pas au referentiel.
+Le schema `bench` n'est pas dessine. Il porte la **recherche** : les corpus versionnes et
+leurs fragments, les vecteurs (pgvector), le registre des encodages, le jeu d'evaluation
+et les mesures. Il est lu par les modules 05 (corpus), 10 (banc de mesure) et 11 (API du
+modele). Il n'est pas sur ces planches parce qu'elles decrivent le **referentiel du
+bloc 1** — les schemas `manga` et `staging` —, et il n'est pas dans l'extraction.
 
 ## Note sur la generation des PNG
 
 Les PNG sont produits par le **meme generateur** et la **meme geometrie** que le
-`.drawio` (memes objets `Boite` et `Lien`), via un rendu SVG puis `cairosvg` —
-et non par le moteur de rendu de draw.io, dont l'outil en ligne de commande
-n'est pas disponible dans cet environnement. Les deux sorties ne peuvent pas
-diverger, puisqu'elles lisent la meme mise en page ; mais un export refait
-depuis draw.io peut differer a la marge sur le rendu typographique.
+`.drawio` (memes objets `Boite` et `Lien`, memes traces : ancres, points de passage et
+position des etiquettes ecrits dans le `.drawio`), via un rendu SVG puis `cairosvg` — et
+non par le moteur de rendu de draw.io, dont l'outil en ligne de commande n'est pas
+disponible dans cet environnement. Le controle verifie que le SVG et le `.drawio`
+tracent les routes qu'il a mesurees ; un export refait depuis draw.io peut differer a la
+marge sur le rendu typographique.
+
+`cairosvg` ignore `text-decoration` : le soulignement des cles et des identifiants est
+un trait, dont la longueur est estimee par les chasses de Helvetica (police rendue :
+Helvetica ou une police aux memes metriques).

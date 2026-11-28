@@ -10,6 +10,10 @@ Joues par la tache `statique` de `verification/verifier.sh`. Ils lisent
    `.drawio` et le `.mmd` sont celles de PLANCHE1 ; tout `staging` est sur la
    planche 2 ;
    et les fichiers generes sont ceux que le generateur produit aujourd'hui ;
+3. README : le nombre de tables du staging, le nombre de tables exclues, le
+   nombre de cles etrangeres de `manga` et le nombre d'entites et
+   d'associations du MCD qu'il ecrit sont ceux de `schema.json` et du
+   generateur ; chaque table exclue y est nommee ;
 4. routes : les traces ecrits dans le SVG et le `.drawio` sont ceux que le
    controle calcule, et le zero se mesure sur ce qui est ecrit (traversees,
    croisements, superpositions de traces) ;
@@ -390,6 +394,52 @@ class PlanchesAJour(unittest.TestCase):
                     f"{nom} differe de ce que produit generer_diagrammes.py : "
                     "regenerer (README, « Regenerer »)",
                 )
+
+
+class Readme(unittest.TestCase):
+    """3. Les nombres du README sont ceux de la base et du generateur."""
+
+    def setUp(self) -> None:
+        self.texte = lire("README.md")
+
+    def nombre(self, motif: str) -> int:
+        m = re.search(motif, self.texte)
+        self.assertIsNotNone(m, f"README : phrase introuvable ({motif})")
+        assert m is not None
+        return int(m.group(1))
+
+    def test_tables_du_staging(self) -> None:
+        staging = sum(1 for k in SCHEMA.tables if k.startswith("staging."))
+        self.assertEqual(self.nombre(r"Les (\d+) tables `staging\.\*`"), staging)
+
+    def test_tables_exclues(self) -> None:
+        self.assertEqual(
+            self.nombre(r"(\d+) tables `manga` ne figurent pas sur la planche 1"),
+            len(gd.EXCLUES_PLANCHE1),
+        )
+
+    def test_chaque_table_exclue_est_nommee(self) -> None:
+        section = self.texte.split("## Perimetre exclu", 1)[-1].split("\n## ", 1)[0]
+        absentes = [
+            k for k in gd.EXCLUES_PLANCHE1 if f"`{k.split('.', 1)[1]}`" not in section
+        ]
+        self.assertEqual(absentes, [], f"exclues non nommees au README : {absentes}")
+
+    def test_cles_etrangeres_de_manga(self) -> None:
+        fk = [f for f in SCHEMA.fk if f["schema_source"] == "manga"]
+        reflexives = [f for f in fk if f["table_source"] == f["table_cible"]]
+        self.assertEqual(
+            self.nombre(r"(\d+) cles etrangeres dans `manga`, une seule reflexive"),
+            len(fk),
+        )
+        self.assertEqual(len(reflexives), 1, "« une seule reflexive » n'est plus vrai")
+
+    def test_entites_et_associations_du_mcd(self) -> None:
+        boites, _ = gd.batir_planche3()
+        entites = sum(1 for b in boites.values() if not b.association)
+        associations = sum(1 for b in boites.values() if b.association)
+        self.assertEqual(self.nombre(r"(\d+) entites metier"), entites)
+        self.assertEqual(self.nombre(r"et (\d+) associations"), associations)
 
 
 class Routes(unittest.TestCase):
