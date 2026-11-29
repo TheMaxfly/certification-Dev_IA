@@ -1,75 +1,103 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2800" height="1980" viewBox="0 0 2800 1980">
 <rect width="2800" height="1980" fill="#FFFFFF"/>
 <style>text{font-family:Helvetica,Arial,sans-serif;fill:#000}</style>
-<text x="1400.0" y="110" font-size="30" font-weight="bold" text-anchor="middle">MPD coeur — referentiel d&#x27;identite manga</text>
-<rect x="60" y="60" width="460" height="220" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="72" y="84" font-size="12">LEGENDE</text>
-<text x="72" y="101" font-size="12">PK nom : type   cle primaire (gras + souligne)</text>
-<text x="72" y="118" font-size="12">FK nom : type   cle etrangere (italique)</text>
+<text x="1400.0" y="110" font-size="30" font-weight="bold" text-anchor="middle">MPD cœur — référentiel d&#x27;identité manga</text>
+<rect x="60" y="60" width="760" height="240" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
+<text x="72" y="84" font-size="12">LÉGENDE</text>
+<text x="72" y="101" font-size="12">PK nom : type   clé primaire (gras + souligné)</text>
+<text x="72" y="118" font-size="12">FK nom : type   clé étrangère (italique)</text>
 <text x="72" y="135" font-size="12">U  nom : type   colonne membre d&#x27;un index UNIQUE</text>
 <text x="72" y="152" font-size="12">nom : type *    colonne NOT NULL</text>
-<text x="72" y="169" font-size="12">(0,n→1,1) : à gauche le côté de la table qui porte la clé, à droite</text>
-<text x="72" y="186" font-size="12">le côté de la table référencée ; 0,1 quand la colonne accepte le vide</text>
-<text x="72" y="203" font-size="12">--- trait plein : contrainte FK reelle du catalogue</text>
-<text x="72" y="220" font-size="12">--- pointille  : lien applicatif, sans contrainte FK</text>
-<text x="72" y="237" font-size="12">boucle sur la boite : FK d&#x27;une table VERS ELLE-MEME (hierarchie)</text>
-<text x="72" y="254" font-size="12">Couleurs : coeur / journal / Manga Sanctuary / Wikidata / Kitsu /</text>
-<text x="72" y="271" font-size="12">Manga Insight / Referentiel de genres / Personnages (module 08)</text>
-<rect x="1880" y="60" width="440" height="200" fill="#FFFDE7" stroke="#F9A825" stroke-width="1.5"/>
-<text x="1892" y="84" font-size="11">HORS PERIMETRE : 7 tables manga (EXCLUES_PLANCHE1)</text>
-<text x="1892" y="100" font-size="11">- heritage du corpus RAG :</text>
-<text x="1892" y="116" font-size="11">  rag_kitsu_docs, rag_reviews_docs, ms_reviews</text>
-<text x="1892" y="132" font-size="11">- staging herite reste dans manga, sans role applicatif :</text>
-<text x="1892" y="148" font-size="11">  kitsu_series_core_stg, kitsu_series_core_stage,</text>
-<text x="1892" y="164" font-size="11">  kitsu_series_authors_stg, kitsu_weekly_snapshot_stg</text>
-<text x="1892" y="180" font-size="11">  (ms_reviews : 3 187 documents RAG ; le referentiel est ms_reviews_all)</text>
-<text x="1892" y="196" font-size="11">Manga-News : collectée (module 01), aucune table dans la base.</text>
-<text x="1892" y="212" font-size="11">Schema bench (recherche : corpus, vecteurs, jeu d&#x27;evaluation,</text>
-<text x="1892" y="228" font-size="11">mesures) : hors du referentiel du bloc 1 que decrit cette planche.</text>
-<text x="1892" y="244" font-size="11">Detail complet des colonnes : schema_reel.md.</text>
+<text x="72" y="169" font-size="12">nom (0,n→1,1) sur un trait : à gauche le côté de la table qui porte la clé, à droite le côté de la table référencée</text>
+<text x="72" y="186" font-size="12">(0,1 quand la colonne de la clé accepte le vide) ; la pointe désigne la table référencée</text>
+<text x="72" y="203" font-size="12">trait plein, pointe pleine : contrainte FK réelle du catalogue — pointillé, pointe ouverte : lien applicatif, sans contrainte FK</text>
+<text x="72" y="220" font-size="12">boucle sur la boîte : FK d&#x27;une table VERS ELLE-MÊME (hiérarchie)</text>
+<text x="72" y="237" font-size="12">ligne en italique au bas d&#x27;une boîte : rattachement sans contrainte, avec sa mesure datée</text>
+<rect x="72" y="244" width="12" height="12" fill="#9FA8DA" stroke="#37474F" stroke-width="1"/><text x="90" y="254" font-size="12">Cœur d&#x27;identité</text>
+<rect x="317" y="244" width="12" height="12" fill="#CE93D8" stroke="#37474F" stroke-width="1"/><text x="335" y="254" font-size="12">Journal des décisions</text>
+<rect x="562" y="244" width="12" height="12" fill="#90CAF9" stroke="#37474F" stroke-width="1"/><text x="580" y="254" font-size="12">Manga Sanctuary (socle catalogue)</text>
+<rect x="72" y="261" width="12" height="12" fill="#A5D6A7" stroke="#37474F" stroke-width="1"/><text x="90" y="271" font-size="12">Wikidata (pivot d&#x27;identifiants)</text>
+<rect x="317" y="261" width="12" height="12" fill="#FFD54F" stroke="#37474F" stroke-width="1"/><text x="335" y="271" font-size="12">Kitsu (enrichissement)</text>
+<rect x="562" y="261" width="12" height="12" fill="#F48FB1" stroke="#37474F" stroke-width="1"/><text x="580" y="271" font-size="12">Manga Insight (corpus de comparaison)</text>
+<rect x="72" y="278" width="12" height="12" fill="#BCAAA4" stroke="#37474F" stroke-width="1"/><text x="90" y="288" font-size="12">Référentiel de genres (vocabulaire cible)</text>
+<rect x="317" y="278" width="12" height="12" fill="#80CBC4" stroke="#37474F" stroke-width="1"/><text x="335" y="288" font-size="12">Personnages (module 08)</text>
+<rect x="2180" y="60" width="560" height="200" fill="#FFFDE7" stroke="#F9A825" stroke-width="1.5"/>
+<text x="2192" y="84" font-size="11">HORS PÉRIMÈTRE : 7 tables manga (EXCLUES_PLANCHE1)</text>
+<text x="2192" y="100" font-size="11">- héritage du corpus RAG :</text>
+<text x="2192" y="116" font-size="11">  rag_kitsu_docs, rag_reviews_docs, ms_reviews</text>
+<text x="2192" y="132" font-size="11">- staging hérité resté dans manga, sans rôle applicatif :</text>
+<text x="2192" y="148" font-size="11">  kitsu_series_core_stg, kitsu_series_core_stage,</text>
+<text x="2192" y="164" font-size="11">  kitsu_series_authors_stg, kitsu_weekly_snapshot_stg</text>
+<text x="2192" y="180" font-size="11">  (ms_reviews : 3 187 documents RAG ; le référentiel est ms_reviews_all)</text>
+<text x="2192" y="196" font-size="11">Manga-News : collectée (module 01), aucune table dans la base.</text>
+<text x="2192" y="212" font-size="11">Schéma bench (recherche : corpus, vecteurs, jeu d&#x27;évaluation,</text>
+<text x="2192" y="228" font-size="11">mesures) : hors du référentiel du bloc 1 que décrit cette planche.</text>
+<text x="2192" y="244" font-size="11">Détail complet des colonnes : schema_reel.md.</text>
 <polyline points="810,1720 810,1690 810,1690 810,1660" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M805,1672 L810,1660 L815,1672 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="730" y="1694" width="161" height="18" fill="#FFFFFF" opacity="0.9"/><text x="810" y="1708" font-size="11" text-anchor="middle">character_uid (0,n→1,1)</text>
 <polyline points="320,1642 500,1642 500,1560 680,1560" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M668,1555 L680,1560 L668,1565 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="330" y="1631" width="161" height="18" fill="#FFFFFF" opacity="0.9"/><text x="410" y="1645" font-size="11" text-anchor="middle">character_uid (0,n→1,1)</text>
 <polyline points="810,1396 810,1428 810,1428 810,1460" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M805,1448 L810,1460 L815,1448 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="730" y="1401" width="161" height="18" fill="#FFFFFF" opacity="0.9"/><text x="810" y="1415" font-size="11" text-anchor="middle">character_uid (0,n→1,1)</text>
 <polyline points="810,620 810,562 810,562 810,504" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M805,516 L810,504 L815,516 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="761" y="580" width="98" height="18" fill="#FFFFFF" opacity="0.9"/><text x="810" y="594" font-size="11" text-anchor="middle">code (0,n→0,1)</text>
 <polyline points="940,389 1000,389 1000,290 862,290 862,340" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M857,328 L862,340 L867,328 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="875" y="279" width="112" height="18" fill="#FFFFFF" opacity="0.9"/><text x="931" y="293" font-size="11" text-anchor="middle">parent (0,n→0,1)</text>
 <polyline points="2140,1066 2100,1066 2100,1358 2060,1358" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M2072,1353 L2060,1358 L2072,1363 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="2037" y="1201" width="126" height="18" fill="#FFFFFF" opacity="0.9"/><text x="2100" y="1215" font-size="11" text-anchor="middle">kitsu_id (0,n→1,1)</text>
 <polyline points="2270,1424 2270,1460 2060,1460 2060,1460" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M2072,1455 L2060,1460 L2072,1465 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="2102" y="1449" width="126" height="18" fill="#FFFFFF" opacity="0.9"/><text x="2165" y="1463" font-size="11" text-anchor="middle">kitsu_id (0,n→1,1)</text>
 <polyline points="1240,1676 980,1676 980,956 940,956" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M952,951 L940,956 L952,961 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="1044" y="1665" width="133" height="18" fill="#FFFFFF" opacity="0.9"/><text x="1110" y="1679" font-size="11" text-anchor="middle">series_id (0,n→1,1)</text>
 <polyline points="320,422 620,422 620,861 680,861" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M668,856 L680,861 L668,866 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="404" y="411" width="133" height="18" fill="#FFFFFF" opacity="0.9"/><text x="470" y="425" font-size="11" text-anchor="middle">series_id (0,n→1,1)</text>
 <polyline points="320,875 380,875 380,942 680,942" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M668,937 L680,942 L668,947 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="464" y="931" width="133" height="18" fill="#FFFFFF" opacity="0.9"/><text x="530" y="945" font-size="11" text-anchor="middle">series_id (0,n→1,1)</text>
 <polyline points="320,662 500,662 500,902 680,902" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M668,897 L680,902 L668,907 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="434" y="771" width="133" height="18" fill="#FFFFFF" opacity="0.9"/><text x="500" y="785" font-size="11" text-anchor="middle">series_id (0,n→1,1)</text>
 <polyline points="320,1142 440,1142 440,983 680,983" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M668,978 L680,983 L668,988 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="494" y="972" width="133" height="18" fill="#FFFFFF" opacity="0.9"/><text x="560" y="986" font-size="11" text-anchor="middle">series_id (0,n→0,1)</text>
 <polyline points="190,1224 190,1262 190,1262 190,1300" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M185,1288 L190,1300 L195,1288 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="120" y="1232" width="140" height="18" fill="#FFFFFF" opacity="0.9"/><text x="190" y="1246" font-size="11" text-anchor="middle">volume_url (0,n→0,1)</text>
 <polyline points="940,956 1090,956 1090,489 1240,489" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M1228,484 L1240,489 L1228,494 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="1027" y="712" width="126" height="18" fill="#FFFFFF" opacity="0.9"/><text x="1090" y="726" font-size="11" text-anchor="middle">work_uid (0,n→0,1)</text>
 <polyline points="320,1382 560,1382 560,1024 680,1024" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M668,1019 L680,1024 L668,1029 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="494" y="1192" width="133" height="18" fill="#FFFFFF" opacity="0.9"/><text x="560" y="1206" font-size="11" text-anchor="middle">series_id (0,n→0,1)</text>
 <polyline points="1370,700 1370,649 1370,649 1370,598" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M1365,610 L1370,598 L1375,610 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="1307" y="664" width="126" height="18" fill="#FFFFFF" opacity="0.9"/><text x="1370" y="678" font-size="11" text-anchor="middle">work_uid (0,n→0,1)</text>
 <polyline points="2270,726 2270,760 1930,760 1930,656" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M1925,668 L1930,656 L1935,668 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="2054" y="749" width="91" height="18" fill="#FFFFFF" opacity="0.9"/><text x="2100" y="763" font-size="11" text-anchor="middle">qid (0,n→1,1)</text>
 <polyline points="2270,340 2270,300 1930,300 1930,420" fill="none" stroke="#37474F" stroke-width="2"/>
+<path d="M1925,408 L1930,420 L1935,408 Z" fill="#37474F" stroke="#37474F" stroke-width="1"/>
 <rect x="2054" y="289" width="91" height="18" fill="#FFFFFF" opacity="0.9"/><text x="2100" y="303" font-size="11" text-anchor="middle">qid (0,n→1,1)</text>
 <polyline points="1240,1076 1030,1076 1030,956 940,956" fill="none" stroke="#78909C" stroke-dasharray="8,5" stroke-width="2"/>
+<path d="M952,951 L940,956 L952,961" fill="none" stroke="#78909C" stroke-width="2"/>
 <rect x="1068" y="1065" width="133" height="18" fill="#FFFFFF" opacity="0.9"/><text x="1135" y="1079" font-size="11" text-anchor="middle">series_id (0,n→1,1)</text>
 <polyline points="1500,1076 1650,1076 1650,538 1800,538" fill="none" stroke="#78909C" stroke-dasharray="8,5" stroke-width="2"/>
+<path d="M1788,533 L1800,538 L1788,543" fill="none" stroke="#78909C" stroke-width="2"/>
 <rect x="1573" y="796" width="154" height="18" fill="#FFFFFF" opacity="0.9"/><text x="1650" y="810" font-size="11" text-anchor="middle">wikidata_qid (0,n→0,1)</text>
 <polyline points="1370,1280 1370,1246 1370,1246 1370,1212" fill="none" stroke="#78909C" stroke-dasharray="8,5" stroke-width="2"/>
+<path d="M1365,1224 L1370,1212 L1375,1224" fill="none" stroke="#78909C" stroke-width="2"/>
 <rect x="1346" y="1252" width="49" height="18" fill="#FFFFFF" opacity="0.9"/><text x="1370" y="1266" font-size="11" text-anchor="middle">vue sur</text>
 <polyline points="810,1160 810,1126 810,1126 810,1092" fill="none" stroke="#78909C" stroke-dasharray="8,5" stroke-width="2"/>
+<path d="M805,1104 L810,1092 L815,1104" fill="none" stroke="#78909C" stroke-width="2"/>
 <rect x="680" y="1132" width="259" height="18" fill="#FFFFFF" opacity="0.9"/><text x="810" y="1146" font-size="11" text-anchor="middle">oeuvre_id [manga_sanctuary] (0,n→0,1)</text>
 <rect x="1240" y="380" width="260" height="218" fill="#E8EAF6" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1240" y="380" width="260" height="30" fill="#9FA8DA" stroke="#37474F" stroke-width="1.5"/>
@@ -422,10 +450,10 @@
 <text x="688" y="1275" font-size="11">role_source : text</text>
 <text x="688" y="1293" font-size="11">U source : text *</text>
 <text x="688" y="1311" font-size="10" font-style="italic" fill="#455A64">… (2 autres colonnes)</text>
-<text x="688" y="1329" font-size="10" font-style="italic" fill="#455A64">oeuvre manga_sanctuary -&gt; ms_series_enriched :</text>
+<text x="688" y="1329" font-size="10" font-style="italic" fill="#455A64">œuvre manga_sanctuary → ms_series_enriched :</text>
 <text x="688" y="1347" font-size="10" font-style="italic" fill="#455A64">13 703 lignes, 100 % joint (le pointillé)</text>
-<text x="688" y="1365" font-size="10" font-style="italic" fill="#455A64">oeuvre kitsu -&gt; kitsu_series_core.kitsu_id :</text>
-<text x="688" y="1383" font-size="10" font-style="italic" fill="#455A64">99,19 % joint ; trait non trace (croisement)</text>
+<text x="688" y="1365" font-size="10" font-style="italic" fill="#455A64">œuvre kitsu → kitsu_series_core.kitsu_id :</text>
+<text x="688" y="1383" font-size="10" font-style="italic" fill="#455A64">99,19 % joint ; trait non tracé (croisement)</text>
 <rect x="680" y="1720" width="260" height="164" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="680" y="1720" width="260" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="810.0" y="1740" font-size="13" font-weight="bold" text-anchor="middle">manga.character_descriptions</text>

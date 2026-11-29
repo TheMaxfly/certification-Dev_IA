@@ -17,10 +17,10 @@ import sys
 from pathlib import Path
 
 from layout import (
-    CADRE_LEGENDE,
     FAMILLES,
     HAUTEUR_ENTETE,
     HAUTEUR_LIGNE,
+    LARGEUR_LEGENDE_FAMILLES,
     PAGE_H,
     PAGE_L,
     Boite,
@@ -31,6 +31,7 @@ from layout import (
     largeur_texte,
     obstacles_fixes,
     placer_etiquettes,
+    pointe,
     route,
     texte_etiquette,
     verifier_disposition,
@@ -92,8 +93,8 @@ PLANCHE1 = {
 # exclue ici, avec son motif — jamais ni l'un ni l'autre. Le generateur refuse
 # d'ecrire si une table manque (`verifier_perimetre`), et la tache `statique`
 # rejoue la meme regle (`tester_modeles.py`).
-MOTIF_RAG = "heritage du corpus RAG"
-MOTIF_STAGING = "staging herite reste dans manga, sans role applicatif"
+MOTIF_RAG = "héritage du corpus RAG"
+MOTIF_STAGING = "staging hérité resté dans manga, sans rôle applicatif"
 EXCLUES_PLANCHE1 = {
     "manga.rag_kitsu_docs": MOTIF_RAG,
     "manga.rag_reviews_docs": MOTIF_RAG,
@@ -445,10 +446,10 @@ LIENS_APPLICATIFS = [
 MESURE = "2026-11-28"
 NOTES_BOITES = {
     "manga.character_work": [
-        "oeuvre manga_sanctuary -> ms_series_enriched :",
+        "œuvre manga_sanctuary → ms_series_enriched :",
         "13 703 lignes, 100 % joint (le pointillé)",
-        "oeuvre kitsu -> kitsu_series_core.kitsu_id :",
-        "99,19 % joint ; trait non trace (croisement)",
+        "œuvre kitsu → kitsu_series_core.kitsu_id :",
+        "99,19 % joint ; trait non tracé (croisement)",
     ],
     "manga.match_decision": [
         "details.avis_id → llm_avis :",
@@ -574,13 +575,13 @@ def batir_planche2(schema: Schema) -> tuple[dict[str, Boite], list[Lien]]:
 # est compose], [autres attributs])
 ENTITES_MCD = [
     (
-        "OEUVRE",
+        "ŒUVRE",
         1240,
         580,
         320,
         "coeur",
-        ["numero d'oeuvre"],
-        ["identite consolidee", "identifiants externes"],
+        ["numéro d'œuvre"],
+        ["identité consolidée", "identifiants externes"],
     ),
     (
         "VOLUME",
@@ -589,16 +590,16 @@ ENTITES_MCD = [
         300,
         "coeur",
         ["url du volume"],
-        ["numero", "ISBN-13", "date de parution"],
+        ["numéro", "ISBN-13", "date de parution"],
     ),
     (
-        "SERIE-SOURCE",
+        "SÉRIE-SOURCE",
         1240,
         900,
         320,
         "ms",
         ["plateforme d'origine", "identifiant dans la source"],
-        ["titre", "annee"],
+        ["titre", "année"],
     ),
     (
         "FORME",
@@ -606,8 +607,8 @@ ENTITES_MCD = [
         780,
         300,
         "ms",
-        ["numero de forme"],
-        ["libelle normalise", "type de forme", "langue"],
+        ["numéro de forme"],
+        ["libellé normalisé", "type de forme", "langue"],
     ),
     ("AUTEUR", 300, 960, 300, "ms", ["identifiant de l'auteur"], ["nom"]),
     (
@@ -616,17 +617,17 @@ ENTITES_MCD = [
         560,
         300,
         "ms",
-        ["numero de critique"],
+        ["numéro de critique"],
         ["texte", "note", "date"],
     ),
     (
-        "DECISION-DE-RAPPROCHEMENT",
+        "DÉCISION-DE-RAPPROCHEMENT",
         2000,
         500,
         300,
         "journal",
-        ["numero de decision"],
-        ["methode", "score", "statut", "date"],
+        ["numéro de décision"],
+        ["méthode", "score", "statut", "date"],
     ),
     (
         "AVIS-LLM",
@@ -634,8 +635,8 @@ ENTITES_MCD = [
         860,
         300,
         "journal",
-        ["numero d'avis"],
-        ["verdict", "confiance", "justification", "modele"],
+        ["numéro d'avis"],
+        ["verdict", "confiance", "justification", "modèle"],
     ),
     (
         "PERSONNAGE",
@@ -643,7 +644,7 @@ ENTITES_MCD = [
         1260,
         320,
         "perso",
-        ["numero de personnage"],
+        ["numéro de personnage"],
         ["nom canonique", "source d'origine"],
     ),
     (
@@ -652,8 +653,8 @@ ENTITES_MCD = [
         1280,
         300,
         "perso",
-        ["numero de forme"],
-        ["libelle normalise", "type de forme", "langue"],
+        ["numéro de forme"],
+        ["libellé normalisé", "type de forme", "langue"],
     ),
     (
         "DESCRIPTION-DE-PERSONNAGE",
@@ -661,7 +662,7 @@ ENTITES_MCD = [
         1560,
         320,
         "perso",
-        ["numero de description"],
+        ["numéro de description"],
         ["texte", "langue", "licence", "provenance"],
     ),
     (
@@ -671,15 +672,15 @@ ENTITES_MCD = [
         300,
         "genre",
         ["code"],
-        ["libelle", "nature (genre ou format)"],
+        ["libellé", "nature (genre ou format)"],
     ),
     (
-        "LIBELLE-DE-SOURCE",
+        "LIBELLÉ-DE-SOURCE",
         1820,
         1560,
         300,
         "genre",
-        ["source", "libelle brut"],
+        ["source", "libellé brut"],
         ["statut"],
     ),
 ]
@@ -689,7 +690,7 @@ ENTITES_MCD = [
 # l'entite), sinon (entite, cardinalite, ancre_association, ancre_entite,
 # decalage). La cardinalite d'une patte reflexive porte aussi son role.
 ASSOCIATIONS_MCD = [
-    ("designe", 1340, 760, 120, [], [("SERIE-SOURCE", "0,1"), ("OEUVRE", "1,n")]),
+    ("désigne", 1340, 760, 120, [], [("SÉRIE-SOURCE", "0,1"), ("ŒUVRE", "1,n")]),
     # La chaîne critique -> tome -> série -> œuvre se lit de gauche à droite.
     ("commente", 420, 600, 120, [], [("CRITIQUE", "1,1"), ("VOLUME", "0,n")]),
     (
@@ -698,7 +699,7 @@ ASSOCIATIONS_MCD = [
         600,
         140,
         [],
-        [("VOLUME", "1,1"), ("SERIE-SOURCE", "0,n", BAS, (0.1, 0.0), 0)],
+        [("VOLUME", "1,1"), ("SÉRIE-SOURCE", "0,n", BAS, (0.1, 0.0), 0)],
     ),
     (
         "se nomme",
@@ -706,19 +707,19 @@ ASSOCIATIONS_MCD = [
         800,
         120,
         [],
-        [("SERIE-SOURCE", "0,n", DROITE, (0.0, 0.2), 0), ("FORME", "1,1")],
+        [("SÉRIE-SOURCE", "0,n", DROITE, (0.0, 0.2), 0), ("FORME", "1,1")],
     ),
     (
-        "est signee par",
+        "est signée par",
         820,
         940,
         160,
-        ["role"],
-        [("SERIE-SOURCE", "0,n"), ("AUTEUR", "1,n")],
+        ["rôle"],
+        [("SÉRIE-SOURCE", "0,n"), ("AUTEUR", "1,n")],
     ),
-    # Une décision touche deux fois SERIE-SOURCE : la série qu'elle rapproche
+    # Une décision touche deux fois SÉRIE-SOURCE : la série qu'elle rapproche
     # (« concerne ») et la fiche qu'elle retient, Wikidata ou Kitsu (« retient »).
-    # Chaque patte vers SERIE-SOURCE porte son rôle, comme sur le genre.
+    # Chaque patte vers SÉRIE-SOURCE porte son rôle, comme sur le genre.
     (
         "concerne",
         1680,
@@ -726,8 +727,8 @@ ASSOCIATIONS_MCD = [
         100,
         [],
         [
-            ("SERIE-SOURCE", "0,n série à rapprocher", BAS, (0.9, 0.0), 0),
-            ("DECISION-DE-RAPPROCHEMENT", "1,1"),
+            ("SÉRIE-SOURCE", "0,n série à rapprocher", BAS, (0.9, 0.0), 0),
+            ("DÉCISION-DE-RAPPROCHEMENT", "1,1"),
         ],
     ),
     (
@@ -737,18 +738,18 @@ ASSOCIATIONS_MCD = [
         100,
         [],
         [
-            ("SERIE-SOURCE", "0,n fiche retenue", GAUCHE, (1.0, 0.15), 0),
-            ("DECISION-DE-RAPPROCHEMENT", "0,n", DROITE, (0.0, 0.8), 0),
+            ("SÉRIE-SOURCE", "0,n fiche retenue", GAUCHE, (1.0, 0.15), 0),
+            ("DÉCISION-DE-RAPPROCHEMENT", "0,n", DROITE, (0.0, 0.8), 0),
         ],
     ),
-    ("porte sur", 1680, 960, 120, [], [("SERIE-SOURCE", "0,n"), ("AVIS-LLM", "1,1")]),
+    ("porte sur", 1680, 960, 120, [], [("SÉRIE-SOURCE", "0,n"), ("AVIS-LLM", "1,1")]),
     (
-        "eclaire",
+        "éclaire",
         2100,
         700,
         100,
         [],
-        [("AVIS-LLM", "0,1"), ("DECISION-DE-RAPPROCHEMENT", "0,1")],
+        [("AVIS-LLM", "0,1"), ("DÉCISION-DE-RAPPROCHEMENT", "0,1")],
     ),
     (
         "se nomme",
@@ -759,7 +760,7 @@ ASSOCIATIONS_MCD = [
         [("PERSONNAGE", "1,n"), ("FORME-DE-PERSONNAGE", "1,1")],
     ),
     (
-        "est decrit par",
+        "est décrit par",
         1260,
         1440,
         160,
@@ -767,15 +768,15 @@ ASSOCIATIONS_MCD = [
         [("PERSONNAGE", "0,n"), ("DESCRIPTION-DE-PERSONNAGE", "1,1")],
     ),
     (
-        "apparait dans",
+        "apparaît dans",
         1260,
         1120,
         160,
-        ["role"],
-        [("SERIE-SOURCE", "0,n"), ("PERSONNAGE", "1,n")],
+        ["rôle"],
+        [("SÉRIE-SOURCE", "0,n"), ("PERSONNAGE", "1,n")],
     ),
     (
-        "specialise",
+        "spécialise",
         2320,
         1280,
         160,
@@ -783,20 +784,20 @@ ASSOCIATIONS_MCD = [
         [("GENRE", "0,1 enfant"), ("GENRE", "0,n parent", BAS, (0.75, 1.0), 65)],
     ),
     (
-        "se ramene a",
+        "se ramène à",
         1900,
         1440,
         140,
         [],
-        [("LIBELLE-DE-SOURCE", "0,1"), ("GENRE", "0,n")],
+        [("LIBELLÉ-DE-SOURCE", "0,1"), ("GENRE", "0,n")],
     ),
     (
-        "est classee dans",
+        "est classée dans",
         1960,
         1120,
         180,
         [],
-        [("SERIE-SOURCE", "0,n", HAUT, (0.75, 1.0), 0), ("GENRE", "1,n")],
+        [("SÉRIE-SOURCE", "0,n", HAUT, (0.75, 1.0), 0), ("GENRE", "1,n")],
     ),
 ]
 
@@ -900,13 +901,23 @@ def _identifiant(nom: str) -> str:
     return hashlib.md5(nom.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
 
 
-def cadres_planche(legende: str, notes: str) -> list[Rect]:
-    """Les cadres de tête d'une planche, tels que le SVG les dessine."""
-    return obstacles_fixes(len(legende.split("&#10;")), len(notes.split("&#10;")))
+def cadres_planche(legende: str, notes: str, familles: bool = False) -> list[Rect]:
+    """Les cadres de tête d'une planche : les mêmes dans le SVG et le `.drawio`."""
+    lignes = len(legende.split("&#10;")) + (lignes_familles() if familles else 0)
+    return obstacles_fixes(
+        lignes,
+        len(notes.split("&#10;")),
+        LARGEUR_LEGENDE_FAMILLES if familles else 0,
+    )
 
 
 def xml_planche(
-    nom: str, boites: dict[str, Boite], liens: list[Lien], legende: str, notes: str
+    nom: str,
+    boites: dict[str, Boite],
+    liens: list[Lien],
+    legende: str,
+    notes: str,
+    familles: bool = False,
 ) -> str:
     parties = [
         # id STABLE : `hash()` est randomise par processus (PYTHONHASHSEED),
@@ -920,7 +931,15 @@ def xml_planche(
         '<mxCell id="1" parent="0" />',
     ]
     ident = {cle: f"n{i}" for i, cle in enumerate(boites)}
-    fixes = cadres_planche(legende, notes)
+    fixes = cadres_planche(legende, notes, familles)
+    (x1, y1, x2, y2), (nx1, ny1, nx2, ny2) = fixes
+    if familles:
+        # Une pastille (carré de la couleur d'en-tête) devant chaque famille.
+        rangees = [
+            "   ".join(f'<font color="{f.entete}">■</font> {f.libelle}' for f in rangee)
+            for rangee in _rangees_familles()
+        ]
+        legende += "".join("&#10;" + html.escape(r) for r in rangees)
 
     style_encadre = (
         "text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;"
@@ -930,9 +949,8 @@ def xml_planche(
         f'<mxCell id="legende" value="{legende}" '
         f'style="{style_encadre}fillColor=#FFFFFF;strokeColor=#37474F;" '
         f'vertex="1" parent="1">'
-        f'<mxGeometry x="{CADRE_LEGENDE[0]}" y="{CADRE_LEGENDE[1]}" '
-        f'width="{CADRE_LEGENDE[2]}" height="{fixes[0][3] - fixes[0][1]:.0f}" '
-        f'as="geometry" />'
+        f'<mxGeometry x="{x1:.0f}" y="{y1:.0f}" width="{x2 - x1:.0f}" '
+        f'height="{y2 - y1:.0f}" as="geometry" />'
         f"</mxCell>"
     )
     parties.append(
@@ -947,8 +965,8 @@ def xml_planche(
             f'<mxCell id="notes" value="{notes}" '
             f'style="{style_encadre}fillColor=#FFFDE7;strokeColor=#F9A825;" '
             f'vertex="1" parent="1">'
-            f'<mxGeometry x="2180" y="60" width="560" '
-            f'height="{fixes[1][3] - fixes[1][1]:.0f}" as="geometry" />'
+            f'<mxGeometry x="{nx1:.0f}" y="{ny1:.0f}" width="{nx2 - nx1:.0f}" '
+            f'height="{ny2 - ny1:.0f}" as="geometry" />'
             f"</mxCell>"
         )
 
@@ -1051,25 +1069,36 @@ def _fraction_le_long(
 
 
 LEGENDE_MPD = html.escape(
-    "LEGENDE\n"
-    "PK nom : type   cle primaire (gras + souligne)\n"
-    "FK nom : type   cle etrangere (italique)\n"
+    "LÉGENDE\n"
+    "PK nom : type   clé primaire (gras + souligné)\n"
+    "FK nom : type   clé étrangère (italique)\n"
     "U  nom : type   colonne membre d'un index UNIQUE\n"
     "nom : type *    colonne NOT NULL\n"
-    "(0,n→1,1) : à gauche le côté de la table qui porte la clé, à droite\n"
-    "le côté de la table référencée ; 0,1 quand la colonne accepte le vide\n"
-    "--- trait plein : contrainte FK reelle du catalogue\n"
-    "--- pointille  : lien applicatif, sans contrainte FK\n"
-    "boucle sur la boite : FK d'une table VERS ELLE-MEME (hierarchie)\n"
-    "Couleurs : coeur / journal / Manga Sanctuary / Wikidata / Kitsu /\n"
-    "Manga Insight / Referentiel de genres / Personnages (module 08)"
+    "nom (0,n→1,1) sur un trait : à gauche le côté de la table qui porte la clé, "
+    "à droite le côté de la table référencée\n"
+    "(0,1 quand la colonne de la clé accepte le vide) ; la pointe désigne la "
+    "table référencée\n"
+    "trait plein, pointe pleine : contrainte FK réelle du catalogue — pointillé, "
+    "pointe ouverte : lien applicatif, sans contrainte FK\n"
+    "boucle sur la boîte : FK d'une table VERS ELLE-MÊME (hiérarchie)\n"
+    "ligne en italique au bas d'une boîte : rattachement sans contrainte, "
+    "avec sa mesure datée"
 ).replace("\n", "&#10;")
+
+# Les familles de tables : une pastille de couleur devant chaque nom, sur
+# COLONNES_FAMILLES colonnes, à la suite des lignes de la légende.
+COLONNES_FAMILLES = 3
+PAS_FAMILLES = 245
+
+
+def lignes_familles() -> int:
+    return -(-len(FAMILLES) // COLONNES_FAMILLES)
 
 
 def _notes_mpd() -> str:
-    """HORS PERIMETRE : nourrie par EXCLUES_PLANCHE1, motif par motif."""
+    """HORS PÉRIMÈTRE : nourrie par EXCLUES_PLANCHE1, motif par motif."""
     lignes = [
-        f"HORS PERIMETRE : {len(EXCLUES_PLANCHE1)} tables manga (EXCLUES_PLANCHE1)"
+        f"HORS PÉRIMÈTRE : {len(EXCLUES_PLANCHE1)} tables manga (EXCLUES_PLANCHE1)"
     ]
     for motif in dict.fromkeys(EXCLUES_PLANCHE1.values()):
         tables = [k.split(".", 1)[1] for k, m in EXCLUES_PLANCHE1.items() if m == motif]
@@ -1083,11 +1112,11 @@ def _notes_mpd() -> str:
             ligne += morceau
         lignes.append(ligne.rstrip())
     lignes += [
-        "  (ms_reviews : 3 187 documents RAG ; le referentiel est ms_reviews_all)",
+        "  (ms_reviews : 3 187 documents RAG ; le référentiel est ms_reviews_all)",
         "Manga-News : collectée (module 01), aucune table dans la base.",
-        "Schema bench (recherche : corpus, vecteurs, jeu d'evaluation,",
-        "mesures) : hors du referentiel du bloc 1 que decrit cette planche.",
-        "Detail complet des colonnes : schema_reel.md.",
+        "Schéma bench (recherche : corpus, vecteurs, jeu d'évaluation,",
+        "mesures) : hors du référentiel du bloc 1 que décrit cette planche.",
+        "Détail complet des colonnes : schema_reel.md.",
     ]
     return html.escape("\n".join(lignes)).replace("\n", "&#10;")
 
@@ -1095,40 +1124,40 @@ def _notes_mpd() -> str:
 NOTES_MPD = _notes_mpd()
 
 LEGENDE_STAGING = html.escape(
-    "LEGENDE\n"
-    "Les tables staging.* sont JETABLES : elles recoivent le fichier brut\n"
+    "LÉGENDE\n"
+    "Les tables staging.* sont JETABLES : elles reçoivent le fichier brut\n"
     "en TOUT-TEXT, sans typage et sans rejet. Le typage a lieu ensuite,\n"
     "en SQL, vers les tables manga.*.\n"
-    "On ne detaille donc pas leurs colonnes : seules comptent leur\n"
-    "existence et leurs colonnes techniques de tracabilite."
+    "On ne détaille donc pas leurs colonnes : seules comptent leur\n"
+    "existence et leurs colonnes techniques de traçabilité."
 ).replace("\n", "&#10;")
 
 LEGENDE_MCD = html.escape(
-    "LEGENDE — MCD (Merise)\n"
-    "Entite : rectangle, nom en tete, attributs, IDENTIFIANT SOULIGNE.\n"
-    "Association : forme arrondie, nommee par un verbe ; ses attributs\n"
-    "propres dedans (role).\n"
-    "LECTURE : la cardinalite d'une patte, ecrite pres de son entite,\n"
-    "dit combien de fois UNE occurrence de cette entite participe a\n"
-    "l'association (min,max). SERIE-SOURCE 0,1 — designe — 1,n OEUVRE :\n"
-    "une serie designe au plus une oeuvre ; une oeuvre est designee par\n"
-    "une serie au moins, plusieurs au plus, de sources differentes.\n"
+    "LÉGENDE — MCD (Merise)\n"
+    "Entité : rectangle, nom en tête, attributs, IDENTIFIANT SOULIGNÉ.\n"
+    "Association : forme arrondie, nommée par un verbe ; ses attributs\n"
+    "propres dedans (rôle).\n"
+    "LECTURE : la cardinalité d'une patte, écrite près de son entité,\n"
+    "dit combien de fois UNE occurrence de cette entité participe à\n"
+    "l'association (min,max). SÉRIE-SOURCE 0,1 — désigne — 1,n ŒUVRE :\n"
+    "une série désigne au plus une œuvre ; une œuvre est désignée par\n"
+    "une série au moins, plusieurs au plus, de sources différentes.\n"
     "La chaîne critique → tome → série → œuvre : une critique commente\n"
     "un tome (1,1), qui appartient à une série (1,1), qui désigne au\n"
     "plus une œuvre (0,1)."
 ).replace("\n", "&#10;")
 
 NOTES_MCD = html.escape(
-    "DEUX DECISIONS DE CONCEPTION\n"
-    "- Le nom est separe du personnage : une forme par ecriture, par\n"
+    "DEUX DÉCISIONS DE CONCEPTION\n"
+    "- Le nom est séparé du personnage : une forme par écriture, par\n"
     "  langue et par source (FORME-DE-PERSONNAGE) — un parti pris sur\n"
     "  ce qu'est un nom.\n"
-    "- Pas d'identite consolidee du personnage : un personnage est la\n"
-    "  fiche d'UNE source ; aucun moyeu comme pour les oeuvres.\n"
+    "- Pas d'identité consolidée du personnage : un personnage est la\n"
+    "  fiche d'UNE source ; aucun moyeu comme pour les œuvres.\n"
     "Hors du modèle : Manga Insight (chargée, sans rattachement au\n"
     "  référentiel) et Manga-News (collectée, non chargée).\n"
-    "Identifiant de SERIE-SOURCE : sa plateforme et la cle de sa table.\n"
-    "Fondement de chaque cardinalite : README, table des cardinalites."
+    "Identifiant de SÉRIE-SOURCE : sa plateforme et la clé de sa table.\n"
+    "Fondement de chaque cardinalité : README, table des cardinalités."
 ).replace("\n", "&#10;")
 
 
@@ -1140,8 +1169,21 @@ def texte_drawio(planches: list[str]) -> str:
 
 
 # ------------------------------------------------------------- rendu SVG ----
+def _rangees_familles() -> list[list]:
+    familles = list(FAMILLES.values())
+    return [
+        familles[i : i + COLONNES_FAMILLES]
+        for i in range(0, len(familles), COLONNES_FAMILLES)
+    ]
+
+
 def svg_planche(
-    nom: str, boites: dict[str, Boite], liens: list[Lien], legende: str, notes: str
+    nom: str,
+    boites: dict[str, Boite],
+    liens: list[Lien],
+    legende: str,
+    notes: str,
+    familles: bool = False,
 ) -> str:
     """Meme geometrie que le .drawio — c'est la garantie que le PNG montre
     exactement la planche editable."""
@@ -1165,9 +1207,21 @@ def svg_planche(
                 f'font-size="{taille}">{ligne}</text>'
             )
 
-    fixes = cadres_planche(legende, notes)
+    fixes = cadres_planche(legende, notes, familles)
     (x1, y1, x2, y2), (nx1, ny1, nx2, ny2) = fixes
     bloc_texte(x1, y1, x2 - x1, y2 - y1, legende, "#FFFFFF", "#37474F", 12)
+    if familles:
+        debut = len(legende.split("&#10;"))
+        for r, rangee in enumerate(_rangees_familles()):
+            base = y1 + 24 + (debut + r) * 17
+            for c, famille in enumerate(rangee):
+                x = x1 + 12 + c * PAS_FAMILLES
+                out.append(
+                    f'<rect x="{x:.0f}" y="{base - 10:.0f}" width="12" height="12" '
+                    f'fill="{famille.entete}" stroke="#37474F" stroke-width="1"/>'
+                    f'<text x="{x + 18:.0f}" y="{base:.0f}" font-size="12">'
+                    f"{html.escape(famille.libelle)}</text>"
+                )
     if notes:
         bloc_texte(nx1, ny1, nx2 - nx1, ny2 - ny1, notes, "#FFFDE7", "#F9A825", 11)
 
@@ -1185,6 +1239,20 @@ def svg_planche(
         out.append(
             f'<polyline points="{chemin}" fill="none" {style} stroke-width="2"/>'
         )
+        if not lien.patte:
+            # Pointe de flèche, du même cas que le `.drawio` (`style_lien`) :
+            # ouverte pour un lien applicatif, pleine pour une FK réelle.
+            sommets = " L".join(f"{x:.0f},{y:.0f}" for x, y in pointe(points))
+            if lien.applicatif:
+                out.append(
+                    f'<path d="M{sommets}" fill="none" stroke="#78909C" '
+                    f'stroke-width="2"/>'
+                )
+            else:
+                out.append(
+                    f'<path d="M{sommets} Z" fill="#37474F" stroke="#37474F" '
+                    f'stroke-width="1"/>'
+                )
         etiquette = texte_etiquette(lien)
         if etiquette:
             mx, my = places[k]
@@ -1262,11 +1330,11 @@ def svg_planche(
 # ----------------------------------------------------------------- mermaid --
 def mermaid(schema: Schema, boites: dict[str, Boite], liens: list[Lien]) -> str:
     lignes = [
-        "%% MPD coeur — version Mermaid (SECONDAIRE).",
-        "%% La mise en page est AUTOMATIQUE ici : Mermaid place les entites",
-        "%% lui-meme, sans respecter la disposition en moyeu. La reference",
+        "%% MPD cœur — version Mermaid (SECONDAIRE).",
+        "%% La mise en page est AUTOMATIQUE ici : Mermaid place les entités",
+        "%% lui-même, sans respecter la disposition en moyeu. La référence",
         "%% opposable reste modele_donnees.drawio (planche 1).",
-        "%% Genere par docs/modeles/generer_diagrammes.py depuis schema.json.",
+        "%% Généré par docs/modeles/generer_diagrammes.py depuis schema.json.",
         "erDiagram",
     ]
     for lien in liens:
@@ -1296,10 +1364,13 @@ def mermaid(schema: Schema, boites: dict[str, Boite], liens: list[Lien]) -> str:
 
 
 # --------------------------------------------------------------------- main --
+TITRE_COEUR = "MPD cœur — référentiel d'identité manga"
+TITRE_STAGING = "MPD staging (annexe) — tables jetables"
+TITRE_MCD = "MCD — modèle conceptuel (Merise)"
 FICHIERS_SVG = {
-    "MPD coeur — referentiel d'identite manga": "mpd_coeur.svg",
-    "MPD staging (annexe) — tables jetables": "mpd_staging.svg",
-    "MCD — modele conceptuel (Merise)": "mcd.svg",
+    TITRE_COEUR: "mpd_coeur.svg",
+    TITRE_STAGING: "mpd_staging.svg",
+    TITRE_MCD: "mcd.svg",
 }
 
 
@@ -1313,21 +1384,21 @@ def produire(schema: Schema) -> tuple[dict[str, str], dict]:
     b2, l2 = batir_planche2(schema)
     b3, l3 = batir_planche3()
     planches = [
-        ("MPD coeur — referentiel d'identite manga", b1, l1, LEGENDE_MPD, NOTES_MPD),
-        ("MPD staging (annexe) — tables jetables", b2, l2, LEGENDE_STAGING, ""),
-        ("MCD — modele conceptuel (Merise)", b3, l3, LEGENDE_MCD, NOTES_MCD),
+        (TITRE_COEUR, b1, l1, LEGENDE_MPD, NOTES_MPD, True),
+        (TITRE_STAGING, b2, l2, LEGENDE_STAGING, "", False),
+        (TITRE_MCD, b3, l3, LEGENDE_MCD, NOTES_MCD, False),
     ]
     fichiers = {
         "modele_donnees.drawio": texte_drawio(
-            [xml_planche(n, b, li, le, no) for n, b, li, le, no in planches]
+            [xml_planche(*planche) for planche in planches]
         ),
         "modele_donnees.mmd": mermaid(schema, b1, l1),
     }
-    for nom, b, li, le, no in planches:
-        fichiers[FICHIERS_SVG[nom]] = svg_planche(nom, b, li, le, no)
+    for planche in planches:
+        fichiers[FICHIERS_SVG[planche[0]]] = svg_planche(*planche)
     rapport = {
         "planche1": verifier_disposition(
-            b1, l1, cadres_planche(LEGENDE_MPD, NOTES_MPD)
+            b1, l1, cadres_planche(LEGENDE_MPD, NOTES_MPD, True)
         ),
         "planche2": verifier_disposition(b2, l2, cadres_planche(LEGENDE_STAGING, "")),
         "planche3": verifier_disposition(

@@ -12,6 +12,7 @@ Contraintes dures appliquees ici, et verifiees par `verifier_disposition()` :
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass, field
 
 GRILLE = 20
@@ -44,14 +45,14 @@ class Famille:
 
 
 FAMILLES: dict[str, Famille] = {
-    "coeur": Famille("coeur", "Coeur d'identite", "#E8EAF6", "#9FA8DA"),
-    "journal": Famille("journal", "Journal des decisions", "#F3E5F5", "#CE93D8"),
+    "coeur": Famille("coeur", "Cœur d'identité", "#E8EAF6", "#9FA8DA"),
+    "journal": Famille("journal", "Journal des décisions", "#F3E5F5", "#CE93D8"),
     "ms": Famille("ms", "Manga Sanctuary (socle catalogue)", "#E3F2FD", "#90CAF9"),
     "wd": Famille("wd", "Wikidata (pivot d'identifiants)", "#E8F5E9", "#A5D6A7"),
     "kitsu": Famille("kitsu", "Kitsu (enrichissement)", "#FFF8E1", "#FFD54F"),
     "mi": Famille("mi", "Manga Insight (corpus de comparaison)", "#FCE4EC", "#F48FB1"),
     "genre": Famille(
-        "genre", "Referentiel de genres (vocabulaire cible)", "#EFEBE9", "#BCAAA4"
+        "genre", "Référentiel de genres (vocabulaire cible)", "#EFEBE9", "#BCAAA4"
     ),
     "perso": Famille("perso", "Personnages (module 08)", "#E0F2F1", "#80CBC4"),
 }
@@ -264,14 +265,26 @@ _CHASSES_GRAS = (
 )
 
 
+# Hors ASCII : une lettre accentuée a la chasse de sa lettre nue ; les ligatures
+# et les signes ci-dessous ont la leur ; à défaut, la chasse du `n`.
+_CHASSES_HORS_ASCII = {"œ": 944, "Œ": 1000, "→": 1000, "…": 1000, "—": 1000}
+
+
+def _chasse(caractere: str, chasses: tuple[int, ...]) -> int:
+    if 32 <= ord(caractere) <= 126:
+        return chasses[ord(caractere) - 32]
+    if caractere in _CHASSES_HORS_ASCII:
+        return _CHASSES_HORS_ASCII[caractere]
+    nue = unicodedata.normalize("NFD", caractere)[0]
+    if 32 <= ord(nue) <= 126:
+        return chasses[ord(nue) - 32]
+    return chasses[ord("n") - 32]
+
+
 def largeur_texte(texte: str, taille: float, gras: bool = False) -> float:
-    """Largeur estimee d'un texte en Helvetica (hors ASCII : la chasse du `n`)."""
+    """Largeur estimee d'un texte en Helvetica, accents compris."""
     chasses = _CHASSES_GRAS if gras else _CHASSES_ROMAIN
-    total = sum(
-        chasses[ord(c) - 32] if 32 <= ord(c) <= 126 else chasses[ord("n") - 32]
-        for c in texte
-    )
-    return total * taille / 1000
+    return sum(_chasse(c, chasses) for c in texte) * taille / 1000
 
 
 @dataclass
@@ -617,8 +630,11 @@ def _candidats_pres_cible(
 # Cadres de tete de page : (x, y, largeur) et taille du texte. Leur hauteur suit
 # le nombre de lignes (`hauteur_cadre`), jamais l'inverse : une ligne ajoutee ne
 # deborde pas, elle agrandit le cadre, et le controle des etiquettes le voit.
+# Le cadre de notes est le MEME dans le SVG et dans le `.drawio` : une seule
+# constante, lue par les deux rendus et par le contrôle.
 CADRE_LEGENDE = (60, 60, 460)
-CADRE_NOTES_SVG = (1880, 60, 440)
+LARGEUR_LEGENDE_FAMILLES = 760  # légende qui porte les pastilles des familles
+CADRE_NOTES = (2180, 60, 560)
 TAILLE_LEGENDE = 12
 TAILLE_NOTES = 11
 HAUTEUR_CADRE_MIN = 200
@@ -630,15 +646,51 @@ def hauteur_cadre(lignes: int, taille: int) -> int:
     return max(HAUTEUR_CADRE_MIN, -(-utile // GRILLE) * GRILLE)
 
 
-def obstacles_fixes(lignes_legende: int = 0, lignes_notes: int = 0) -> list[Rect]:
-    """Cadres de legende et de notes d'une planche (SVG)."""
+def obstacles_fixes(
+    lignes_legende: int = 0, lignes_notes: int = 0, largeur_legende: int = 0
+) -> list[Rect]:
+    """Cadres de legende et de notes d'une planche (SVG et `.drawio`)."""
     x, y, largeur = CADRE_LEGENDE
+    largeur = largeur_legende or largeur
     cadres: list[Rect] = [
         (x, y, x + largeur, y + hauteur_cadre(lignes_legende, TAILLE_LEGENDE))
     ]
-    x, y, largeur = CADRE_NOTES_SVG
+    x, y, largeur = CADRE_NOTES
     cadres.append((x, y, x + largeur, y + hauteur_cadre(lignes_notes, TAILLE_NOTES)))
     return cadres
+
+
+# ---------------------------------------------------------------- pointes ---
+# La pointe de flèche d'un lien du modèle physique, au bout de son tracé (côté
+# de la table référencée). Une patte de MCD n'en a pas. Le SVG la dessine avec
+# ces sommets ; le contrôle des étiquettes la compte parmi ses obstacles.
+LONGUEUR_POINTE = 12
+DEMI_POINTE = 5
+
+
+def pointe(
+    points: list[tuple[float, float]],
+) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]]:
+    """Sommets de la pointe : (aile, bout, aile), sur le dernier segment."""
+    segments = [(a, b) for a, b in zip(points, points[1:], strict=False) if a != b]
+    (xa, ya), (xb, yb) = segments[-1]
+    if xa == xb:
+        base = yb - (LONGUEUR_POINTE if yb > ya else -LONGUEUR_POINTE)
+        return ((xb - DEMI_POINTE, base), (xb, yb), (xb + DEMI_POINTE, base))
+    base = xb - (LONGUEUR_POINTE if xb > xa else -LONGUEUR_POINTE)
+    return ((base, yb - DEMI_POINTE), (xb, yb), (base, yb + DEMI_POINTE))
+
+
+def rects_pointes(boites: dict[str, Boite], liens: list[Lien]) -> dict[int, Rect]:
+    """Rectangle englobant de la pointe de chaque lien qui en porte une."""
+    rects: dict[int, Rect] = {}
+    for i, lien in enumerate(liens):
+        if lien.patte or lien.source not in boites or lien.cible not in boites:
+            continue
+        sommets = pointe(route(boites[lien.source], boites[lien.cible], lien))
+        xs, ys = [p[0] for p in sommets], [p[1] for p in sommets]
+        rects[i] = (min(xs), min(ys), max(xs), max(ys))
+    return rects
 
 
 def placer_etiquettes(
@@ -646,9 +698,9 @@ def placer_etiquettes(
 ) -> dict[int, tuple[float, float]]:
     """Centre de l'etiquette de chaque lien (indice dans `liens`).
 
-    Premier candidat qui ne touche ni une boite, ni un cadre, ni le trait d'un
-    autre lien, ni une etiquette deja placee. A defaut, le milieu du plus long
-    segment : le controle le signalera.
+    Premier candidat qui ne touche ni une boite, ni un cadre, ni une pointe de
+    flèche, ni le trait d'un autre lien, ni une etiquette deja placee. A defaut,
+    le milieu du plus long segment : le controle le signalera.
     """
     fixes = obstacles_fixes() if fixes is None else fixes
     routes = {
@@ -657,6 +709,7 @@ def placer_etiquettes(
         if lien.source in boites and lien.cible in boites
     }
     rects_boites = [(b.x, b.y, b.x2, b.y2) for b in boites.values()]
+    rects_boites += list(rects_pointes(boites, liens).values())
     places: dict[int, tuple[float, float]] = {}
     rects_places: list[Rect] = []
     for i, points in routes.items():
@@ -691,8 +744,8 @@ def defauts_etiquettes(
     places: dict[int, tuple[float, float]],
     fixes: list[Rect] | None = None,
 ) -> list[tuple[str, str]]:
-    """Etiquettes qui en touchent une autre, ou une boite, un cadre, un trait
-    qu'elles ne nomment pas."""
+    """Etiquettes qui en touchent une autre, ou une boite, un cadre, une pointe
+    de flèche, un trait qu'elles ne nomment pas."""
     fixes = obstacles_fixes() if fixes is None else fixes
     routes = {
         i: route(boites[lien.source], boites[lien.cible], lien)
@@ -701,6 +754,7 @@ def defauts_etiquettes(
     }
     rects = {i: rect_etiquette(c, texte_etiquette(liens[i])) for i, c in places.items()}
     nom = {i: f"{liens[i].source}->{liens[i].cible}" for i in rects}
+    fleches = rects_pointes(boites, liens)
     defauts = []
     ordre = sorted(rects)
     for k, i in enumerate(ordre):
@@ -713,6 +767,9 @@ def defauts_etiquettes(
         for f in fixes:
             if _rects_se_touchent(rects[i], f):
                 defauts.append((nom[i], "cadre"))
+        for j, fleche in fleches.items():
+            if _rects_se_touchent(rects[i], fleche):
+                defauts.append((nom[i], f"pointe {liens[j].source}->{liens[j].cible}"))
         for j, p in routes.items():
             if j != i and any(_rect_touche_segment(rects[i], s) for s in _segments(p)):
                 defauts.append((nom[i], f"trait {nom[j]}"))

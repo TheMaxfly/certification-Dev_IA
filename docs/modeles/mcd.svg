@@ -1,31 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2800" height="1980" viewBox="0 0 2800 1980">
 <rect width="2800" height="1980" fill="#FFFFFF"/>
 <style>text{font-family:Helvetica,Arial,sans-serif;fill:#000}</style>
-<text x="1400.0" y="110" font-size="30" font-weight="bold" text-anchor="middle">MCD — modele conceptuel (Merise)</text>
+<text x="1400.0" y="110" font-size="30" font-weight="bold" text-anchor="middle">MCD — modèle conceptuel (Merise)</text>
 <rect x="60" y="60" width="460" height="220" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="72" y="84" font-size="12">LEGENDE — MCD (Merise)</text>
-<text x="72" y="101" font-size="12">Entite : rectangle, nom en tete, attributs, IDENTIFIANT SOULIGNE.</text>
-<text x="72" y="118" font-size="12">Association : forme arrondie, nommee par un verbe ; ses attributs</text>
-<text x="72" y="135" font-size="12">propres dedans (role).</text>
-<text x="72" y="152" font-size="12">LECTURE : la cardinalite d&#x27;une patte, ecrite pres de son entite,</text>
-<text x="72" y="169" font-size="12">dit combien de fois UNE occurrence de cette entite participe a</text>
-<text x="72" y="186" font-size="12">l&#x27;association (min,max). SERIE-SOURCE 0,1 — designe — 1,n OEUVRE :</text>
-<text x="72" y="203" font-size="12">une serie designe au plus une oeuvre ; une oeuvre est designee par</text>
-<text x="72" y="220" font-size="12">une serie au moins, plusieurs au plus, de sources differentes.</text>
+<text x="72" y="84" font-size="12">LÉGENDE — MCD (Merise)</text>
+<text x="72" y="101" font-size="12">Entité : rectangle, nom en tête, attributs, IDENTIFIANT SOULIGNÉ.</text>
+<text x="72" y="118" font-size="12">Association : forme arrondie, nommée par un verbe ; ses attributs</text>
+<text x="72" y="135" font-size="12">propres dedans (rôle).</text>
+<text x="72" y="152" font-size="12">LECTURE : la cardinalité d&#x27;une patte, écrite près de son entité,</text>
+<text x="72" y="169" font-size="12">dit combien de fois UNE occurrence de cette entité participe à</text>
+<text x="72" y="186" font-size="12">l&#x27;association (min,max). SÉRIE-SOURCE 0,1 — désigne — 1,n ŒUVRE :</text>
+<text x="72" y="203" font-size="12">une série désigne au plus une œuvre ; une œuvre est désignée par</text>
+<text x="72" y="220" font-size="12">une série au moins, plusieurs au plus, de sources différentes.</text>
 <text x="72" y="237" font-size="12">La chaîne critique → tome → série → œuvre : une critique commente</text>
 <text x="72" y="254" font-size="12">un tome (1,1), qui appartient à une série (1,1), qui désigne au</text>
 <text x="72" y="271" font-size="12">plus une œuvre (0,1).</text>
-<rect x="1880" y="60" width="440" height="200" fill="#FFFDE7" stroke="#F9A825" stroke-width="1.5"/>
-<text x="1892" y="84" font-size="11">DEUX DECISIONS DE CONCEPTION</text>
-<text x="1892" y="100" font-size="11">- Le nom est separe du personnage : une forme par ecriture, par</text>
-<text x="1892" y="116" font-size="11">  langue et par source (FORME-DE-PERSONNAGE) — un parti pris sur</text>
-<text x="1892" y="132" font-size="11">  ce qu&#x27;est un nom.</text>
-<text x="1892" y="148" font-size="11">- Pas d&#x27;identite consolidee du personnage : un personnage est la</text>
-<text x="1892" y="164" font-size="11">  fiche d&#x27;UNE source ; aucun moyeu comme pour les oeuvres.</text>
-<text x="1892" y="180" font-size="11">Hors du modèle : Manga Insight (chargée, sans rattachement au</text>
-<text x="1892" y="196" font-size="11">  référentiel) et Manga-News (collectée, non chargée).</text>
-<text x="1892" y="212" font-size="11">Identifiant de SERIE-SOURCE : sa plateforme et la cle de sa table.</text>
-<text x="1892" y="228" font-size="11">Fondement de chaque cardinalite : README, table des cardinalites.</text>
+<rect x="2180" y="60" width="560" height="200" fill="#FFFDE7" stroke="#F9A825" stroke-width="1.5"/>
+<text x="2192" y="84" font-size="11">DEUX DÉCISIONS DE CONCEPTION</text>
+<text x="2192" y="100" font-size="11">- Le nom est séparé du personnage : une forme par écriture, par</text>
+<text x="2192" y="116" font-size="11">  langue et par source (FORME-DE-PERSONNAGE) — un parti pris sur</text>
+<text x="2192" y="132" font-size="11">  ce qu&#x27;est un nom.</text>
+<text x="2192" y="148" font-size="11">- Pas d&#x27;identité consolidée du personnage : un personnage est la</text>
+<text x="2192" y="164" font-size="11">  fiche d&#x27;UNE source ; aucun moyeu comme pour les œuvres.</text>
+<text x="2192" y="180" font-size="11">Hors du modèle : Manga Insight (chargée, sans rattachement au</text>
+<text x="2192" y="196" font-size="11">  référentiel) et Manga-News (collectée, non chargée).</text>
+<text x="2192" y="212" font-size="11">Identifiant de SÉRIE-SOURCE : sa plateforme et la clé de sa table.</text>
+<text x="2192" y="228" font-size="11">Fondement de chaque cardinalité : README, table des cardinalités.</text>
 <polyline points="1400,798 1400,849 1400,849 1400,900" fill="none" stroke="#37474F" stroke-width="2"/>
 <rect x="1390" y="876" width="21" height="18" fill="#FFFFFF" opacity="0.9"/><text x="1400" y="890" font-size="11" text-anchor="middle">0,1</text>
 <polyline points="1400,760 1400,716 1400,716 1400,672" fill="none" stroke="#37474F" stroke-width="2"/>
@@ -88,34 +88,34 @@
 <rect x="2040" y="1236" width="21" height="18" fill="#FFFFFF" opacity="0.9"/><text x="2050" y="1250" font-size="11" text-anchor="middle">1,n</text>
 <rect x="1240" y="580" width="320" height="92" fill="#E8EAF6" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1240" y="580" width="320" height="30" fill="#9FA8DA" stroke="#37474F" stroke-width="1.5"/>
-<text x="1400.0" y="600" font-size="13" font-weight="bold" text-anchor="middle">OEUVRE</text>
-<text x="1248" y="623" font-size="11">numero d&#x27;oeuvre</text>
-<line x1="1248" y1="625" x2="1330" y2="625" stroke="#000000" stroke-width="1"/>
-<text x="1248" y="641" font-size="11">identite consolidee</text>
+<text x="1400.0" y="600" font-size="13" font-weight="bold" text-anchor="middle">ŒUVRE</text>
+<text x="1248" y="623" font-size="11">numéro d&#x27;œuvre</text>
+<line x1="1248" y1="625" x2="1328" y2="625" stroke="#000000" stroke-width="1"/>
+<text x="1248" y="641" font-size="11">identité consolidée</text>
 <text x="1248" y="659" font-size="11">identifiants externes</text>
 <rect x="600" y="560" width="300" height="110" fill="#E8EAF6" stroke="#37474F" stroke-width="1.5"/>
 <rect x="600" y="560" width="300" height="30" fill="#9FA8DA" stroke="#37474F" stroke-width="1.5"/>
 <text x="750.0" y="580" font-size="13" font-weight="bold" text-anchor="middle">VOLUME</text>
 <text x="608" y="603" font-size="11">url du volume</text>
 <line x1="608" y1="605" x2="674" y2="605" stroke="#000000" stroke-width="1"/>
-<text x="608" y="621" font-size="11">numero</text>
+<text x="608" y="621" font-size="11">numéro</text>
 <text x="608" y="639" font-size="11">ISBN-13</text>
 <text x="608" y="657" font-size="11">date de parution</text>
 <rect x="1240" y="900" width="320" height="110" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1240" y="900" width="320" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
-<text x="1400.0" y="920" font-size="13" font-weight="bold" text-anchor="middle">SERIE-SOURCE</text>
+<text x="1400.0" y="920" font-size="13" font-weight="bold" text-anchor="middle">SÉRIE-SOURCE</text>
 <text x="1248" y="943" font-size="11">plateforme d&#x27;origine</text>
 <line x1="1248" y1="945" x2="1344" y2="945" stroke="#000000" stroke-width="1"/>
 <text x="1248" y="961" font-size="11">identifiant dans la source</text>
 <line x1="1248" y1="963" x2="1370" y2="963" stroke="#000000" stroke-width="1"/>
 <text x="1248" y="979" font-size="11">titre</text>
-<text x="1248" y="997" font-size="11">annee</text>
+<text x="1248" y="997" font-size="11">année</text>
 <rect x="300" y="780" width="300" height="110" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="300" y="780" width="300" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="450.0" y="800" font-size="13" font-weight="bold" text-anchor="middle">FORME</text>
-<text x="308" y="823" font-size="11">numero de forme</text>
+<text x="308" y="823" font-size="11">numéro de forme</text>
 <line x1="308" y1="825" x2="392" y2="825" stroke="#000000" stroke-width="1"/>
-<text x="308" y="841" font-size="11">libelle normalise</text>
+<text x="308" y="841" font-size="11">libellé normalisé</text>
 <text x="308" y="859" font-size="11">type de forme</text>
 <text x="308" y="877" font-size="11">langue</text>
 <rect x="300" y="960" width="300" height="74" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
@@ -127,48 +127,48 @@
 <rect x="60" y="560" width="300" height="110" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="60" y="560" width="300" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="210.0" y="580" font-size="13" font-weight="bold" text-anchor="middle">CRITIQUE</text>
-<text x="68" y="603" font-size="11">numero de critique</text>
+<text x="68" y="603" font-size="11">numéro de critique</text>
 <line x1="68" y1="605" x2="159" y2="605" stroke="#000000" stroke-width="1"/>
 <text x="68" y="621" font-size="11">texte</text>
 <text x="68" y="639" font-size="11">note</text>
 <text x="68" y="657" font-size="11">date</text>
 <rect x="2000" y="500" width="300" height="128" fill="#F3E5F5" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2000" y="500" width="300" height="30" fill="#CE93D8" stroke="#37474F" stroke-width="1.5"/>
-<text x="2150.0" y="520" font-size="13" font-weight="bold" text-anchor="middle">DECISION-DE-RAPPROCHEMENT</text>
-<text x="2008" y="543" font-size="11">numero de decision</text>
+<text x="2150.0" y="520" font-size="13" font-weight="bold" text-anchor="middle">DÉCISION-DE-RAPPROCHEMENT</text>
+<text x="2008" y="543" font-size="11">numéro de décision</text>
 <line x1="2008" y1="545" x2="2104" y2="545" stroke="#000000" stroke-width="1"/>
-<text x="2008" y="561" font-size="11">methode</text>
+<text x="2008" y="561" font-size="11">méthode</text>
 <text x="2008" y="579" font-size="11">score</text>
 <text x="2008" y="597" font-size="11">statut</text>
 <text x="2008" y="615" font-size="11">date</text>
 <rect x="2000" y="860" width="300" height="128" fill="#F3E5F5" stroke="#37474F" stroke-width="1.5"/>
 <rect x="2000" y="860" width="300" height="30" fill="#CE93D8" stroke="#37474F" stroke-width="1.5"/>
 <text x="2150.0" y="880" font-size="13" font-weight="bold" text-anchor="middle">AVIS-LLM</text>
-<text x="2008" y="903" font-size="11">numero d&#x27;avis</text>
+<text x="2008" y="903" font-size="11">numéro d&#x27;avis</text>
 <line x1="2008" y1="905" x2="2076" y2="905" stroke="#000000" stroke-width="1"/>
 <text x="2008" y="921" font-size="11">verdict</text>
 <text x="2008" y="939" font-size="11">confiance</text>
 <text x="2008" y="957" font-size="11">justification</text>
-<text x="2008" y="975" font-size="11">modele</text>
+<text x="2008" y="975" font-size="11">modèle</text>
 <rect x="1180" y="1260" width="320" height="92" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1180" y="1260" width="320" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="1340.0" y="1280" font-size="13" font-weight="bold" text-anchor="middle">PERSONNAGE</text>
-<text x="1188" y="1303" font-size="11">numero de personnage</text>
+<text x="1188" y="1303" font-size="11">numéro de personnage</text>
 <line x1="1188" y1="1305" x2="1302" y2="1305" stroke="#000000" stroke-width="1"/>
 <text x="1188" y="1321" font-size="11">nom canonique</text>
 <text x="1188" y="1339" font-size="11">source d&#x27;origine</text>
 <rect x="300" y="1280" width="300" height="110" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="300" y="1280" width="300" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="450.0" y="1300" font-size="13" font-weight="bold" text-anchor="middle">FORME-DE-PERSONNAGE</text>
-<text x="308" y="1323" font-size="11">numero de forme</text>
+<text x="308" y="1323" font-size="11">numéro de forme</text>
 <line x1="308" y1="1325" x2="392" y2="1325" stroke="#000000" stroke-width="1"/>
-<text x="308" y="1341" font-size="11">libelle normalise</text>
+<text x="308" y="1341" font-size="11">libellé normalisé</text>
 <text x="308" y="1359" font-size="11">type de forme</text>
 <text x="308" y="1377" font-size="11">langue</text>
 <rect x="1180" y="1560" width="320" height="128" fill="#E0F2F1" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1180" y="1560" width="320" height="30" fill="#80CBC4" stroke="#37474F" stroke-width="1.5"/>
 <text x="1340.0" y="1580" font-size="13" font-weight="bold" text-anchor="middle">DESCRIPTION-DE-PERSONNAGE</text>
-<text x="1188" y="1603" font-size="11">numero de description</text>
+<text x="1188" y="1603" font-size="11">numéro de description</text>
 <line x1="1188" y1="1605" x2="1297" y2="1605" stroke="#000000" stroke-width="1"/>
 <text x="1188" y="1621" font-size="11">texte</text>
 <text x="1188" y="1639" font-size="11">langue</text>
@@ -179,18 +179,18 @@
 <text x="2050.0" y="1280" font-size="13" font-weight="bold" text-anchor="middle">GENRE</text>
 <text x="1908" y="1303" font-size="11">code</text>
 <line x1="1908" y1="1305" x2="1932" y2="1305" stroke="#000000" stroke-width="1"/>
-<text x="1908" y="1321" font-size="11">libelle</text>
+<text x="1908" y="1321" font-size="11">libellé</text>
 <text x="1908" y="1339" font-size="11">nature (genre ou format)</text>
 <rect x="1820" y="1560" width="300" height="92" fill="#EFEBE9" stroke="#37474F" stroke-width="1.5"/>
 <rect x="1820" y="1560" width="300" height="30" fill="#BCAAA4" stroke="#37474F" stroke-width="1.5"/>
-<text x="1970.0" y="1580" font-size="13" font-weight="bold" text-anchor="middle">LIBELLE-DE-SOURCE</text>
+<text x="1970.0" y="1580" font-size="13" font-weight="bold" text-anchor="middle">LIBELLÉ-DE-SOURCE</text>
 <text x="1828" y="1603" font-size="11">source</text>
 <line x1="1828" y1="1605" x2="1861" y2="1605" stroke="#000000" stroke-width="1"/>
-<text x="1828" y="1621" font-size="11">libelle brut</text>
+<text x="1828" y="1621" font-size="11">libellé brut</text>
 <line x1="1828" y1="1623" x2="1878" y2="1623" stroke="#000000" stroke-width="1"/>
 <text x="1828" y="1639" font-size="11">statut</text>
 <rect x="1340" y="760" width="120" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="1400.0" y="783" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">designe</text>
+<text x="1400.0" y="783" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">désigne</text>
 <rect x="420" y="600" width="120" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
 <text x="480.0" y="623" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">commente</text>
 <rect x="960" y="600" width="140" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
@@ -198,8 +198,8 @@
 <rect x="820" y="800" width="120" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
 <text x="880.0" y="823" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">se nomme</text>
 <rect x="820" y="940" width="160" height="56" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="900.0" y="963" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">est signee par</text>
-<text x="900.0" y="981" font-size="11" text-anchor="middle">role</text>
+<text x="900.0" y="963" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">est signée par</text>
+<text x="900.0" y="981" font-size="11" text-anchor="middle">rôle</text>
 <rect x="1680" y="540" width="100" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
 <text x="1730.0" y="563" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">concerne</text>
 <rect x="1760" y="740" width="100" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
@@ -207,18 +207,18 @@
 <rect x="1680" y="960" width="120" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
 <text x="1740.0" y="983" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">porte sur</text>
 <rect x="2100" y="700" width="100" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="2150.0" y="723" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">eclaire</text>
+<text x="2150.0" y="723" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">éclaire</text>
 <rect x="900" y="1280" width="120" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
 <text x="960.0" y="1303" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">se nomme</text>
 <rect x="1260" y="1440" width="160" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="1340.0" y="1463" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">est decrit par</text>
+<text x="1340.0" y="1463" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">est décrit par</text>
 <rect x="1260" y="1120" width="160" height="56" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="1340.0" y="1143" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">apparait dans</text>
-<text x="1340.0" y="1161" font-size="11" text-anchor="middle">role</text>
+<text x="1340.0" y="1143" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">apparaît dans</text>
+<text x="1340.0" y="1161" font-size="11" text-anchor="middle">rôle</text>
 <rect x="2320" y="1280" width="160" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="2400.0" y="1303" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">specialise</text>
+<text x="2400.0" y="1303" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">spécialise</text>
 <rect x="1900" y="1440" width="140" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="1970.0" y="1463" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">se ramene a</text>
+<text x="1970.0" y="1463" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">se ramène à</text>
 <rect x="1960" y="1120" width="180" height="38" rx="18" ry="18" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="2050.0" y="1143" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">est classee dans</text>
+<text x="2050.0" y="1143" font-size="13" font-weight="bold" font-style="italic" text-anchor="middle">est classée dans</text>
 </svg>

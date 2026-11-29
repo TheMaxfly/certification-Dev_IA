@@ -1,0 +1,7 @@
+id = "MOD-07"
+origine = "Schémas, spec 04 (2026-11-29) — l'encadré de notes du SVG à 300 px de celui du .drawio (1880 contre 2180, de juillet à novembre 2026) : la planche éditable ne montrerait plus ce que l'image montre"
+fichier = "docs/modeles/generer_diagrammes.py"
+avant = '''bloc_texte(nx1, ny1, nx2 - nx1, ny2 - ny1, notes, "#FFFDE7", "#F9A825", 11)'''
+apres = '''bloc_texte(nx1 - 300, ny1, nx2 - nx1, ny2 - ny1, notes, "#FFFDE7", "#F9A825", 11)'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

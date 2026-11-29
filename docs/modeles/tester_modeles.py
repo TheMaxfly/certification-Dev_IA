@@ -25,7 +25,12 @@ Joues par la tache `statique` de `verification/verifier.sh`. Ils lisent
    pres de son entite ;
 7. nullabilité : l'étiquette d'un lien réel de la planche du cœur porte `1,1`
    côté référencé si toutes les colonnes de sa clé étrangère sont `NOT NULL`,
-   `0,1` sinon — lu dans `schema.json`, comparé au SVG et au Mermaid écrits.
+   `0,1` sinon — lu dans `schema.json`, comparé au SVG et au Mermaid écrits ;
+8. cadres : la légende et l'encadré de notes sont au même endroit, de la même
+   taille, dans le SVG et dans le `.drawio` ;
+9. pointes : chaque lien du modèle physique porte sa pointe de flèche dans le
+   SVG (pleine pour une clé étrangère, ouverte pour un lien applicatif), aucune
+   patte du MCD n'en porte, et aucune étiquette ne touche une pointe.
 
 Code 0 si tout passe.
 """
@@ -56,9 +61,9 @@ import layout  # noqa: E402
 SCHEMA = gd.Schema(ICI / "schema.json")
 PRODUITS, RAPPORT = gd.produire(SCHEMA)
 PLANCHES = {
-    "mpd_coeur": "MPD coeur — referentiel d'identite manga",
+    "mpd_coeur": "MPD cœur — référentiel d'identité manga",
     "mpd_staging": "MPD staging (annexe) — tables jetables",
-    "mcd": "MCD — modele conceptuel (Merise)",
+    "mcd": "MCD — modèle conceptuel (Merise)",
 }
 
 
@@ -148,6 +153,23 @@ def etiquettes_svg(svg: str) -> list[tuple[int, tuple[int, int, int, int]]]:
     return [(i, r) for i, r, _ in etiquettes_textes_svg(svg)]
 
 
+def pointes_svg(svg: str) -> list[tuple[int, bool, tuple[int, int, int, int], Point]]:
+    """(indice du trait, pleine ?, rectangle englobant, bout) de chaque pointe."""
+    pointes, trait = [], -1
+    for ligne in svg.splitlines():
+        if ligne.startswith("<polyline "):
+            trait += 1
+        m = re.match(
+            r'<path d="M(-?\d+),(-?\d+) L(-?\d+),(-?\d+) L(-?\d+),(-?\d+)( Z)?"',
+            ligne,
+        )
+        if m:
+            x1, y1, bx, by, x2, y2 = map(int, m.groups()[:6])
+            rect = (min(x1, bx, x2), min(y1, by, y2), max(x1, bx, x2), max(y1, by, y2))
+            pointes.append((trait, m.group(7) is not None, rect, (bx, by)))
+    return pointes
+
+
 def soulignes_svg(svg: str) -> list[tuple[int, int, int]]:
     """Soulignements traces : (x1, x2, y)."""
     return [
@@ -205,6 +227,9 @@ def defauts_etiquettes_svg(svg: str) -> list[str]:
         for j, t in enumerate(traits):
             if j != i and any(_rect_segment(r, s) for s in _segments(t)):
                 defauts.append(f"etiquette du trait {i} / trait {j}")
+        for j, _, p, _ in pointes_svg(svg):
+            if _rects(r, p):
+                defauts.append(f"etiquette du trait {i} / pointe du trait {j}")
     return defauts
 
 
@@ -431,7 +456,7 @@ class Readme(unittest.TestCase):
         )
 
     def test_chaque_table_exclue_est_nommee(self) -> None:
-        section = self.texte.split("## Perimetre exclu", 1)[-1].split("\n## ", 1)[0]
+        section = self.texte.split("## Périmètre exclu", 1)[-1].split("\n## ", 1)[0]
         absentes = [
             k for k in gd.EXCLUES_PLANCHE1 if f"`{k.split('.', 1)[1]}`" not in section
         ]
@@ -441,16 +466,16 @@ class Readme(unittest.TestCase):
         fk = [f for f in SCHEMA.fk if f["schema_source"] == "manga"]
         reflexives = [f for f in fk if f["table_source"] == f["table_cible"]]
         self.assertEqual(
-            self.nombre(r"(\d+) cles etrangeres dans `manga`, une seule reflexive"),
+            self.nombre(r"(\d+) clés étrangères dans `manga`, une seule réflexive"),
             len(fk),
         )
-        self.assertEqual(len(reflexives), 1, "« une seule reflexive » n'est plus vrai")
+        self.assertEqual(len(reflexives), 1, "« une seule réflexive » n'est plus vrai")
 
     def test_entites_et_associations_du_mcd(self) -> None:
         boites, _ = gd.batir_planche3()
         entites = sum(1 for b in boites.values() if not b.association)
         associations = sum(1 for b in boites.values() if b.association)
-        self.assertEqual(self.nombre(r"(\d+) entites metier"), entites)
+        self.assertEqual(self.nombre(r"(\d+) entités métier"), entites)
         self.assertEqual(self.nombre(r"et (\d+) associations"), associations)
 
 
@@ -611,6 +636,76 @@ class Nullabilite(unittest.TestCase):
         self.assertEqual(texte.count(" ||--o{ "), cardinalites.count("1,1"))
         self.assertEqual(texte.count(" |o--o{ "), cardinalites.count("0,1"))
         self.assertEqual(texte.count(" |o..o{ "), 4)
+
+
+def cadres_drawio(onglet: ET.Element) -> list[tuple[int, int, int, int]]:
+    """Légende et notes du `.drawio` : (x1, y1, x2, y2)."""
+    cadres = []
+    for c in onglet.iter("mxCell"):
+        if c.get("id") in ("legende", "notes"):
+            g = c.find("mxGeometry")
+            assert g is not None
+            x, y = int(g.get("x", 0)), int(g.get("y", 0))
+            cadres.append(
+                (x, y, x + int(g.get("width", 0)), y + int(g.get("height", 0)))
+            )
+    return cadres
+
+
+class Cadres(unittest.TestCase):
+    """8. La légende et les notes sont au même endroit dans les deux formats."""
+
+    def test_memes_cadres_dans_le_svg_et_le_drawio(self) -> None:
+        onglets = onglets_drawio(PRODUITS["modele_donnees.drawio"])
+        for base, nom in PLANCHES.items():
+            with self.subTest(planche=base):
+                svg = sorted(cadres_svg(PRODUITS[f"{base}.svg"]))
+                self.assertEqual(svg, sorted(cadres_drawio(onglets[nom])))
+                self.assertEqual(len(svg), 1 if base == "mpd_staging" else 2)
+
+
+class Pointes(unittest.TestCase):
+    """9. Une pointe par lien du modèle physique, et rien ne la recouvre."""
+
+    def test_chaque_lien_du_modele_physique_a_sa_pointe(self) -> None:
+        svg = PRODUITS["mpd_coeur.svg"]
+        traits, pointilles = traits_svg(svg), traits_pointilles_svg(svg)
+        pointes = pointes_svg(svg)
+        self.assertEqual([i for i, _, _, _ in pointes], list(range(len(traits))))
+        for i, pleine, _, bout in pointes:
+            with self.subTest(trait=i):
+                self.assertEqual(bout, traits[i][-1], "la pointe n'est pas au bout")
+                self.assertEqual(pleine, not pointilles[i])
+        self.assertEqual(sum(1 for _, pleine, _, _ in pointes if pleine), 18)
+        self.assertEqual(sum(1 for _, pleine, _, _ in pointes if not pleine), 4)
+
+    def test_aucune_patte_du_mcd_ne_porte_de_pointe(self) -> None:
+        self.assertEqual(pointes_svg(PRODUITS["mcd.svg"]), [])
+
+    def test_aucune_etiquette_ne_touche_une_pointe(self) -> None:
+        svg = PRODUITS["mpd_coeur.svg"]
+        touchees = [
+            (i, j)
+            for i, r in etiquettes_svg(svg)
+            for j, _, p, _ in pointes_svg(svg)
+            if _rects(r, p)
+        ]
+        self.assertEqual(touchees, [])
+
+    def test_le_controle_voit_une_etiquette_posee_sur_une_pointe(self) -> None:
+        """Le zéro du rapport n'a de sens que si le contrôle sait compter."""
+        boites = {
+            "a": layout.Boite("a", "a", "ms", 0, 0, 200),
+            "b": layout.Boite("b", "b", "ms", 0, 200, 200),
+        }
+        liens = [layout.Lien("a", "b", "colonne", "0,n", "1,1")]
+        bout = layout.route(boites["a"], boites["b"], liens[0])[-1]
+        sur_la_pointe = {0: (bout[0], bout[1] - 30)}
+        defauts = layout.defauts_etiquettes(boites, liens, sur_la_pointe, [])
+        self.assertEqual(defauts, [])
+        sur_la_pointe = {0: (bout[0], bout[1] - 20)}
+        defauts = layout.defauts_etiquettes(boites, liens, sur_la_pointe, [])
+        self.assertEqual([d for _, d in defauts], ["pointe a->b"])
 
 
 if __name__ == "__main__":
