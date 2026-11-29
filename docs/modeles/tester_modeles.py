@@ -13,7 +13,8 @@ Joues par la tache `statique` de `verification/verifier.sh`. Ils lisent
 3. README : le nombre de tables du staging, le nombre de tables exclues, le
    nombre de cles etrangeres de `manga` et le nombre d'entites et
    d'associations du MCD qu'il ecrit sont ceux de `schema.json` et du
-   generateur ; chaque table exclue y est nommee ;
+   generateur ; chaque table exclue y est nommee  ; sa rédaction porte ses
+   accents (mots courants relus hors code) ;
 4. routes : les traces ecrits dans le SVG et le `.drawio` sont ceux que le
    controle calcule, et le zero se mesure sur ce qui est ecrit (traversees,
    croisements, superpositions de traces) ;
@@ -30,7 +31,15 @@ Joues par la tache `statique` de `verification/verifier.sh`. Ils lisent
    taille, dans le SVG et dans le `.drawio` ;
 9. pointes : chaque lien du modèle physique porte sa pointe de flèche dans le
    SVG (pleine pour une clé étrangère, ouverte pour un lien applicatif), aucune
-   patte du MCD n'en porte, et aucune étiquette ne touche une pointe.
+   patte du MCD n'en porte, et aucune étiquette ne touche une pointe ;
+10. impression : les figures d'impression du MCD (`impression/`) sont celles que
+    `generer_impression.py` produit ; leur contenu est celui de `mcd.svg`
+    (entités, attributs, identifiants, associations, cardinalités, rôles), avec
+    toutes les associations dont les entités sont présentes ; leur largeur et
+    leur hauteur d'impression sont tenues ; aucun texte sous 7 points, ni
+    attribut ni cardinalité sous 8, à la largeur d'impression — calculé depuis
+    le SVG écrit ; trois associations accentuées, d'un trait deux fois plus
+    épais ; rapport de contrôle à zéro.
 
 Code 0 si tout passe.
 """
@@ -56,10 +65,12 @@ assert _spec is not None and _spec.loader is not None
 gd = importlib.util.module_from_spec(_spec)
 sys.modules["generer_diagrammes"] = gd
 _spec.loader.exec_module(gd)
+import generer_impression as gi  # noqa: E402
 import layout  # noqa: E402
 
 SCHEMA = gd.Schema(ICI / "schema.json")
 PRODUITS, RAPPORT = gd.produire(SCHEMA)
+IMPRESSIONS, RAPPORT_IMPRESSION = gi.produire()
 PLANCHES = {
     "mpd_coeur": "MPD cœur — référentiel d'identité manga",
     "mpd_staging": "MPD staging (annexe) — tables jetables",
@@ -247,8 +258,11 @@ def _segments(trait: list[Point]) -> list[tuple[Point, Point]]:
 
 def defauts_svg(svg: str) -> dict[str, list]:
     """Mesure ce que le SVG DESSINE, sans le generateur."""
-    boites = formes_svg(svg)
-    traits = traits_svg(svg)
+    return defauts_traces(formes_svg(svg), traits_svg(svg))
+
+
+def defauts_traces(boites: dict, traits: list) -> dict[str, list]:
+    """Traversées, croisements et superpositions de tracés lus dans un SVG."""
     bouts = [extremites(t, boites) for t in traits]
     traversees, croisements, superpositions = [], [], []
     for i, t in enumerate(traits):
@@ -478,6 +492,29 @@ class Readme(unittest.TestCase):
         self.assertEqual(self.nombre(r"(\d+) entités métier"), entites)
         self.assertEqual(self.nombre(r"et (\d+) associations"), associations)
 
+    def test_redaction_accentuee(self) -> None:
+        """Hors code et identifiants, les mots courants portent leurs accents."""
+        prose = re.sub(r"```.*?```", " ", self.texte, flags=re.S)
+        prose = re.sub(r"`[^`]*`", " ", prose)
+        courants = (
+            "modele",
+            "entite",
+            "cle",
+            "etrangere",
+            "cardinalite",
+            "reel",
+            "deja",
+            "numero",
+        )
+        trouves = sorted(
+            {
+                m.group(0).lower()
+                for m in re.finditer(r"(?<![^\W\d_])[A-Za-z]+(?![^\W\d_])", prose)
+                if m.group(0).lower().rstrip("s") in courants
+            }
+        )
+        self.assertEqual(trouves, [], f"mots sans accent au README : {trouves}")
+
 
 class Routes(unittest.TestCase):
     """4. Ce qui est ecrit est ce qui est controle."""
@@ -706,6 +743,282 @@ class Pointes(unittest.TestCase):
         sur_la_pointe = {0: (bout[0], bout[1] - 20)}
         defauts = layout.defauts_etiquettes(boites, liens, sur_la_pointe, [])
         self.assertEqual([d for _, d in defauts], ["pointe a->b"])
+
+
+# ------------------------------------------------------ lecture impression ---
+POINT_MM = 25.4 / 72
+ROLE = re.compile(r"^[01],[1n] .+")
+
+
+def _attributs(balise: str) -> dict[str, str]:
+    return dict(re.findall(r'([\w-]+)="([^"]*)"', balise))
+
+
+def lire_impression(svg: str) -> dict:
+    """Ce qu'une figure d'impression DESSINE, lu ligne à ligne dans le SVG."""
+    tete = re.search(
+        r'<svg [^>]*width="([\d.]+)mm" height="([\d.]+)mm" '
+        r'viewBox="0 0 ([\d.]+) ([\d.]+)"',
+        svg,
+    )
+    echelle = re.search(r'<g transform="scale\(([\d.]+)\)">', svg)
+    corps = re.search(r"font-size:([\d.]+)px", svg)
+    assert tete is not None and echelle is not None and corps is not None
+    largeur_mm, hauteur_mm, vue_l, vue_h = map(float, tete.groups())
+    lu: dict = {
+        "largeur_mm": largeur_mm,
+        "hauteur_mm": hauteur_mm,
+        "vue": (vue_l, vue_h),
+        # millimètres imprimés par unité de dessin
+        "mm_par_unite": float(echelle.group(1)) * largeur_mm / vue_l,
+        "rects": {"entite": [], "association": []},
+        "textes": [],
+        "pattes": [],
+        "soulignes": [],
+    }
+    for balise in re.findall(
+        r"<(?:rect|polyline|line|text) [^>]*>(?:[^<]*</text>)?", svg
+    ):
+        a = _attributs(balise)
+        classe = a.get("class", "")
+        if balise.startswith("<rect") and classe in lu["rects"]:
+            x, y = float(a["x"]), float(a["y"])
+            rect = (x, y, x + float(a["width"]), y + float(a["height"]))
+            lu["rects"][classe].append((rect, a["stroke"], float(a["stroke-width"])))
+        elif balise.startswith("<polyline") and classe == "patte":
+            points = [
+                tuple(float(v) for v in pt.split(",")) for pt in a["points"].split()
+            ]
+            lu["pattes"].append((points, a["stroke"], float(a["stroke-width"])))
+        elif balise.startswith("<line") and classe == "souligne":
+            lu["soulignes"].append((float(a["x1"]), float(a["y1"])))
+        elif balise.startswith("<text"):
+            contenu = re.search(r">([^<]*)</text>", balise)
+            assert contenu is not None
+            lu["textes"].append(
+                {
+                    "classe": classe,
+                    "x": float(a["x"]),
+                    "y": float(a["y"]),
+                    "taille": float(a.get("font-size", corps.group(1))),
+                    "texte": _desechapper(contenu.group(1)),
+                }
+            )
+    return lu
+
+
+def _desechapper(texte: str) -> str:
+    for code, signe in (("&#x27;", "'"), ("&quot;", '"'), ("&lt;", "<"), ("&gt;", ">")):
+        texte = texte.replace(code, signe)
+    return texte.replace("&amp;", "&")
+
+
+def _dans(x: float, y: float, r: tuple) -> bool:
+    return r[0] <= x <= r[2] and r[1] <= y <= r[3]
+
+
+def modele_impression(lu: dict) -> tuple[dict, list]:
+    """(entités, associations) d'une figure d'impression.
+
+    entités : nom -> (identifiants, autres attributs) ; associations :
+    (verbe, attributs propres, pattes triées (entité, cardinalité)).
+    """
+    noms: dict[tuple, str] = {}
+    entites: dict[str, tuple] = {}
+    for rect, _, _ in lu["rects"]["entite"]:
+        dedans = [t for t in lu["textes"] if _dans(t["x"], t["y"], rect)]
+        nom = "".join(t["texte"] for t in dedans if t["classe"] == "nom")
+        noms[rect] = nom
+        entites[nom] = (
+            tuple(t["texte"] for t in dedans if t["classe"] == "identifiant"),
+            tuple(t["texte"] for t in dedans if t["classe"] == "attribut"),
+        )
+    cardinalites = [t["texte"] for t in lu["textes"] if t["classe"] == "cardinalite"]
+    associations = []
+    for rect, _, _ in lu["rects"]["association"]:
+        dedans = [t for t in lu["textes"] if _dans(t["x"], t["y"], rect)]
+        pattes = []
+        for k, (points, _, _) in enumerate(lu["pattes"]):
+            if _dans(*points[0], rect):
+                cibles = [n for r, n in noms.items() if _dans(*points[-1], r)]
+                pattes.append((cibles[0] if len(cibles) == 1 else "?", cardinalites[k]))
+        associations.append(
+            (
+                "".join(t["texte"] for t in dedans if t["classe"] == "verbe"),
+                tuple(t["texte"] for t in dedans if t["classe"] == "propre"),
+                tuple(sorted(pattes)),
+            )
+        )
+    return entites, sorted(associations)
+
+
+def modele_planche() -> tuple[dict, list]:
+    """Le même modèle, lu dans `mcd.svg` tel qu'il est versionné."""
+    svg = lire("mcd.svg")
+    entites_r = boites_svg(svg)
+    soulignes = {(a, y) for a, _, y in soulignes_svg(svg)}
+    lignes = re.findall(
+        r'^<text x="(\d+)" y="(\d+)" font-size="11">([^<]+)</text>$', svg, re.M
+    )
+    entites = {}
+    for nom, r in entites_r.items():
+        dedans = [(int(x), int(y), _desechapper(t)) for x, y, t in lignes]
+        dedans = [(x, y, t) for x, y, t in dedans if x == r[0] + 8 and _dans(x, y, r)]
+        entites[nom] = (
+            tuple(t for x, y, t in dedans if (x, y + 2) in soulignes),
+            tuple(t for x, y, t in dedans if (x, y + 2) not in soulignes),
+        )
+    propres = re.findall(
+        r'^<text x="([\d.]+)" y="(\d+)" font-size="11" text-anchor="middle">'
+        r"([^<]+)</text>$",
+        svg,
+        re.M,
+    )
+    traits = traits_svg(svg)
+    textes = {i: _desechapper(t) for i, _, t in etiquettes_textes_svg(svg)}
+    associations = []
+    for nom, r in noeuds_svg(svg):
+        pattes = []
+        for i, trait in enumerate(traits):
+            if _sur(trait[0], r):
+                cibles = [n for n, b in entites_r.items() if _sur(trait[-1], b)]
+                pattes.append((cibles[0] if len(cibles) == 1 else "?", textes[i]))
+        associations.append(
+            (
+                nom,
+                tuple(
+                    _desechapper(t)
+                    for x, y, t in propres
+                    if _dans(float(x), float(y), r)
+                ),
+                tuple(sorted(pattes)),
+            )
+        )
+    return entites, sorted(associations)
+
+
+# Ce que chaque figure doit contenir : (entités, associations, cardinalités, rôles).
+CONTENU_IMPRESSION = {
+    "figure2_mcd_noyau": (8, 9, 18, 2),
+    # Quatre rôles : série à rapprocher, fiche retenue, enfant, parent.
+    "annexe_mcd_complet": (13, 15, 30, 4),
+}
+
+
+class Impression(unittest.TestCase):
+    """10. Les figures d'impression disent le MCD de la planche, lisiblement."""
+
+    def figures(self):
+        for figure in gi.FIGURES:
+            nom = f"{gi.DOSSIER}/{figure.fichier}.svg"
+            yield figure, lire_impression(IMPRESSIONS[nom])
+
+    def test_fichiers_egaux_a_ce_que_produit_le_generateur(self) -> None:
+        self.assertEqual(
+            sorted(f.fichier for f in gi.FIGURES), sorted(CONTENU_IMPRESSION)
+        )
+        for nom, contenu in IMPRESSIONS.items():
+            with self.subTest(fichier=nom):
+                self.assertTrue(
+                    lire(nom) == contenu,
+                    f"{nom} differe de ce que produit generer_impression.py",
+                )
+
+    def test_fidelite_au_mcd_de_la_planche(self) -> None:
+        entites_p, associations_p = modele_planche()
+        self.assertEqual(len(entites_p), 13)
+        self.assertEqual(len(associations_p), 15)
+        for figure, lu in self.figures():
+            with self.subTest(figure=figure.fichier):
+                entites, associations = modele_impression(lu)
+                self.assertEqual(entites, {n: entites_p[n] for n in entites}, "entités")
+                attendues = [
+                    a for a in associations_p if all(e in entites for e, _ in a[2])
+                ]
+                self.assertEqual(associations, attendues, "associations")
+
+    def test_contenu(self) -> None:
+        for figure, lu in self.figures():
+            with self.subTest(figure=figure.fichier):
+                entites, associations = modele_impression(lu)
+                cardinalites = [c for a in associations for _, c in a[2]]
+                roles = [c for c in cardinalites if ROLE.match(c)]
+                self.assertEqual(
+                    (len(entites), len(associations), len(cardinalites), len(roles)),
+                    CONTENU_IMPRESSION[figure.fichier],
+                )
+                for c in cardinalites:
+                    self.assertRegex(c, CARDINALITE)
+                for nom, (identifiants, _) in entites.items():
+                    self.assertTrue(identifiants, f"{nom} : aucun identifiant")
+                soulignes = set(lu["soulignes"])
+                for t in lu["textes"]:
+                    if t["classe"] == "identifiant":
+                        self.assertIn(
+                            (t["x"], t["y"] + 2),
+                            soulignes,
+                            f"{t['texte']} non souligné",
+                        )
+
+    def test_format(self) -> None:
+        for figure, lu in self.figures():
+            with self.subTest(figure=figure.fichier):
+                self.assertEqual(lu["largeur_mm"], figure.largeur_mm)
+                self.assertLessEqual(lu["hauteur_mm"], figure.hauteur_max_mm)
+                self.assertEqual(lu["vue"], (lu["largeur_mm"], lu["hauteur_mm"]))
+
+    def test_taille_minimale_du_texte(self) -> None:
+        for figure, lu in self.figures():
+            with self.subTest(figure=figure.fichier):
+                points = {
+                    t["classe"]: t["taille"] * lu["mm_par_unite"] / POINT_MM
+                    for t in sorted(lu["textes"], key=lambda t: -t["taille"])
+                }
+                self.assertGreaterEqual(min(points.values()), 7.0, points)
+                for classe in ("identifiant", "attribut", "propre", "cardinalite"):
+                    if classe in points:
+                        self.assertGreaterEqual(points[classe], 8.0, classe)
+
+    def test_accent(self) -> None:
+        for figure, lu in self.figures():
+            with self.subTest(figure=figure.fichier):
+                accentuees = []
+                for rect, trait, epaisseur in lu["rects"]["association"]:
+                    verbe = "".join(
+                        t["texte"]
+                        for t in lu["textes"]
+                        if t["classe"] == "verbe" and _dans(t["x"], t["y"], rect)
+                    )
+                    pattes = [
+                        (c, e) for pts, c, e in lu["pattes"] if _dans(*pts[0], rect)
+                    ]
+                    if trait == gi.ACCENT:
+                        accentuees.append(verbe)
+                        attendu = (gi.ACCENT, 2 * gi.TRAIT)
+                    else:
+                        attendu = (gi.GRIS, gi.TRAIT)
+                    self.assertEqual((trait, epaisseur), attendu, verbe)
+                    self.assertEqual(set(pattes), {attendu}, f"pattes de {verbe}")
+                self.assertEqual(sorted(accentuees), ["concerne", "désigne", "retient"])
+
+    def test_zero_mesure_sur_le_svg_ecrit(self) -> None:
+        for figure, lu in self.figures():
+            with self.subTest(figure=figure.fichier):
+                formes = {
+                    f"{classe} {k}": r
+                    for classe, rects in lu["rects"].items()
+                    for k, (r, _, _) in enumerate(rects)
+                }
+                defauts = defauts_traces(formes, [p for p, _, _ in lu["pattes"]])
+                self.assertEqual({k: v for k, v in defauts.items() if v}, {})
+                self.assertEqual(len(lu["pattes"]), 2 * len(lu["rects"]["association"]))
+
+    def test_rapport_de_controle_a_zero(self) -> None:
+        for nom, rapport in RAPPORT_IMPRESSION.items():
+            with self.subTest(figure=nom):
+                self.assertEqual(
+                    {k: v for k, v in rapport["controle"].items() if v}, {}
+                )
 
 
 if __name__ == "__main__":

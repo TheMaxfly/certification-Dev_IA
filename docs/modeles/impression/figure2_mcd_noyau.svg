@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160mm" height="142.45mm" viewBox="0 0 160 142.45">
+<style>text{font-family:Helvetica,Arial,sans-serif;font-size:11px}</style>
+<rect width="160" height="142.45" fill="#FFFFFF"/>
+<g transform="scale(0.258065)">
+<polyline class="patte" points="326,128 326,128 326,128 326,156" fill="none" stroke="#A8431A" stroke-width="2"/>
+<rect class="fond" x="314.36" y="132" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="326" y="146" text-anchor="middle" fill="#1B2430">0,1</text>
+<polyline class="patte" points="326,106 326,106 326,106 326,78" fill="none" stroke="#A8431A" stroke-width="2"/>
+<rect class="fond" x="314.36" y="84" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="326" y="98" text-anchor="middle" fill="#1B2430">1,n</text>
+<polyline class="patte" points="58,121 58,121 58,121 58,93" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="46.36" y="99" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="58" y="113" text-anchor="middle" fill="#1B2430">1,1</text>
+<polyline class="patte" points="58,143 58,143 58,143 58,171" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="46.36" y="147" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="58" y="161" text-anchor="middle" fill="#1B2430">0,n</text>
+<polyline class="patte" points="145,211 145,211 145,211 114,211" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="118.86" y="200" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="130.5" y="214" text-anchor="middle" fill="#1B2430">1,1</text>
+<polyline class="patte" points="227,211 227,211 227,211 258,211" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="229.85" y="200" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="241.5" y="214" text-anchor="middle" fill="#1B2430">0,n</text>
+<polyline class="patte" points="226,340 272,340 272,247 272,247" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="260.36" y="253" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="272" y="267" text-anchor="middle" fill="#1B2430">0,n</text>
+<polyline class="patte" points="146,340 146,340 146,340 114,340" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="118.86" y="329" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="130.5" y="343" text-anchor="middle" fill="#1B2430">1,1</text>
+<polyline class="patte" points="258,439.5 300,439.5 300,247 300,247" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="288.36" y="253" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="300" y="267" text-anchor="middle" fill="#1B2430">0,n</text>
+<polyline class="patte" points="158,439.5 158,439.5 158,439.5 126,439.5" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="130.85" y="428.5" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="142.5" y="442.5" text-anchor="middle" fill="#1B2430">1,n</text>
+<polyline class="patte" points="558,170 558,170 558,170 394,170" fill="none" stroke="#A8431A" stroke-width="2"/>
+<rect class="fond" x="419.2" y="159" width="115.6" height="18" fill="#FFFFFF"/><text class="cardinalite" x="477" y="173" text-anchor="middle" fill="#1B2430">0,n série à rapprocher</text>
+<polyline class="patte" points="604,181 604,181 604,181 604,246" fill="none" stroke="#A8431A" stroke-width="2"/>
+<rect class="fond" x="592.36" y="222" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="604" y="236" text-anchor="middle" fill="#1B2430">1,1</text>
+<polyline class="patte" points="523,206 523,206 523,206 394,206" fill="none" stroke="#A8431A" stroke-width="2"/>
+<rect class="fond" x="414.53" y="195" width="89.94" height="18" fill="#FFFFFF"/><text class="cardinalite" x="459.5" y="209" text-anchor="middle" fill="#1B2430">0,n fiche retenue</text>
+<polyline class="patte" points="553,217 553,217 553,217 553,246" fill="none" stroke="#A8431A" stroke-width="2"/>
+<rect class="fond" x="541.36" y="222" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="553" y="236" text-anchor="middle" fill="#1B2430">0,n</text>
+<polyline class="patte" points="384,480 384,480 384,480 384,247" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="372.36" y="253" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="384" y="267" text-anchor="middle" fill="#1B2430">0,n</text>
+<polyline class="patte" points="426,491 426,491 426,491 508,491" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="479.86" y="480" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="491.5" y="494" text-anchor="middle" fill="#1B2430">1,1</text>
+<polyline class="patte" points="560,416 560,416 560,416 560,444" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="548.36" y="420" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="560" y="434" text-anchor="middle" fill="#1B2430">0,1</text>
+<polyline class="patte" points="560,394 560,394 560,394 560,366" fill="none" stroke="#5A6675" stroke-width="1"/>
+<rect class="fond" x="548.36" y="372" width="23.29" height="18" fill="#FFFFFF"/><text class="cardinalite" x="560" y="386" text-anchor="middle" fill="#1B2430">0,1</text>
+<rect class="entite" x="261" y="2" width="130" height="76" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="261" y="2" width="130" height="20" fill="#1B2430"/>
+<text class="nom" x="326" y="16" text-anchor="middle" font-weight="bold" fill="#FFFFFF">ŒUVRE</text>
+<text class="identifiant" x="268" y="35" fill="#1B2430">numéro d&#x27;œuvre</text>
+<line class="souligne" x1="268" y1="37" x2="348.34" y2="37" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="261" y1="41" x2="391" y2="41" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="268" y="55" fill="#1B2430">identité consolidée</text>
+<text class="attribut" x="268" y="70" fill="#1B2430">identifiants externes</text>
+<rect class="entite" x="2" y="171" width="112" height="91" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="2" y="171" width="112" height="20" fill="#1B2430"/>
+<text class="nom" x="58" y="185" text-anchor="middle" font-weight="bold" fill="#FFFFFF">VOLUME</text>
+<text class="identifiant" x="9" y="204" fill="#1B2430">url du volume</text>
+<line class="souligne" x1="9" y1="206" x2="75.02" y2="206" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="2" y1="210" x2="114" y2="210" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="9" y="224" fill="#1B2430">numéro</text>
+<text class="attribut" x="9" y="239" fill="#1B2430">ISBN-13</text>
+<text class="attribut" x="9" y="254" fill="#1B2430">date de parution</text>
+<rect class="entite" x="258" y="156" width="136" height="91" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="258" y="156" width="136" height="20" fill="#1B2430"/>
+<text class="nom" x="326" y="170" text-anchor="middle" font-weight="bold" fill="#FFFFFF">SÉRIE-SOURCE</text>
+<text class="identifiant" x="265" y="189" fill="#1B2430">plateforme d&#x27;origine</text>
+<line class="souligne" x1="265" y1="191" x2="361.25" y2="191" stroke="#1B2430" stroke-width="0.8"/>
+<text class="identifiant" x="265" y="204" fill="#1B2430">identifiant dans la source</text>
+<line class="souligne" x1="265" y1="206" x2="386.67" y2="206" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="258" y1="210" x2="394" y2="210" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="265" y="224" fill="#1B2430">titre</text>
+<text class="attribut" x="265" y="239" fill="#1B2430">année</text>
+<rect class="entite" x="2" y="294" width="112" height="91" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="2" y="294" width="112" height="20" fill="#1B2430"/>
+<text class="nom" x="58" y="308" text-anchor="middle" font-weight="bold" fill="#FFFFFF">FORME</text>
+<text class="identifiant" x="9" y="327" fill="#1B2430">numéro de forme</text>
+<line class="souligne" x1="9" y1="329" x2="92.75" y2="329" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="2" y1="333" x2="114" y2="333" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="9" y="347" fill="#1B2430">libellé normalisé</text>
+<text class="attribut" x="9" y="362" fill="#1B2430">type de forme</text>
+<text class="attribut" x="9" y="377" fill="#1B2430">langue</text>
+<rect class="entite" x="2" y="409" width="124" height="61" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="2" y="409" width="124" height="20" fill="#1B2430"/>
+<text class="nom" x="64" y="423" text-anchor="middle" font-weight="bold" fill="#FFFFFF">AUTEUR</text>
+<text class="identifiant" x="9" y="442" fill="#1B2430">identifiant de l&#x27;auteur</text>
+<line class="souligne" x1="9" y1="444" x2="110.16" y2="444" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="2" y1="448" x2="126" y2="448" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="9" y="462" fill="#1B2430">nom</text>
+<rect class="entite" x="2" y="2" width="112" height="91" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="2" y="2" width="112" height="20" fill="#1B2430"/>
+<text class="nom" x="58" y="16" text-anchor="middle" font-weight="bold" fill="#FFFFFF">CRITIQUE</text>
+<text class="identifiant" x="9" y="35" fill="#1B2430">numéro de critique</text>
+<line class="souligne" x1="9" y1="37" x2="100.09" y2="37" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="2" y1="41" x2="114" y2="41" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="9" y="55" fill="#1B2430">texte</text>
+<text class="attribut" x="9" y="70" fill="#1B2430">note</text>
+<text class="attribut" x="9" y="85" fill="#1B2430">date</text>
+<rect class="entite" x="502" y="246" width="116" height="120" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="502" y="246" width="116" height="34" fill="#1B2430"/>
+<text class="nom" x="560" y="260" text-anchor="middle" font-weight="bold" fill="#FFFFFF">DÉCISION-DE-</text>
+<text class="nom" x="560" y="274" text-anchor="middle" font-weight="bold" fill="#FFFFFF">RAPPROCHEMENT</text>
+<text class="identifiant" x="509" y="293" fill="#1B2430">numéro de décision</text>
+<line class="souligne" x1="509" y1="295" x2="604.99" y2="295" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="502" y1="299" x2="618" y2="299" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="509" y="313" fill="#1B2430">méthode</text>
+<text class="attribut" x="509" y="328" fill="#1B2430">score</text>
+<text class="attribut" x="509" y="343" fill="#1B2430">statut</text>
+<text class="attribut" x="509" y="358" fill="#1B2430">date</text>
+<rect class="entite" x="508" y="444" width="110" height="106" fill="#F4F2EC" stroke="#1B2430" stroke-width="1"/>
+<rect class="bandeau" x="508" y="444" width="110" height="20" fill="#1B2430"/>
+<text class="nom" x="563" y="458" text-anchor="middle" font-weight="bold" fill="#FFFFFF">AVIS-LLM</text>
+<text class="identifiant" x="515" y="477" fill="#1B2430">numéro d&#x27;avis</text>
+<line class="souligne" x1="515" y1="479" x2="583.12" y2="479" stroke="#1B2430" stroke-width="0.8"/>
+<line class="filet" x1="508" y1="483" x2="618" y2="483" stroke="#AEB7C2" stroke-width="1"/>
+<text class="attribut" x="515" y="497" fill="#1B2430">verdict</text>
+<text class="attribut" x="515" y="512" fill="#1B2430">confiance</text>
+<text class="attribut" x="515" y="527" fill="#1B2430">justification</text>
+<text class="attribut" x="515" y="542" fill="#1B2430">modèle</text>
+<rect class="association" x="288" y="106" width="76" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#A8431A" stroke-width="2"/>
+<text class="verbe" x="326" y="121" text-anchor="middle" font-style="italic" fill="#A8431A">désigne</text>
+<rect class="association" x="20" y="121" width="76" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#5A6675" stroke-width="1"/>
+<text class="verbe" x="58" y="136" text-anchor="middle" font-style="italic" fill="#1B2430">commente</text>
+<rect class="association" x="145" y="200" width="82" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#5A6675" stroke-width="1"/>
+<text class="verbe" x="186" y="215" text-anchor="middle" font-style="italic" fill="#1B2430">appartient à</text>
+<rect class="association" x="146" y="329" width="80" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#5A6675" stroke-width="1"/>
+<text class="verbe" x="186" y="344" text-anchor="middle" font-style="italic" fill="#1B2430">se nomme</text>
+<rect class="association" x="158" y="421" width="100" height="37" rx="11" ry="11" fill="#FFFFFF" stroke="#5A6675" stroke-width="1"/>
+<text class="verbe" x="208" y="436" text-anchor="middle" font-style="italic" fill="#1B2430">est signée par</text>
+<text class="propre" x="208" y="451" text-anchor="middle" fill="#1B2430">rôle</text>
+<rect class="association" x="558" y="159" width="60" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#A8431A" stroke-width="2"/>
+<text class="verbe" x="588" y="174" text-anchor="middle" font-style="italic" fill="#A8431A">concerne</text>
+<rect class="association" x="523" y="195" width="60" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#A8431A" stroke-width="2"/>
+<text class="verbe" x="553" y="210" text-anchor="middle" font-style="italic" fill="#A8431A">retient</text>
+<rect class="association" x="342" y="480" width="84" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#5A6675" stroke-width="1"/>
+<text class="verbe" x="384" y="495" text-anchor="middle" font-style="italic" fill="#1B2430">porte sur</text>
+<rect class="association" x="532" y="394" width="56" height="22" rx="11" ry="11" fill="#FFFFFF" stroke="#5A6675" stroke-width="1"/>
+<text class="verbe" x="560" y="409" text-anchor="middle" font-style="italic" fill="#1B2430">éclaire</text>
+</g>
+</svg>
