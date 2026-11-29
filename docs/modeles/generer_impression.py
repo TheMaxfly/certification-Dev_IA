@@ -156,6 +156,88 @@ ASSOCIATIONS_NOYAU = {
 }
 
 
+# Positions de l'annexe (page en paysage, 960 unités sur 247 mm) : le noyau garde
+# sa moitié gauche ; la décision passe à droite de ses deux associations, l'avis
+# dessous ; les genres en haut à droite, les personnages en bas.
+ENTITES_ANNEXE = {
+    "ŒUVRE": (228, 2, 130),
+    "SÉRIE-SOURCE": (258, 156, 136),
+    "CRITIQUE": (2, 2, 112),
+    "VOLUME": (2, 171, 112),
+    "FORME": (2, 294, 112),
+    "AUTEUR": (2, 409, 124),
+    "DÉCISION-DE-RAPPROCHEMENT": (660, 140, 116),
+    "AVIS-LLM": (663, 338, 110),
+    "GENRE": (590, 2, 136),
+    "LIBELLÉ-DE-SOURCE": (858, 155, 100),
+    "PERSONNAGE": (277, 540, 130),
+    "FORME-DE-PERSONNAGE": (2, 511, 112),
+    "DESCRIPTION-DE-PERSONNAGE": (553, 496, 126),
+}
+ASSOCIATIONS_ANNEXE = {
+    "désigne": (255, 106, 76, [("B", "H", None, None), ("H", "B", None, None)]),
+    "commente": (20, 121, 76, [("H", "B", None, None), ("B", "H", None, None)]),
+    "appartient à": (
+        145,
+        200,
+        82,
+        [("G", "D", None, None), ("D", "G", None, None)],
+    ),
+    "se nomme/FORME": (
+        146,
+        329,
+        80,
+        [("D", "B", 272, None), ("G", "D", None, None)],
+    ),
+    "est signée par": (
+        158,
+        421,
+        100,
+        [("D", "B", 300, None), ("G", "D", None, None)],
+    ),
+    "concerne": (558, 159, 60, [("G", "D", None, None), ("D", "G", None, None)]),
+    "retient": (523, 195, 60, [("G", "D", None, None), ("D", "G", None, None)]),
+    "porte sur": (480, 380, 84, [("G", "B", 384, None), ("D", "G", None, None)]),
+    "éclaire": (690, 288, 56, [("B", "H", None, None), ("H", "B", None, None)]),
+    "se nomme/FORME-DE-PERSONNAGE": (
+        155,
+        567,
+        80,
+        [("D", "G", None, None), ("G", "D", None, None)],
+    ),
+    "est décrit par": (
+        438,
+        567,
+        84,
+        [("G", "D", None, None), ("D", "G", None, None)],
+    ),
+    "apparaît dans": (
+        294,
+        475,
+        96,
+        [("H", "B", None, None), ("B", "H", None, None)],
+    ),
+    "spécialise": (
+        806,
+        9,
+        70,
+        [("G", "D", None, None), ("B", "B", 690, 104)],
+    ),
+    "se ramène à": (
+        860,
+        105,
+        80,
+        [("B", "H", None, None), ("G", "B", 630, None)],
+    ),
+    "est classée dans": (
+        440,
+        9,
+        116,
+        [("G", "H", 375, None), ("D", "G", None, None)],
+    ),
+}
+
+
 @dataclass(frozen=True)
 class Figure:
     fichier: str
@@ -168,6 +250,7 @@ class Figure:
 
 FIGURES = (
     Figure("figure2_mcd_noyau", 160, 150, 620, ENTITES_NOYAU, ASSOCIATIONS_NOYAU),
+    Figure("annexe_mcd_complet", 247, 160, 960, ENTITES_ANNEXE, ASSOCIATIONS_ANNEXE),
 )
 
 _COTES = {"G": (0.0, 0.5), "D": (1.0, 0.5), "H": (0.5, 0.0), "B": (0.5, 1.0)}

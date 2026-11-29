@@ -874,7 +874,11 @@ def modele_planche() -> tuple[dict, list]:
 
 
 # Ce que chaque figure doit contenir : (entités, associations, cardinalités, rôles).
-CONTENU_IMPRESSION = {"figure2_mcd_noyau": (8, 9, 18, 2)}
+CONTENU_IMPRESSION = {
+    "figure2_mcd_noyau": (8, 9, 18, 2),
+    # Quatre rôles : série à rapprocher, fiche retenue, enfant, parent.
+    "annexe_mcd_complet": (13, 15, 30, 4),
+}
 
 
 class Impression(unittest.TestCase):
