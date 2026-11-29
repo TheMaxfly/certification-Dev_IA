@@ -1,0 +1,7 @@
+id = "MOD-10"
+origine = "Schémas, spec 05 (2026-11-29) — une figure d'impression qui n'écrit plus la cardinalité déclarée : le rapport montrerait un MCD différent de celui de la planche"
+fichier = "docs/modeles/generer_impression.py"
+avant = '''patte=cardinalite,'''
+apres = '''patte="0,n",'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]
