@@ -33,12 +33,27 @@ seule, `verif_lecture`) — planche 1 :
   périmètre » dit que Manga-News est collectée et n'a aucune table dans la base ;
 - la légende explique la notation `(0,n→1,1)` et définit `U`.
 
+Planche 3, le même jour — 13 entités, **15 associations**, 30 cardinalités :
+
+- la **critique** est reliée au **tome** (« commente ») ; son lien direct vers la série
+  (« recoit ») est retiré : il se déduit du tome (0 critique sans tome, 0 dont la série
+  diffère de celle de son tome, sur 11 074) ;
+- le **tome** est relié à la **série** (« appartient à ») ; son lien vers l'œuvre
+  (« regroupe ») est retiré du MCD : la colonne qui le porterait est vide sur les
+  104 107 tomes ;
+- une **décision** touche deux fois SERIE-SOURCE : « concerne » la série à rapprocher
+  (l'ancienne « tranche »), « retient » la fiche retenue, Wikidata ou Kitsu ;
+- un **personnage** peut avoir plusieurs descriptions (`0,n`) : la contrainte en borne une
+  **par source** ;
+- Manga Insight et Manga-News sont **hors du modèle**, et la note de la planche dit
+  pourquoi.
+
 **Planches regenerees le 2026-11-28** :
 
 - planche 1 : les **quatre tables des personnages** (module 08) en cinquieme famille de
   source ; le **perimetre declare** (`EXCLUES_PLANCHE1`) ; Manga Insight deplacee en bas a
   droite pour leur faire place ;
-- planche 3 : le **MCD au formalisme Merise** — 13 entites, 14 associations, une
+- planche 3 : le **MCD au formalisme Merise** — 13 entites, 14 associations ce jour-la, une
   cardinalite par patte, les identifiants soulignes ;
 - les traces ecrits (SVG, PNG, `.drawio`) sont **ceux que le controle mesure**, ancres et
   decalages compris. Jusque-la, le SVG et le `.drawio` retracaient chaque lien sans eux :
@@ -217,7 +232,7 @@ ensuite, en SQL, vers `manga.*`. C'est le L et le T de l'ELT.
 
 13 entites metier — OEUVRE, VOLUME, SERIE-SOURCE, FORME, AUTEUR, CRITIQUE,
 DECISION-DE-RAPPROCHEMENT, AVIS-LLM, PERSONNAGE, FORME-DE-PERSONNAGE,
-DESCRIPTION-DE-PERSONNAGE, GENRE, LIBELLE-DE-SOURCE — et 14 associations. **Ni type, ni
+DESCRIPTION-DE-PERSONNAGE, GENRE, LIBELLE-DE-SOURCE — et 15 associations. **Ni type, ni
 cle technique** : un MCD dit ce que le domaine contient, pas comment PostgreSQL le stocke.
 
 Le formalisme est celui de **Merise** :
@@ -237,18 +252,40 @@ moins**, et par plusieurs, de sources differentes. C'est le verrou du projet exp
 conceptuel : **aucune plateforme ne partage d'identifiant**, donc l'oeuvre est une
 construction, pas une donnee recue.
 
+La chaîne **critique → tome → série → œuvre** se lit de gauche à droite : une critique
+commente **un** tome (`1,1`), qui appartient à **une** série (`1,1`), qui désigne **au
+plus une** œuvre (`0,1`). Le lien d'une critique à sa série et celui d'un tome à son œuvre
+ne sont pas dessinés : le premier se déduit de la chaîne, le second est prévu par une
+colonne, `volume_identity.work_uid`, **vide sur les 104 107 tomes** (2026-11-28).
+
+Une décision de rapprochement est reliée **deux fois** à SERIE-SOURCE, chaque patte avec
+son rôle : elle **concerne** la série à rapprocher (une série Manga Sanctuary) et elle
+**retient** une fiche — Wikidata (`match_decision.wikidata_qid`), Kitsu
+(`match_decision.details`), les deux, ou aucune quand elle est « à revoir ».
+
 Deux decisions se lisent sur la planche, en note :
 
 - **le nom est separe du personnage** : une forme par ecriture, par langue et par source
   (FORME-DE-PERSONNAGE) ; c'est un parti pris sur ce qu'est un nom ;
 - **pas d'identite consolidee du personnage** : un personnage est la fiche d'**une**
   source ; il n'existe pas de moyeu pour les personnages comme il en existe un pour les
-  oeuvres. C'est une decision, pas un oubli.
+  oeuvres.
 
-« Est classee dans » (SERIE-SOURCE — GENRE) est **portee par une colonne, pas par une
-table** : `ms_series_enriched.series_genres_enriched` (`jsonb`, tableau de codes de
-`genre_ref`). Le 2026-11-28, ses 41 603 codes sont **tous** au referentiel (73 codes
-distincts) ; seules les series Manga Sanctuary sont classees.
+La même note dit ce qui est **hors du modèle** : **Manga Insight**, chargée (`mi_series`,
+`mi_sorties`) mais sans aucun rattachement au référentiel — 38 561 EAN communs avec les
+tomes, mesurés, matérialisés nulle part ; **Manga-News**, collectée par le module 01 et
+chargée dans aucune table de la base.
+
+Deux associations sont **stockées sans contrainte**, et la planche 1 le note dans les
+boîtes :
+
+- « est classee dans » (SERIE-SOURCE — GENRE) est **portee par une colonne, pas par une
+  table** : `ms_series_enriched.series_genres_enriched` (`jsonb`, tableau de codes de
+  `genre_ref`, sans FK). Le 2026-11-28, ses 41 603 codes sont **tous** au referentiel
+  (73 codes distincts) ; seules les series Manga Sanctuary sont classees ;
+- « eclaire » (AVIS-LLM — DECISION-DE-RAPPROCHEMENT) est portée par une clé de
+  `match_decision.details`, `avis_id` (`jsonb`, sans FK) : 980 décisions, toutes vers un
+  avis existant.
 
 **Les identifiants**, lus dans la cle primaire des tables (`schema.json`) :
 
@@ -256,7 +293,7 @@ distincts) ; seules les series Manga Sanctuary sont classees.
 | --- | --- | --- |
 | OEUVRE | numero d'oeuvre | PK `work_identity (work_uid)` |
 | VOLUME | url du volume | PK `volume_identity (volume_url)`, la meme que `ms_volumes_enriched` |
-| SERIE-SOURCE | plateforme d'origine + identifiant dans la source | une table par plateforme, chacune avec sa PK : `ms_series_enriched (series_id)`, `kitsu_series_core (kitsu_id)`, `wd_pivot (qid)`, `mi_series (serie_id)` ; la plateforme n'est portee par aucune contrainte : c'est la table |
+| SERIE-SOURCE | plateforme d'origine + identifiant dans la source | une table par plateforme, chacune avec sa PK : `ms_series_enriched (series_id)`, `kitsu_series_core (kitsu_id)`, `wd_pivot (qid)` ; la plateforme n'est portee par aucune contrainte : c'est la table. Manga Insight (`mi_series`) est hors du modèle |
 | FORME | numero de forme | PK `(forme_id)` de `ms_formes`, `wd_formes`, `kitsu_formes` |
 | AUTEUR | identifiant de l'auteur | **partiel** : `auteur_qid`, composant de la PK `wd_auteurs (qid, auteur_qid)` ; Kitsu n'a pas d'identifiant de personne, seulement le nom normalise (`kitsu_staff`, UNIQUE `(kitsu_id, personne_norm, role)`) |
 | CRITIQUE | numero de critique | PK `ms_reviews_all (review_id)` |
@@ -268,32 +305,34 @@ distincts) ; seules les series Manga Sanctuary sont classees.
 | GENRE | code | PK `genre_ref (code)` |
 | LIBELLE-DE-SOURCE | source + libelle brut | PK `genre_mapping (source, libelle_brut)` |
 
-**Les cardinalites, patte par patte**, et ce qui les fonde : une **contrainte** pour le
-minimum et le maximum structurels (`NOT NULL`, `UNIQUE`, cle etrangere, une seule
-colonne), une **mesure** pour le reste (`SELECT` du minimum et du maximum observes, sous
-`verif_lecture`, le 2026-11-28).
+**Les cardinalites, patte par patte**, et ce qui les fonde : une **contrainte** quand elle
+existe (`NOT NULL`, `UNIQUE`, cle etrangere, une seule colonne), **à défaut une mesure**
+(`SELECT` du minimum et du maximum observes, sous `verif_lecture`, le 2026-11-28 ; le
+2026-11-29 pour « commente », « appartient à » et « retient »). Chaque ligne dit laquelle.
 
 | Association | Patte | Cardinalite | Ce qui la fonde |
 | --- | --- | --- | --- |
-| designe | SERIE-SOURCE | 0,1 | max : les index UNIQUE partiels de `work_identity` (une colonne par plateforme) — un identifiant de serie figure dans une oeuvre au plus ; min : mesure — 36 371 series Kitsu sur 43 085 et 5 078 series Wikidata sur 8 214 ne designent aucune oeuvre, ni aucune des 10 162 series Manga Insight (`madb_id` non alimente) ; chaque serie Manga Sanctuary en designe une |
+| designe | SERIE-SOURCE | 0,1 | max : les index UNIQUE partiels de `work_identity` (une colonne par plateforme) — un identifiant de serie figure dans une oeuvre au plus ; min : mesure — 36 371 series Kitsu sur 43 085 et 5 078 series Wikidata sur 8 214 ne designent aucune oeuvre ; chaque serie Manga Sanctuary en designe une |
 | designe | OEUVRE | 1,n | mesure : 1 a 3 series par oeuvre (14 670 oeuvres, chacune avec sa serie Manga Sanctuary ; 7 233 en ont plusieurs) ; « de sources differentes » : une colonne UNIQUE par plateforme |
-| regroupe | OEUVRE | 0,n | aucune contrainte de maximum ; mesure : 0 volume par oeuvre |
-| regroupe | VOLUME | 0,1 | max : une seule colonne, `volume_identity.work_uid` (FK) ; min : nullable — **nulle sur les 104 107 volumes** : le rattachement volume -> oeuvre est concu, pas alimente (les volumes sont rattaches aux series Manga Sanctuary par `ms_volumes_enriched.series_id`) |
-| se nomme | SERIE-SOURCE | 0,n | mesure : 0 a 11 formes (Manga Sanctuary, 18 series sans), 0 a 36 (Kitsu), 0 a 28 (Wikidata) ; Manga Insight n'a pas de formes |
+| commente | CRITIQUE | 1,1 | max : une seule colonne, `ms_reviews_all.volume_url` (FK) ; min : la colonne accepte le vide, **mesure** — vide sur 0 des 11 074 critiques, toutes au grain du tome |
+| commente | VOLUME | 0,n | aucune contrainte ; mesure : 0 a 2 critiques par tome (93 040 tomes sur 104 107 sans critique) |
+| appartient à | VOLUME | 1,1 | max : une seule colonne, `ms_volumes_enriched.series_id` (FK) ; min : la colonne accepte le vide, **mesure** — vide sur 0 des 104 107 tomes |
+| appartient à | SERIE-SOURCE | 0,n | aucune contrainte ; mesure : 0 a 279 tomes par serie Manga Sanctuary (1 serie sur 14 670 sans tome) ; aucun tome hors Manga Sanctuary |
+| se nomme | SERIE-SOURCE | 0,n | mesure : 0 a 11 formes (Manga Sanctuary, 18 series sans), 0 a 36 (Kitsu), 0 a 28 (Wikidata) |
 | se nomme | FORME | 1,1 | une colonne NOT NULL : `ms_formes.series_id` et `wd_formes.qid` (FK) ; `kitsu_formes.kitsu_id` sans FK — 44 534 formes sur 155 003 designent un `kitsu_id` absent de `kitsu_series_core` |
 | est signee par (role) | SERIE-SOURCE | 0,n | mesure : 0 a 16 auteurs (Wikidata, 2 864 series sans), 0 a 55 personnes (Kitsu, 25 201 series sans) |
 | est signee par (role) | AUTEUR | 1,n | min : un auteur n'existe que par ce lien — aucune table d'auteurs (`wd_auteurs` a pour cle `(qid, auteur_qid)`) ; max : mesure — 44 series (Wikidata), 106 (Kitsu) |
-| recoit | SERIE-SOURCE | 0,n | mesure : 0 a 77 critiques (Manga Sanctuary, 11 207 series sans) ; aucune critique hors Manga Sanctuary |
-| recoit | CRITIQUE | 1,1 | max : une seule colonne, `ms_reviews_all.series_id` (FK) ; min : nullable, nulle sur 0 des 11 074 critiques (mesure) |
-| tranche | DECISION-DE-RAPPROCHEMENT | 1,1 | une colonne `match_decision.series_id` NOT NULL, sans FK ; mesure : 0 decision hors `ms_series_enriched` |
-| tranche | SERIE-SOURCE | 0,n | mesure : 0 a 3 decisions (5 304 series Manga Sanctuary sans) |
+| concerne | DECISION-DE-RAPPROCHEMENT | 1,1 | une colonne `match_decision.series_id` NOT NULL, sans FK ; mesure : 0 decision hors `ms_series_enriched` |
+| concerne | SERIE-SOURCE (série à rapprocher) | 0,n | mesure : 0 a 3 decisions (5 304 series Manga Sanctuary sans) |
+| retient | DECISION-DE-RAPPROCHEMENT | 0,n | aucune contrainte ; min : mesure — 1 932 décisions sur 11 516 ne retiennent aucune fiche (toutes « à revoir ») ; max : mesure — **1 232 décisions retiennent deux fiches**, Wikidata (`wikidata_qid`) et Kitsu (`details`) ; 3 075 Wikidata seule, 5 277 Kitsu seule |
+| retient | SERIE-SOURCE (fiche retenue) | 0,n | aucune contrainte (ni `wikidata_qid` ni `details` n'ont de FK) ; mesure : 0 a 2 décisions par fiche Wikidata (3 137 fiches retenues sur 8 214), 0 ou 1 par fiche Kitsu (6 509 sur 43 085) |
 | porte sur | AVIS-LLM | 1,1 | `llm_avis.series_id` NOT NULL + FK |
 | porte sur | SERIE-SOURCE | 0,n | mesure : 0 a 11 avis (12 579 series Manga Sanctuary sans) |
-| eclaire | AVIS-LLM | 0,1 | aucune contrainte ; mesure : 0 ou 1 decision par avis (1 779 avis sur 2 759 n'en eclairent aucune) |
+| eclaire | AVIS-LLM | 0,1 | stocké dans `match_decision.details.avis_id`, sans FK : aucune contrainte ; mesure : 0 ou 1 decision par avis (1 779 avis sur 2 759 n'en eclairent aucune) |
 | eclaire | DECISION-DE-RAPPROCHEMENT | 0,1 | max : une seule cle `avis_id` dans `match_decision.details` (`jsonb`, sans FK) ; min : mesure — seules les 980 decisions `llm_review` en portent une, chacune vers un avis existant de la meme serie |
 | se nomme | PERSONNAGE | 1,n | aucune contrainte ; mesure : 1 a 13 formes (aucun des 47 394 personnages sans forme) |
 | se nomme | FORME-DE-PERSONNAGE | 1,1 | `character_forms.character_uid` NOT NULL + FK |
-| est decrit par | PERSONNAGE | 0,1 | max : UNIQUE `(character_uid, source)` — une description par source ; mesure : 0 ou 1 (7 825 personnages sans) |
+| est decrit par | PERSONNAGE | 0,n | max : la contrainte UNIQUE `(character_uid, source)` borne à une description **par source**, pas à une en tout — d'où `n` ; les données n'en contiennent qu'une au plus (39 569 personnages à une description, aucun à deux) ; min : mesure — 7 825 personnages sans |
 | est decrit par | DESCRIPTION-DE-PERSONNAGE | 1,1 | `character_descriptions.character_uid` NOT NULL + FK |
 | apparait dans (role) | PERSONNAGE | 1,n | mesure : 1 a 12 series (aucun personnage sans lien) |
 | apparait dans (role) | SERIE-SOURCE | 0,n | aucune contrainte (la serie est designee sans FK) ; mesure : 0 a 896 personnages (Manga Sanctuary, 13 797 series sans), 0 a 635 (Kitsu, 40 084 sans) |
@@ -301,8 +340,13 @@ colonne), une **mesure** pour le reste (`SELECT` du minimum et du maximum observ
 | specialise | GENRE (parent) | 0,n | mesure : 0 a 3 enfants (10 codes en ont) |
 | se ramene a | LIBELLE-DE-SOURCE | 0,1 | une seule colonne, `genre_mapping.code`, nullable + FK ; 30 libelles sur 154 sans code (22 `inconnu`, 8 `exclu`) |
 | se ramene a | GENRE | 0,n | mesure : 0 a 7 libelles ; un code sans libelle, `adulte` |
-| est classee dans | SERIE-SOURCE | 0,n | aucune contrainte (colonne `jsonb`) ; mesure : 0 a 13 codes (1 718 series Manga Sanctuary sans) ; seules les series Manga Sanctuary sont classees |
-| est classee dans | GENRE | 1,n | mesure : 1 a 4 532 series ; aucun code sans serie |
+| est classee dans | SERIE-SOURCE | 0,n | stocké dans `ms_series_enriched.series_genres_enriched` (`jsonb`, sans FK) : aucune contrainte ; mesure : 0 a 13 codes (1 718 series Manga Sanctuary sans) ; seules les series Manga Sanctuary sont classees |
+| est classee dans | GENRE | 1,n | **par mesure**, aucune contrainte : 1 a 4 532 series, aucun code sans serie ; `adulte`, que ne vise aucun libellé de source, n'est atteint que par la remontée des ancêtres (`genre_ref.parent`) |
+
+**Prévue et vide** : `volume_identity.work_uid` (FK vers `work_identity`, qui accepte le
+vide) relierait un tome à son œuvre ; elle est vide sur les 104 107 lignes (2026-11-28).
+Aucune association du MCD ne la représente ; la planche 1 la dessine, avec `(0,n→0,1)` et
+une note dans la boîte.
 
 ## Conventions de lecture (rappelees en legende sur chaque planche)
 

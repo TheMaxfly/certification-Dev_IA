@@ -584,7 +584,7 @@ ENTITES_MCD = [
     ),
     (
         "VOLUME",
-        560,
+        600,
         560,
         300,
         "coeur",
@@ -612,8 +612,8 @@ ENTITES_MCD = [
     ("AUTEUR", 300, 960, 300, "ms", ["identifiant de l'auteur"], ["nom"]),
     (
         "CRITIQUE",
-        300,
-        1100,
+        60,
+        560,
         300,
         "ms",
         ["numero de critique"],
@@ -690,7 +690,16 @@ ENTITES_MCD = [
 # decalage). La cardinalite d'une patte reflexive porte aussi son role.
 ASSOCIATIONS_MCD = [
     ("designe", 1340, 760, 120, [], [("SERIE-SOURCE", "0,1"), ("OEUVRE", "1,n")]),
-    ("regroupe", 960, 600, 120, [], [("OEUVRE", "0,n"), ("VOLUME", "0,1")]),
+    # La chaîne critique -> tome -> série -> œuvre se lit de gauche à droite.
+    ("commente", 420, 600, 120, [], [("CRITIQUE", "1,1"), ("VOLUME", "0,n")]),
+    (
+        "appartient à",
+        960,
+        600,
+        140,
+        [],
+        [("VOLUME", "1,1"), ("SERIE-SOURCE", "0,n", BAS, (0.1, 0.0), 0)],
+    ),
     (
         "se nomme",
         820,
@@ -707,23 +716,29 @@ ASSOCIATIONS_MCD = [
         ["role"],
         [("SERIE-SOURCE", "0,n"), ("AUTEUR", "1,n")],
     ),
+    # Une décision touche deux fois SERIE-SOURCE : la série qu'elle rapproche
+    # (« concerne ») et la fiche qu'elle retient, Wikidata ou Kitsu (« retient »).
+    # Chaque patte vers SERIE-SOURCE porte son rôle, comme sur le genre.
     (
-        "recoit",
-        820,
-        1120,
-        100,
-        [],
-        [("SERIE-SOURCE", "0,n", DROITE, (0.0, 100 / 110), 0), ("CRITIQUE", "1,1")],
-    ),
-    (
-        "tranche",
+        "concerne",
         1680,
         540,
         100,
         [],
         [
-            ("SERIE-SOURCE", "0,n", BAS, (0.9, 0.0), 0),
+            ("SERIE-SOURCE", "0,n série à rapprocher", BAS, (0.9, 0.0), 0),
             ("DECISION-DE-RAPPROCHEMENT", "1,1"),
+        ],
+    ),
+    (
+        "retient",
+        1760,
+        740,
+        100,
+        [],
+        [
+            ("SERIE-SOURCE", "0,n fiche retenue", GAUCHE, (1.0, 0.15), 0),
+            ("DECISION-DE-RAPPROCHEMENT", "0,n", DROITE, (0.0, 0.8), 0),
         ],
     ),
     ("porte sur", 1680, 960, 120, [], [("SERIE-SOURCE", "0,n"), ("AVIS-LLM", "1,1")]),
@@ -749,7 +764,7 @@ ASSOCIATIONS_MCD = [
         1440,
         160,
         [],
-        [("PERSONNAGE", "0,1"), ("DESCRIPTION-DE-PERSONNAGE", "1,1")],
+        [("PERSONNAGE", "0,n"), ("DESCRIPTION-DE-PERSONNAGE", "1,1")],
     ),
     (
         "apparait dans",
@@ -1097,7 +1112,10 @@ LEGENDE_MCD = html.escape(
     "dit combien de fois UNE occurrence de cette entite participe a\n"
     "l'association (min,max). SERIE-SOURCE 0,1 — designe — 1,n OEUVRE :\n"
     "une serie designe au plus une oeuvre ; une oeuvre est designee par\n"
-    "une serie au moins, plusieurs au plus, de sources differentes."
+    "une serie au moins, plusieurs au plus, de sources differentes.\n"
+    "La chaîne critique → tome → série → œuvre : une critique commente\n"
+    "un tome (1,1), qui appartient à une série (1,1), qui désigne au\n"
+    "plus une œuvre (0,1)."
 ).replace("\n", "&#10;")
 
 NOTES_MCD = html.escape(
@@ -1106,8 +1124,9 @@ NOTES_MCD = html.escape(
     "  langue et par source (FORME-DE-PERSONNAGE) — un parti pris sur\n"
     "  ce qu'est un nom.\n"
     "- Pas d'identite consolidee du personnage : un personnage est la\n"
-    "  fiche d'UNE source ; aucun moyeu comme pour les oeuvres. C'est\n"
-    "  une decision, pas un oubli.\n"
+    "  fiche d'UNE source ; aucun moyeu comme pour les oeuvres.\n"
+    "Hors du modèle : Manga Insight (chargée, sans rattachement au\n"
+    "  référentiel) et Manga-News (collectée, non chargée).\n"
     "Identifiant de SERIE-SOURCE : sa plateforme et la cle de sa table.\n"
     "Fondement de chaque cardinalite : README, table des cardinalites."
 ).replace("\n", "&#10;")

@@ -557,13 +557,13 @@ class Merise(unittest.TestCase):
 
     def test_comptes(self) -> None:
         self.assertEqual(len(self.entites), 13)
-        self.assertEqual(len(self.noeuds), 14)
+        self.assertEqual(len(self.noeuds), 15)
         cardinalites = [
             texte
             for _, _, texte in etiquettes_textes_svg(self.svg)
             if CARDINALITE.match(texte)
         ]
-        self.assertEqual(len(cardinalites), 28)
+        self.assertEqual(len(cardinalites), 30)
 
 
 class Nullabilite(unittest.TestCase):
