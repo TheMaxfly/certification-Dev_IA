@@ -4,17 +4,24 @@ Lecture seule : uniquement des SELECT sur `pg_catalog`. Rien n'est inventé ni
 déduit de mémoire ; les diagrammes sont dérivés de ce que cette extraction
 produit, et `schema_reel.md` en est la trace vérifiable.
 
-    DATABASE_URL='postgresql://…' uv run --with psycopg[binary] \
+    export DATABASE_URL='postgresql://verif_lecture@localhost:5432/apimanga?options=…'
+    uv run --with psycopg[binary] \
         python docs/modeles/extraire_schema.py > docs/modeles/schema.json
+
+(`options` : `-c default_transaction_read_only=on`, encodé ; la commande entière
+est au README de `docs/modeles/`.) L'extraction est jouée sous **`verif_lecture`**
+(rôle `verif_ro`, migration 022), en session en lecture seule.
 
 Pourquoi `pg_catalog` et non `information_schema`
 -------------------------------------------------
 `information_schema` **filtre par privilège** : il ne montre que les objets sur
-lesquels le rôle courant détient un droit. Or l'extraction est jouée sous
+lesquels le rôle courant détient un droit. L'extraction a d'abord été jouée sous
 `manga_api`, le rôle de consultation, qui depuis la migration 012 n'a `USAGE`
 que sur `manga` — pas sur `staging`. Sous ce rôle, `information_schema` faisait
-donc disparaître les **11 tables `staging`** et leurs 175 colonnes : le livrable
-documentait un schéma amputé sans que rien ne le signale.
+donc disparaître les **11 tables `staging`** d'alors et leurs 175 colonnes : le
+livrable documentait un schéma amputé sans que rien ne le signale. Elle l'est
+aujourd'hui sous `verif_lecture`, qui n'a de droit ni sur `staging` ni sur
+`application` : la même raison vaut.
 
 `pg_catalog` n'applique pas ce filtre : la *structure* y est lisible par tous.
 Les requêtes ci-dessous reproduisent les définitions d'`information_schema`
@@ -277,9 +284,10 @@ def main() -> int:
             "fonctions": lignes(cur, SQL_FONCTIONS, {"schemas": list(SCHEMAS)}),
             "droits": lignes(cur, SQL_DROITS, {"schemas": list(SCHEMAS)}),
         }
-        # La structure est lisible par tous ; le CONTENU ne l'est pas. Sous
-        # `manga_api`, `count(*)` sur `staging` est refusé (42501) — c'est le
-        # cloisonnement voulu par la migration 012, pas une panne. On note alors
+        # La structure est lisible par tous ; le CONTENU ne l'est pas. Sous le
+        # rôle de lecture (`verif_lecture`), `count(*)` sur `staging` et sur
+        # `application` est refusé (42501) — c'est le cloisonnement voulu (012,
+        # 022, 027), pas une panne. On note alors
         # l'indisponibilité et son motif au lieu de laisser un trou muet.
         comptes: dict[str, int] = {}
         indisponibles: dict[str, str] = {}

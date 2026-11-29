@@ -3,12 +3,12 @@
 <style>text{font-family:Helvetica,Arial,sans-serif;fill:#000}</style>
 <text x="1400.0" y="110" font-size="30" font-weight="bold" text-anchor="middle">MPD staging (annexe) — tables jetables</text>
 <rect x="60" y="60" width="460" height="200" fill="#FFFFFF" stroke="#37474F" stroke-width="1.5"/>
-<text x="72" y="84" font-size="12">LEGENDE</text>
-<text x="72" y="101" font-size="12">Les tables staging.* sont JETABLES : elles recoivent le fichier brut</text>
+<text x="72" y="84" font-size="12">LÉGENDE</text>
+<text x="72" y="101" font-size="12">Les tables staging.* sont JETABLES : elles reçoivent le fichier brut</text>
 <text x="72" y="118" font-size="12">en TOUT-TEXT, sans typage et sans rejet. Le typage a lieu ensuite,</text>
 <text x="72" y="135" font-size="12">en SQL, vers les tables manga.*.</text>
-<text x="72" y="152" font-size="12">On ne detaille donc pas leurs colonnes : seules comptent leur</text>
-<text x="72" y="169" font-size="12">existence et leurs colonnes techniques de tracabilite.</text>
+<text x="72" y="152" font-size="12">On ne détaille donc pas leurs colonnes : seules comptent leur</text>
+<text x="72" y="169" font-size="12">existence et leurs colonnes techniques de traçabilité.</text>
 <rect x="120" y="320" width="300" height="110" fill="#E3F2FD" stroke="#37474F" stroke-width="1.5"/>
 <rect x="120" y="320" width="300" height="30" fill="#90CAF9" stroke="#37474F" stroke-width="1.5"/>
 <text x="270.0" y="340" font-size="13" font-weight="bold" text-anchor="middle">staging.character_descriptions</text>

@@ -449,6 +449,8 @@ verifier_statique() {
     uv run --no-project python -I verification/tester_pseudonymes_passages.py
   controle "essais des migrations attendues en attente en production" \
     uv run --no-project python -I verification/tester_migrations_en_attente.py
+  controle "essais des modèles de données (périmètre, planches, routes, étiquettes)" \
+    uv run --no-project python -I docs/modeles/tester_modeles.py
   controle "actionlint" uvx --from "actionlint-py==$ACTIONLINT" --with "shellcheck-py==$SHELLCHECK" \
     actionlint -no-color
   controle "shellcheck des hooks et de verification/" uvx --from "shellcheck-py==$SHELLCHECK" \

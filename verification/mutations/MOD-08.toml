@@ -1,0 +1,7 @@
+id = "MOD-08"
+origine = "Schémas, spec 04 (2026-11-29) — le contrôle des étiquettes redevient aveugle aux pointes de flèche : une étiquette posée sur une pointe laisserait le rapport à zéro"
+fichier = "docs/modeles/layout.py"
+avant = '''fleches = rects_pointes(boites, liens)'''
+apres = '''fleches: dict[int, Rect] = {}'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]
