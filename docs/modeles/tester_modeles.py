@@ -13,7 +13,8 @@ Joues par la tache `statique` de `verification/verifier.sh`. Ils lisent
 3. README : le nombre de tables du staging, le nombre de tables exclues, le
    nombre de cles etrangeres de `manga` et le nombre d'entites et
    d'associations du MCD qu'il ecrit sont ceux de `schema.json` et du
-   generateur ; chaque table exclue y est nommee ;
+   generateur ; chaque table exclue y est nommee  ; sa rédaction porte ses
+   accents (mots courants relus hors code) ;
 4. routes : les traces ecrits dans le SVG et le `.drawio` sont ceux que le
    controle calcule, et le zero se mesure sur ce qui est ecrit (traversees,
    croisements, superpositions de traces) ;
@@ -490,6 +491,29 @@ class Readme(unittest.TestCase):
         associations = sum(1 for b in boites.values() if b.association)
         self.assertEqual(self.nombre(r"(\d+) entités métier"), entites)
         self.assertEqual(self.nombre(r"et (\d+) associations"), associations)
+
+    def test_redaction_accentuee(self) -> None:
+        """Hors code et identifiants, les mots courants portent leurs accents."""
+        prose = re.sub(r"```.*?```", " ", self.texte, flags=re.S)
+        prose = re.sub(r"`[^`]*`", " ", prose)
+        courants = (
+            "modele",
+            "entite",
+            "cle",
+            "etrangere",
+            "cardinalite",
+            "reel",
+            "deja",
+            "numero",
+        )
+        trouves = sorted(
+            {
+                m.group(0).lower()
+                for m in re.finditer(r"(?<![^\W\d_])[A-Za-z]+(?![^\W\d_])", prose)
+                if m.group(0).lower().rstrip("s") in courants
+            }
+        )
+        self.assertEqual(trouves, [], f"mots sans accent au README : {trouves}")
 
 
 class Routes(unittest.TestCase):
