@@ -15,7 +15,25 @@ a l'octet (`schema.json`, SHA-256 `c12bfdde…640a`), la base n'a pas bouge ; `s
 `schema_reel.md` et `application.md` ne sont donc pas regeneres. Le schema `application`
 a sa page, avec son diagramme : **`application.md`**.
 
-**Planches regenerees le 2026-11-28** — la seconde et la derniere regeneration :
+**Planches corrigées le 2026-11-29**, d'après les vérifications du 2026-11-28 (lecture
+seule, `verif_lecture`) — planche 1 :
+
+- l'étiquette d'une clé étrangère **lit la nullabilité** dans `schema.json` : `(0,n→1,1)`
+  quand toutes ses colonnes sont `NOT NULL`, `(0,n→0,1)` sinon — 18 liens réels, 11 en
+  `1,1`, 7 en `0,1`. Jusque-là, `1,1` était une constante, fausse pour sept colonnes, dont
+  trois contiennent des vides (`genre_ref.parent` 59 sur 73, `genre_mapping.code` 30 sur
+  154, `volume_identity.work_uid` 104 107 sur 104 107). **La structure du catalogue
+  décide, pas la mesure** ; le Mermaid suit (`||--o{` ou `|o--o{`) ;
+- les **rattachements sans contrainte** sont dits par une note dans la boîte, avec leur
+  mesure datée : `match_decision.details` (`avis_id`, `kitsu_id`), les quatre tables Kitsu
+  jointes à `kitsu_series_core` à 70-75 %, `wd_auteurs_formes`, `mi_sorties`, `mi_series`,
+  `volume_identity.work_uid`. Aucun nouveau tracé ;
+- `ms_series_enriched` affiche `series_genres_enriched` (codes de `genre_ref`, sans FK) ;
+  le pointillé de `character_work` dit sa famille (`manga_sanctuary`) ; l'encadré « hors
+  périmètre » dit que Manga-News est collectée et n'a aucune table dans la base ;
+- la légende explique la notation `(0,n→1,1)` et définit `U`.
+
+**Planches regenerees le 2026-11-28** :
 
 - planche 1 : les **quatre tables des personnages** (module 08) en cinquieme famille de
   source ; le **perimetre declare** (`EXCLUES_PLANCHE1`) ; Manga Insight deplacee en bas a
@@ -31,8 +49,8 @@ a sa page, avec son diagramme : **`application.md`**.
   moteur des PNG ignore `text-decoration`, et la planche 1 montrait ses cles en gras
   seulement, malgre sa legende.
 
-La planche 2 (staging) est inchangee : `mpd_staging.svg` et `mpd_staging.png` identiques a
-l'octet.
+La planche 2 (staging) etait inchangee le 2026-11-28 : `mpd_staging.svg` et
+`mpd_staging.png` identiques a l'octet.
 
 ## Fichiers
 
@@ -95,7 +113,9 @@ sur les trois planches.
    sur ce qui est ecrit ;
 5. **etiquettes** : mesurees sur le SVG ;
 6. **Merise** : chaque entite du MCD a un identifiant souligne, chaque association deux
-   pattes, chacune avec sa cardinalite, pres de son entite.
+   pattes, chacune avec sa cardinalite, pres de son entite ;
+7. **nullabilité** : l'étiquette d'un lien réel de la planche 1 porte `1,1` côté référencé
+   si toutes les colonnes de sa clé sont `NOT NULL`, `0,1` sinon — relu dans `schema.json`.
 
 ## Ce que montre chaque planche
 
@@ -292,8 +312,10 @@ Planches 1 et 2 (MPD) :
 | --- | --- |
 | **`PK nom : type`** (gras souligne) | cle primaire |
 | *`FK nom : type`* (italique) | cle etrangere |
-| `U nom : type` | index UNIQUE (partiel s'il est conditionnel) |
+| `U nom : type` | colonne membre d'un index UNIQUE |
 | `nom : type *` | colonne NOT NULL |
+| `nom (0,n→1,1)` sur un trait | à gauche le côté de la table qui porte la clé, à droite le côté de la table référencée ; `0,1` quand la colonne accepte le vide |
+| ligne en italique au bas d'une boîte | ce que le tracé ne montre pas : un rattachement sans contrainte, avec sa mesure datée |
 | trait plein | contrainte FK reelle du catalogue |
 | trait pointille | lien applicatif, **sans** contrainte FK |
 | boucle sur la boite | FK d'une table **vers elle-meme** (`genre_ref.parent`) |
@@ -301,7 +323,9 @@ Planches 1 et 2 (MPD) :
 
 Le nombre de colonnes affichees a **trois plafonds** : 12 au centre (coeur et journal), 10
 pour les pivots de famille, 6 en peripherie ; au-dela, la mention `… (n autres colonnes)`.
-La lisibilite prime ; le detail complet est dans `schema_reel.md`.
+La lisibilite prime ; le detail complet est dans `schema_reel.md`. Une colonne peut être
+affichée d'office (`COLONNES_IMPOSEES`) : `series_genres_enriched`, qui porte le lien
+entre une série et ses genres.
 
 Planche 3 (MCD) : rectangle = entite, identifiant souligne ; forme arrondie = association,
 nommee par un verbe ; `min,max` pres d'une entite = sa participation a l'association.

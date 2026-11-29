@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from layout import (
+    CADRE_LEGENDE,
     FAMILLES,
     HAUTEUR_ENTETE,
     HAUTEUR_LIGNE,
@@ -25,8 +26,10 @@ from layout import (
     Boite,
     Colonne,
     Lien,
+    Rect,
     ancres_du_lien,
     largeur_texte,
+    obstacles_fixes,
     placer_etiquettes,
     route,
     texte_etiquette,
@@ -143,8 +146,8 @@ POSITIONS = {
     "manga.work_identity": (1240, 380),
     "manga.volume_identity": (1240, 700),
     "manga.match_decision": (1240, 940),
-    "manga.v_match_current": (1240, 1220),
-    "manga.llm_avis": (1240, 1500),
+    "manga.v_match_current": (1240, 1280),
+    "manga.llm_avis": (1240, 1540),
     # --- Manga Sanctuary : pivot en colonne interne, dependants en externe ---
     "manga.ms_series_enriched": (680, 820),
     "manga.ms_formes": (60, 340),
@@ -160,7 +163,7 @@ POSITIONS = {
     "manga.mi_series": (1800, 1720),
     "manga.mi_sorties": (2140, 1720),
     # --- Personnages : sous ms_series_enriched, que `character_work` designe ---
-    "manga.character_work": (680, 1120),
+    "manga.character_work": (680, 1160),
     "manga.characters": (680, 1460),
     "manga.character_descriptions": (680, 1720),
     "manga.character_forms": (60, 1560),
@@ -175,7 +178,7 @@ POSITIONS = {
     "manga.kitsu_weekly_snapshot": (2140, 1260),
     "manga.kitsu_meta": (2140, 1500),
     "manga.kitsu_formes": (2480, 1020),
-    "manga.kitsu_mappings": (2480, 1260),
+    "manga.kitsu_mappings": (2480, 1280),
     "manga.kitsu_staff": (2480, 1500),
 }
 
@@ -327,10 +330,13 @@ def construire_colonnes(schema: Schema, cle: str, maximum: int) -> tuple[list, s
     uniq = schema.uniques.get(cle, set())
     fks = schema.fk_colonnes.get(cle, set())
 
+    imposees = COLONNES_IMPOSEES.get(cle, ())
+
     def rang(c: dict) -> tuple:
         nom = c["column_name"]
+        structurante = nom in uniq or nom in imposees
         return (
-            0 if nom in pk else 1 if nom in fks else 2 if nom in uniq else 3,
+            0 if nom in pk else 1 if nom in fks else 2 if structurante else 3,
             c["ordinal_position"],
         )
 
@@ -350,7 +356,8 @@ def construire_colonnes(schema: Schema, cle: str, maximum: int) -> tuple[list, s
         for c in retenues
     ]
     reste = len(toutes) - len(retenues)
-    note = f"… ({reste} autres colonnes)" if reste > 0 else ""
+    pluriel = "autres colonnes" if reste > 1 else "autre colonne"
+    note = f"… ({reste} {pluriel})" if reste > 0 else ""
     return colonnes, note
 
 
@@ -425,7 +432,7 @@ LIENS_APPLICATIFS = [
     Lien(
         "manga.character_work",
         "manga.ms_series_enriched",
-        "oeuvre_id",
+        "oeuvre_id [manga_sanctuary]",
         "0,n",
         "0,1",
         applicatif=True,
@@ -434,28 +441,84 @@ LIENS_APPLICATIFS = [
 
 # Ce qu'une boite doit dire et que son trace ne peut pas montrer : une ligne de
 # plus sous ses colonnes.
+# Mesures : rapport des vérifications du 2026-11-28 (lecture seule, `verif_lecture`).
+MESURE = "2026-11-28"
 NOTES_BOITES = {
     "manga.character_work": [
+        "oeuvre manga_sanctuary -> ms_series_enriched :",
+        "13 703 lignes, 100 % joint (le pointillé)",
         "oeuvre kitsu -> kitsu_series_core.kitsu_id :",
         "99,19 % joint ; trait non trace (croisement)",
     ],
+    "manga.match_decision": [
+        "details.avis_id → llm_avis :",
+        "980 décisions, sans FK",
+        "details.kitsu_id : fiche Kitsu retenue,",
+        f"5 745 décisions, sans FK ({MESURE})",
+    ],
+    "manga.kitsu_formes": [
+        "kitsu_id → kitsu_series_core :",
+        f"71,27 % joint, sans FK ({MESURE})",
+    ],
+    "manga.kitsu_mappings": [
+        "kitsu_id → kitsu_series_core :",
+        f"72,08 % joint, sans FK ({MESURE})",
+    ],
+    "manga.kitsu_staff": [
+        "kitsu_id → kitsu_series_core :",
+        f"74,74 % joint, sans FK ({MESURE})",
+    ],
+    "manga.kitsu_meta": [
+        "kitsu_id → kitsu_series_core :",
+        f"70,59 % joint, sans FK ({MESURE})",
+    ],
+    "manga.wd_auteurs_formes": [
+        "auteur_qid → wd_auteurs : 100 % joint,",
+        f"clé composée, sans FK ({MESURE})",
+    ],
+    "manga.mi_sorties": [
+        "ean → volume_identity.isbn13 : 82,86 % joint,",
+        f"axe de jointure et non clé ({MESURE})",
+    ],
+    "manga.mi_series": ["aucun rattachement au référentiel"],
+    "manga.volume_identity": [f"work_uid : vide sur 104 107 lignes ({MESURE})"],
+    "manga.ms_series_enriched": [
+        "series_genres_enriched : codes de genre_ref,",
+        "sans FK",
+    ],
+}
+
+# Colonnes affichées d'office, au rang des colonnes structurantes : la planche doit
+# montrer celle qui porte un lien que rien ne trace.
+COLONNES_IMPOSEES = {
+    "manga.ms_series_enriched": ("series_genres_enriched",),
 }
 
 
 def liens_reels(schema: Schema, presentes: set[str]) -> list[Lien]:
-    """Une FK dessinee = une FK du catalogue. Rien d'autre."""
+    """Une FK dessinee = une FK du catalogue. Rien d'autre.
+
+    Le côté référencé porte `1,1` si toutes les colonnes de la clé sont
+    `NOT NULL`, `0,1` sinon : la structure du catalogue décide, pas la mesure.
+    """
     liens = []
     for f in schema.fk:
         source = f"{f['schema_source']}.{f['table_source']}"
         cible = f"{f['schema_cible']}.{f['table_cible']}"
         if source in presentes and cible in presentes:
+            non_nulles = {
+                c["column_name"]
+                for c in schema.colonnes[source]
+                if c["is_nullable"] == "NO"
+            }
+            tout_non_nul = set(f["colonnes_source"]) <= non_nulles
             liens.append(
                 Lien(
                     source=source,
                     cible=cible,
                     etiquette=", ".join(f["colonnes_source"]),
                     cardinalite_source="0,n",
-                    cardinalite_cible="1,1",
+                    cardinalite_cible="1,1" if tout_non_nul else "0,1",
                 )
             )
     return liens
@@ -822,6 +885,11 @@ def _identifiant(nom: str) -> str:
     return hashlib.md5(nom.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
 
 
+def cadres_planche(legende: str, notes: str) -> list[Rect]:
+    """Les cadres de tête d'une planche, tels que le SVG les dessine."""
+    return obstacles_fixes(len(legende.split("&#10;")), len(notes.split("&#10;")))
+
+
 def xml_planche(
     nom: str, boites: dict[str, Boite], liens: list[Lien], legende: str, notes: str
 ) -> str:
@@ -837,6 +905,7 @@ def xml_planche(
         '<mxCell id="1" parent="0" />',
     ]
     ident = {cle: f"n{i}" for i, cle in enumerate(boites)}
+    fixes = cadres_planche(legende, notes)
 
     style_encadre = (
         "text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;"
@@ -846,7 +915,9 @@ def xml_planche(
         f'<mxCell id="legende" value="{legende}" '
         f'style="{style_encadre}fillColor=#FFFFFF;strokeColor=#37474F;" '
         f'vertex="1" parent="1">'
-        f'<mxGeometry x="60" y="60" width="460" height="200" as="geometry" />'
+        f'<mxGeometry x="{CADRE_LEGENDE[0]}" y="{CADRE_LEGENDE[1]}" '
+        f'width="{CADRE_LEGENDE[2]}" height="{fixes[0][3] - fixes[0][1]:.0f}" '
+        f'as="geometry" />'
         f"</mxCell>"
     )
     parties.append(
@@ -861,7 +932,8 @@ def xml_planche(
             f'<mxCell id="notes" value="{notes}" '
             f'style="{style_encadre}fillColor=#FFFDE7;strokeColor=#F9A825;" '
             f'vertex="1" parent="1">'
-            f'<mxGeometry x="2180" y="60" width="560" height="200" as="geometry" />'
+            f'<mxGeometry x="2180" y="60" width="560" '
+            f'height="{fixes[1][3] - fixes[1][1]:.0f}" as="geometry" />'
             f"</mxCell>"
         )
 
@@ -907,7 +979,7 @@ def xml_planche(
             )
             y += HAUTEUR_LIGNE
 
-    places = placer_etiquettes(boites, liens)
+    places = placer_etiquettes(boites, liens, fixes)
     for k, lien in enumerate(liens):
         if lien.source not in ident or lien.cible not in ident:
             continue
@@ -967,8 +1039,10 @@ LEGENDE_MPD = html.escape(
     "LEGENDE\n"
     "PK nom : type   cle primaire (gras + souligne)\n"
     "FK nom : type   cle etrangere (italique)\n"
-    "U  nom : type   index UNIQUE (partiel si conditionnel)\n"
+    "U  nom : type   colonne membre d'un index UNIQUE\n"
     "nom : type *    colonne NOT NULL\n"
+    "(0,n→1,1) : à gauche le côté de la table qui porte la clé, à droite\n"
+    "le côté de la table référencée ; 0,1 quand la colonne accepte le vide\n"
     "--- trait plein : contrainte FK reelle du catalogue\n"
     "--- pointille  : lien applicatif, sans contrainte FK\n"
     "boucle sur la boite : FK d'une table VERS ELLE-MEME (hierarchie)\n"
@@ -995,6 +1069,7 @@ def _notes_mpd() -> str:
         lignes.append(ligne.rstrip())
     lignes += [
         "  (ms_reviews : 3 187 documents RAG ; le referentiel est ms_reviews_all)",
+        "Manga-News : collectée (module 01), aucune table dans la base.",
         "Schema bench (recherche : corpus, vecteurs, jeu d'evaluation,",
         "mesures) : hors du referentiel du bloc 1 que decrit cette planche.",
         "Detail complet des colonnes : schema_reel.md.",
@@ -1071,11 +1146,13 @@ def svg_planche(
                 f'font-size="{taille}">{ligne}</text>'
             )
 
-    bloc_texte(60, 60, 460, 200, legende, "#FFFFFF", "#37474F", 12)
+    fixes = cadres_planche(legende, notes)
+    (x1, y1, x2, y2), (nx1, ny1, nx2, ny2) = fixes
+    bloc_texte(x1, y1, x2 - x1, y2 - y1, legende, "#FFFFFF", "#37474F", 12)
     if notes:
-        bloc_texte(1880, 60, 440, 200, notes, "#FFFDE7", "#F9A825", 11)
+        bloc_texte(nx1, ny1, nx2 - nx1, ny2 - ny1, notes, "#FFFDE7", "#F9A825", 11)
 
-    places = placer_etiquettes(boites, liens)
+    places = placer_etiquettes(boites, liens, fixes)
     for k, lien in enumerate(liens):
         if lien.source not in boites or lien.cible not in boites:
             continue
@@ -1178,8 +1255,14 @@ def mermaid(schema: Schema, boites: dict[str, Boite], liens: list[Lien]) -> str:
             continue
         a = lien.source.split(".")[1]
         b = lien.cible.split(".")[1]
-        relation = "|o..o{" if lien.applicatif else "||--o{"
-        etiquette = (lien.etiquette or "lien").replace(" ", "_").replace(",", "_")
+        if lien.applicatif:
+            relation = "|o..o{"
+        else:  # `|o` : la clé étrangère accepte le vide
+            relation = "|o--o{" if lien.cardinalite_cible == "0,1" else "||--o{"
+        etiquette = lien.etiquette or "lien"
+        for caractere in " ,[]":
+            etiquette = etiquette.replace(caractere, "_")
+        etiquette = etiquette.strip("_")
         # b = cible (parent, cote FK reference), a = source (enfant).
         lignes.append(f"    {b} {relation} {a} : {etiquette}")
     for cle, boite in boites.items():
@@ -1224,9 +1307,13 @@ def produire(schema: Schema) -> tuple[dict[str, str], dict]:
     for nom, b, li, le, no in planches:
         fichiers[FICHIERS_SVG[nom]] = svg_planche(nom, b, li, le, no)
     rapport = {
-        "planche1": verifier_disposition(b1, l1),
-        "planche2": verifier_disposition(b2, l2),
-        "planche3": verifier_disposition(b3, l3),
+        "planche1": verifier_disposition(
+            b1, l1, cadres_planche(LEGENDE_MPD, NOTES_MPD)
+        ),
+        "planche2": verifier_disposition(b2, l2, cadres_planche(LEGENDE_STAGING, "")),
+        "planche3": verifier_disposition(
+            b3, l3, cadres_planche(LEGENDE_MCD, NOTES_MCD)
+        ),
         "tables_planche1": len(b1),
         "tables_planche2": len(b2),
         "entites_planche3": sum(1 for b in b3.values() if not b.association),

@@ -7,25 +7,25 @@ erDiagram
     characters ||--o{ character_descriptions : character_uid
     characters ||--o{ character_forms : character_uid
     characters ||--o{ character_work : character_uid
-    genre_ref ||--o{ genre_mapping : code
-    genre_ref ||--o{ genre_ref : parent
+    genre_ref |o--o{ genre_mapping : code
+    genre_ref |o--o{ genre_ref : parent
     kitsu_series_core ||--o{ kitsu_series_authors : kitsu_id
     kitsu_series_core ||--o{ kitsu_weekly_snapshot : kitsu_id
     ms_series_enriched ||--o{ llm_avis : series_id
     ms_series_enriched ||--o{ ms_formes : series_id
     ms_series_enriched ||--o{ ms_kitsu_ambiguous : series_id
     ms_series_enriched ||--o{ ms_kitsu_map : series_id
-    ms_series_enriched ||--o{ ms_reviews_all : series_id
-    ms_volumes_enriched ||--o{ ms_reviews_all : volume_url
-    work_identity ||--o{ ms_series_enriched : work_uid
-    ms_series_enriched ||--o{ ms_volumes_enriched : series_id
-    work_identity ||--o{ volume_identity : work_uid
+    ms_series_enriched |o--o{ ms_reviews_all : series_id
+    ms_volumes_enriched |o--o{ ms_reviews_all : volume_url
+    work_identity |o--o{ ms_series_enriched : work_uid
+    ms_series_enriched |o--o{ ms_volumes_enriched : series_id
+    work_identity |o--o{ volume_identity : work_uid
     wd_pivot ||--o{ wd_auteurs : qid
     wd_pivot ||--o{ wd_formes : qid
     ms_series_enriched |o..o{ match_decision : series_id
     wd_pivot |o..o{ match_decision : wikidata_qid
     match_decision |o..o{ v_match_current : vue_sur
-    ms_series_enriched |o..o{ character_work : oeuvre_id
+    ms_series_enriched |o..o{ character_work : oeuvre_id__manga_sanctuary
     work_identity {
         bigint work_uid PK
         int series_id
@@ -106,7 +106,7 @@ erDiagram
         int series_year
         jsonb series_other_titles
         jsonb series_genres
-        jsonb series_tags
+        jsonb series_genres_enriched
         bigint work_uid FK
     }
     ms_kitsu_map {

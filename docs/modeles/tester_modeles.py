@@ -22,7 +22,10 @@ Joues par la tache `statique` de `verification/verifier.sh`. Ils lisent
    caractere, 18 px de haut), mesuree sur le SVG ;
 6. Merise : chaque entite du MCD a au moins un attribut souligne ; chaque
    association a deux pattes, chacune avec sa cardinalite `[01],[1n]`, ecrite
-   pres de son entite.
+   pres de son entite ;
+7. nullabilité : l'étiquette d'un lien réel de la planche du cœur porte `1,1`
+   côté référencé si toutes les colonnes de sa clé étrangère sont `NOT NULL`,
+   `0,1` sinon — lu dans `schema.json`, comparé au SVG et au Mermaid écrits.
 
 Code 0 si tout passe.
 """
@@ -111,6 +114,15 @@ def traits_svg(svg: str) -> list[list[Point]]:
             [tuple(int(v) for v in p.split(",")) for p in m.group(1).split()]  # type: ignore[misc]
         )
     return traits
+
+
+def traits_pointilles_svg(svg: str) -> list[bool]:
+    """Pour chaque trait, dans l'ordre : est-il pointillé (lien applicatif) ?"""
+    return [
+        'stroke-dasharray="8,5"' in ligne
+        for ligne in svg.splitlines()
+        if ligne.startswith("<polyline ")
+    ]
 
 
 def etiquettes_textes_svg(
@@ -552,6 +564,53 @@ class Merise(unittest.TestCase):
             if CARDINALITE.match(texte)
         ]
         self.assertEqual(len(cardinalites), 28)
+
+
+class Nullabilite(unittest.TestCase):
+    """7. Le côté référencé d'une clé étrangère dit si elle accepte le vide."""
+
+    def attendues(self) -> list[tuple[str, str]]:
+        """(étiquette, cardinalité côté référencé) de chaque FK dessinée."""
+        dessinees = {k for cles in gd.PLANCHE1.values() for k in cles}
+        attendues = []
+        for f in SCHEMA.fk:
+            source = f"{f['schema_source']}.{f['table_source']}"
+            cible = f"{f['schema_cible']}.{f['table_cible']}"
+            if source not in dessinees or cible not in dessinees:
+                continue
+            nullables = {
+                c["column_name"]
+                for c in SCHEMA.colonnes[source]
+                if c["is_nullable"] == "YES"
+            }
+            vide = any(c in nullables for c in f["colonnes_source"])
+            attendues.append(
+                (", ".join(f["colonnes_source"]), "0,1" if vide else "1,1")
+            )
+        return attendues
+
+    def test_etiquettes_des_liens_reels(self) -> None:
+        svg = PRODUITS["mpd_coeur.svg"]
+        pointilles = traits_pointilles_svg(svg)
+        ecrites = sorted(
+            texte for i, _, texte in etiquettes_textes_svg(svg) if not pointilles[i]
+        )
+        attendues = sorted(f"{nom} (0,n→{card})" for nom, card in self.attendues())
+        self.assertEqual(ecrites, attendues)
+
+    def test_comptes_de_la_planche_du_coeur(self) -> None:
+        cardinalites = [card for _, card in self.attendues()]
+        self.assertEqual(len(cardinalites), 18)
+        self.assertEqual(cardinalites.count("1,1"), 11)
+        self.assertEqual(cardinalites.count("0,1"), 7)
+        self.assertEqual(sum(traits_pointilles_svg(PRODUITS["mpd_coeur.svg"])), 4)
+
+    def test_mermaid(self) -> None:
+        texte = PRODUITS["modele_donnees.mmd"]
+        cardinalites = [card for _, card in self.attendues()]
+        self.assertEqual(texte.count(" ||--o{ "), cardinalites.count("1,1"))
+        self.assertEqual(texte.count(" |o--o{ "), cardinalites.count("0,1"))
+        self.assertEqual(texte.count(" |o..o{ "), 4)
 
 
 if __name__ == "__main__":

@@ -614,9 +614,31 @@ def _candidats_pres_cible(
     return candidats or [((xa + xb) / 2, (ya + yb) / 2)]
 
 
-def obstacles_fixes() -> list[Rect]:
-    """Cadres de legende et de notes, communs a toutes les planches (SVG)."""
-    return [(60, 60, 520, 260), (1880, 60, 2320, 260)]
+# Cadres de tete de page : (x, y, largeur) et taille du texte. Leur hauteur suit
+# le nombre de lignes (`hauteur_cadre`), jamais l'inverse : une ligne ajoutee ne
+# deborde pas, elle agrandit le cadre, et le controle des etiquettes le voit.
+CADRE_LEGENDE = (60, 60, 460)
+CADRE_NOTES_SVG = (1880, 60, 440)
+TAILLE_LEGENDE = 12
+TAILLE_NOTES = 11
+HAUTEUR_CADRE_MIN = 200
+
+
+def hauteur_cadre(lignes: int, taille: int) -> int:
+    """Hauteur d'un cadre de `lignes` lignes : 200 au moins, multiple de 20."""
+    utile = 24 + (lignes - 1) * (taille + 5) + 9
+    return max(HAUTEUR_CADRE_MIN, -(-utile // GRILLE) * GRILLE)
+
+
+def obstacles_fixes(lignes_legende: int = 0, lignes_notes: int = 0) -> list[Rect]:
+    """Cadres de legende et de notes d'une planche (SVG)."""
+    x, y, largeur = CADRE_LEGENDE
+    cadres: list[Rect] = [
+        (x, y, x + largeur, y + hauteur_cadre(lignes_legende, TAILLE_LEGENDE))
+    ]
+    x, y, largeur = CADRE_NOTES_SVG
+    cadres.append((x, y, x + largeur, y + hauteur_cadre(lignes_notes, TAILLE_NOTES)))
+    return cadres
 
 
 def placer_etiquettes(
@@ -697,7 +719,9 @@ def defauts_etiquettes(
     return defauts
 
 
-def verifier_disposition(boites: dict[str, Boite], liens: list[Lien]) -> dict:
+def verifier_disposition(
+    boites: dict[str, Boite], liens: list[Lien], fixes: list[Rect] | None = None
+) -> dict:
     """Controle les contraintes dures et rend un rapport exploitable."""
     valeurs = list(boites.values())
     hors_grille = [
@@ -721,6 +745,6 @@ def verifier_disposition(boites: dict[str, Boite], liens: list[Lien]) -> dict:
         "croisements": compter_croisements(boites, liens),
         "traversees": liens_traversant_une_boite(boites, liens),
         "etiquettes": defauts_etiquettes(
-            boites, liens, placer_etiquettes(boites, liens)
+            boites, liens, placer_etiquettes(boites, liens, fixes), fixes
         ),
     }
