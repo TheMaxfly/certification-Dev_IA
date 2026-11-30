@@ -69,6 +69,7 @@ EQUIVALENCE_DOSSIER ?= $(CURDIR)/09_service_embedding/mesures/equivalence_prepro
 
 .PHONY: verify verify-indicatif verify-poste verify-mutations app-compose app-compose-arret app-admin-creer \
 	demo-direct demo-direct-etat demo-direct-arret monitorage monitorage-etat monitorage-arret \
+	traces traces-etat traces-arret traces-effacer \
 	preprod-creer chaine chaine-promouvoir chaine-revenir chaine-etat livrer livrer-etat
 
 verify:
@@ -129,6 +130,25 @@ monitorage-etat:
 
 monitorage-arret:
 	@$(MONITORAGE_COMPOSE) down
+
+# Les traces par requête (Langfuse) : un projet Compose à lui, `traces`, jamais fusionné avec
+# ceux de l'API, de l'application ou du monitorage ; APP_COMPOSE, DEMO_COMPOSE et
+# MONITORAGE_COMPOSE ne le lisent pas. Le .env des traces est généré au premier lancement.
+TRACES_COMPOSE = docker compose --project-name traces --env-file 13_monitorage/traces/.env \
+	-f 13_monitorage/traces/compose.yaml
+
+traces:
+	@bash 13_monitorage/traces/traces.sh lancer $(TRACES_COMPOSE)
+
+traces-etat:
+	@bash 13_monitorage/traces/traces.sh etat
+
+traces-arret:
+	@bash 13_monitorage/traces/traces.sh arreter $(TRACES_COMPOSE)
+
+# Geste de Max : supprime les volumes des traces, après une confirmation tapée au clavier.
+traces-effacer:
+	@bash 13_monitorage/traces/traces.sh effacer $(TRACES_COMPOSE)
 
 verify-mutations:
 	@uv run --no-project python -I verification/rejouer_mutations.py $(MUTATIONS)
