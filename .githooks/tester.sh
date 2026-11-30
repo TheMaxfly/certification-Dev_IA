@@ -19,6 +19,7 @@ CO="Co-Author$(printf e)d-By"
 unset MISTRAL_API_KEY OPENAI_API_KEY HF_TOKEN HF_HOME API_MODELE_CLES APPLICATION_CLE_API
 unset GRAFANA_SMTP_MOT_DE_PASSE APPLICATION_CLE_SESSION APP_CONSEILLER_MOT_DE_PASSE PGPASSFILE
 unset APPLICATION_CLE_CATALOGUE API_KEYS APPLICATION_CLE_API_COMPTES
+unset LANGFUSE_INIT_PROJECT_SECRET_KEY LANGFUSE_SECRET_KEY
 export HOME="$TRAVAIL/maison"
 mkdir -p "$HOME/.cache/huggingface"
 JETON_POSTE="jeton-du-poste-pour-l-essai-0042"
@@ -35,6 +36,8 @@ HORS_MOTIF_S="valeur-factice-de-la-session-0046"
 HORS_MOTIF_C="valeur-factice-du-catalogue-0047"
 HORS_MOTIF_D="valeur-factice-de-l-api-data-0048"
 HORS_MOTIF_K="valeur-factice-des-comptes-0049"
+HORS_MOTIF_L="valeur-factice-des-traces-0050"
+TRACES_FACTICE="sk-lf-$(printf '1a2b3c4d-%.0s' $(seq 1 4))5e6f7a8b9c0d"  # sk-lf- + 48
 MDP_ROLE="mot-de-passe-factice-du-role-0047"
 ROLE_PG="app_conseiller"  # par variable : ce fichier ne tombe pas sous le motif d'une ligne recopiée
 echecs=0
@@ -135,6 +138,7 @@ scenario refuse "chaîne d'aspect jeton Hugging Face" eval 'ecrire j_pp2.env "TO
 scenario refuse "aspect : clé de session de l'application" eval 'ecrire s_pp.env "APPLICATION_CLE_SESSION=$CLE_ACCES_FACTICE" && git commit -q -m s_pp'
 scenario refuse "aspect : clé du catalogue de l'application" eval 'ecrire c_pp.env "APPLICATION_CLE_CATALOGUE=$CLE_ACCES_FACTICE" && git commit -q -m c_pp'
 scenario refuse "aspect : clé des comptes de l'application" eval 'ecrire k_pp.env "APPLICATION_CLE_API_COMPTES=$CLE_ACCES_FACTICE" && git commit -q -m k_pp'
+scenario refuse "aspect : clé de projet des traces" eval 'ecrire l_pp.py "cle = \"$TRACES_FACTICE\"" && git commit -q -m l_pp'
 scenario refuse "aspect : DSN qui porte un mot de passe" eval 'ecrire d_pp.txt "postgresql://app_conseiller:$HORS_MOTIF_S@localhost:5432/apimanga" && git commit -q -m d_pp'
 # Sans -a, grep tait la ligne qui porte un octet hors UTF-8 : la mention passerait.
 scenario refuse "mention dans un texte non UTF-8" eval '
@@ -371,6 +375,32 @@ essai passe  "référence et forme documentée de la clé des comptes" eval '
     ecrire pc_kcpt3.yml "APPLICATION_CLE_API_COMPTES: \${APPLICATION_CLE_API_COMPTES:-}" &&
     ecrire pc_kcpt4.md "APPLICATION_CLE_API_COMPTES=<clé-de-trente-deux-caractères-au-moins>" &&
     git commit -q -m kcpt3'
+# Le secret de la clé de projet des traces (E3, étape 7) : il n'existe pas encore sur le
+# poste ; ses deux noms, chacun dans le .env d'un module (le serveur Langfuse, puis le SDK) ;
+# par aspect (« sk-lf- », une affectation littérale) ; une référence, un fichier d'exemple
+# vide, la forme entre chevrons et l'exemple court de la documentation passent.
+essai refuse "clé de projet des traces du poste (serveur), hors motif" eval '
+    printf ".env\n" >.gitignore && git add .gitignore && mkdir -p mod/traces &&
+    printf "LANGFUSE_INIT_PROJECT_SECRET_KEY=%s\n" "$HORS_MOTIF_L" >mod/traces/.env &&
+    ecrire pc_ltr1.txt "note : $HORS_MOTIF_L" && git commit -q -m ltr1'
+rm -rf mod # ignoré : git clean ne l'ôte pas
+essai refuse "clé de projet des traces du poste (client), hors motif" eval '
+    printf ".env\n" >.gitignore && git add .gitignore && mkdir -p mod &&
+    printf "LANGFUSE_SECRET_KEY=%s\n" "$HORS_MOTIF_L" >mod/.env &&
+    ecrire pc_ltr2.txt "note : $HORS_MOTIF_L" && git commit -q -m ltr2'
+rm -rf mod # ignoré : git clean ne l'ôte pas
+essai refuse "aspect : clé de projet des traces (sk-lf-)" eval '
+    ecrire pc_ltr3.py "cle = \"$TRACES_FACTICE\"" && git commit -q -m ltr3'
+essai refuse "aspect : affectation littérale au nom du serveur" eval '
+    ecrire pc_ltr4.env "LANGFUSE_INIT_PROJECT_SECRET_KEY=$HORS_MOTIF_L" && git commit -q -m ltr4'
+essai refuse "aspect : affectation littérale au nom du client" eval '
+    ecrire pc_ltr5.yml "LANGFUSE_SECRET_KEY: \"$HORS_MOTIF_L\"" && git commit -q -m ltr5'
+essai passe  "références et formes documentées de la clé de projet des traces" eval '
+    ecrire pc_ltr6.yml "LANGFUSE_INIT_PROJECT_SECRET_KEY: \${LANGFUSE_INIT_PROJECT_SECRET_KEY:?absent}" &&
+    ecrire pc_ltr7.example "LANGFUSE_INIT_PROJECT_SECRET_KEY=" &&
+    ecrire pc_ltr8.md "LANGFUSE_SECRET_KEY=<sk-lf-…, trente-deux caractères au moins>
+exemple de la documentation : sk-lf-1234567890
+cle = os.environ[\"LANGFUSE_SECRET_KEY\"]" && git commit -q -m ltr6'
 # Le mot de passe du rôle de connexion : sa valeur dans le fichier de mots de passe de
 # PostgreSQL du poste (ici celui du HOME jetable, puis PGPASSFILE), lignes du rôle seules ;
 # une ligne recopiée ; la forme documentée passe.
@@ -443,6 +473,12 @@ message "refus du commit : fournisseur et fichier nommés, valeur jamais" \
     export OPENAI_API_KEY="$HORS_MOTIF_O" && ecrire pc_vo2.txt "note : $HORS_MOTIF_O" &&
     git commit -q -m vo2'
 unset OPENAI_API_KEY
+git reset -q --hard origin/main && git clean -fdq
+message "refus du commit : clé de projet des traces nommée, valeur jamais" \
+    "clé de projet des traces du poste en clair dans pc_ltr9\.txt" "$HORS_MOTIF_L" eval '
+    export LANGFUSE_SECRET_KEY="$HORS_MOTIF_L" && ecrire pc_ltr9.txt "note : $HORS_MOTIF_L" &&
+    git commit -q -m ltr9'
+unset LANGFUSE_SECRET_KEY
 git reset -q --hard origin/main && git clean -fdq
 
 # --------------------------------------------------------------------------- #
