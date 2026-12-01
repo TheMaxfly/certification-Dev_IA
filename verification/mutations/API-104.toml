@@ -1,0 +1,7 @@
+id = "API-104"
+origine = "E3 étape 7, spec 02 (2026-12-01) — le refus de l'hôte des traces non local retiré : une trace pourrait quitter le poste (Langfuse Cloud, hôte public)"
+fichier = "11_api_modele/src/api_modele/configuration.py"
+avant = '''    elif not adresse_locale(adresse):'''
+apres = '''    elif False:'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_traces.py", "-k", "hote_des_traces_n_est_pas_local"]
