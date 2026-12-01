@@ -12,6 +12,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ TRACES = MODULE / "traces"
 COMPOSE = TRACES / "compose.yaml"
 EXEMPLE = TRACES / ".env.example"
 SCRIPT = TRACES / "traces.sh"
+ESSAI = TRACES / "essai_trace.py"
 #: Les ports pris sur le poste : ceux du cadre de l'étape, et ceux relevés en plus à la
 #: lecture préalable du 2026-11-30 (service d'embedding autonome, Ollama).
 PORTS_PRIS = {3000, 5000, 5432, 8000, 8001, 8010, 8020, 8021, 9090, 9100}
@@ -232,7 +234,9 @@ def test_l_exemple_le_compose_et_le_script_nomment_les_memes_secrets():
     assert len(exemple) == 10
 
 
-@pytest.mark.parametrize("fichier", [COMPOSE, EXEMPLE, SCRIPT, MODULE / "README.md"])
+@pytest.mark.parametrize(
+    "fichier", [COMPOSE, EXEMPLE, SCRIPT, ESSAI, MODULE / "README.md"]
+)
 def test_aucun_secret_litteral_dans_les_fichiers_suivis(fichier: Path):
     """Ligne à ligne, comme le hook : sinon, dans le fichier d'exemple, le nom qui suit
     `…_MOT_DE_PASSE=` serait pris pour sa valeur."""
@@ -388,3 +392,54 @@ def test_sans_env_l_arret_designe_le_projet_par_son_nom(tmp_path: Path):
     )
     assert fini.returncode == 0
     assert fini.stdout.strip() == "compose --project-name traces down"
+
+
+def lancer_essai(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Le script d'essai, sans son client : les refus viennent avant tout import."""
+    return subprocess.run(
+        [sys.executable, "-I", str(ESSAI)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", ""), **env},
+    )
+
+
+@pytest.mark.parametrize(
+    "adresse",
+    [
+        "http://exemple.invalid:3100",
+        "https://127.0.0.1:3100",
+        "",
+        "http://10.0.0.1:3100",
+    ],
+)
+def test_l_essai_refuse_une_adresse_des_traces_non_locale(adresse: str):
+    fini = lancer_essai(
+        {
+            "LANGFUSE_BASE_URL": adresse,
+            "LANGFUSE_INIT_PROJECT_PUBLIC_KEY": "factice-publique",
+            "LANGFUSE_INIT_PROJECT_SECRET_KEY": "factice-secrete",
+        }
+    )
+    assert fini.returncode == 2
+    assert "non locale" in fini.stdout
+
+
+def test_l_essai_refuse_sans_la_paire_de_cles():
+    fini = lancer_essai({"LANGFUSE_BASE_URL": "http://127.0.0.1:3100"})
+    assert fini.returncode == 2
+    assert "paire de clés" in fini.stdout
+
+
+def test_l_essai_demande_le_env_des_traces(tmp_path: Path):
+    fini = lancer_script("essai", env={"TRACES_ENV": str(tmp_path / "absent")})
+    assert fini.returncode == 1
+    assert "make traces" in fini.stderr
+
+
+def test_l_essai_ne_porte_rien_du_projet():
+    """Un contenu inventé : ni l'API du modèle, ni la base, ni le jeu d'évaluation."""
+    texte = ESSAI.read_text(encoding="utf-8")
+    for motif in ("api_modele", "apimanga", "bench.", "eval_", "jeu", "psycopg"):
+        assert motif not in texte, motif
+    assert texte.count("inventé") >= 4

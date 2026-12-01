@@ -7,6 +7,7 @@
 #   make traces-effacer  supprime les volumes, après une confirmation tapée au clavier
 #
 # Usage direct : traces.sh secrets | etat | lancer|arreter|effacer <commande compose…>
+#                traces.sh essai [--sans-relecture]   la trace d'essai, au contenu inventé
 # (la commande Compose est celle du Makefile, TRACES_COMPOSE).
 #
 # Les secrets sont écrits dans le .env de ce dossier (ignoré par git, mode 600), une fois :
@@ -24,6 +25,9 @@ PROJET=traces
 INTERFACE=http://127.0.0.1:3100
 SANTE="$INTERFACE/api/public/health"
 CONFIRMATION="effacer les traces"
+# Le client Python de l'essai, à la version relevée à l'installation (serveur 4.90.0 ; le
+# client 5.x demande 4.59.0 au moins).
+CLIENT_PYTHON=5.2.0
 
 repond() {  # repond <adresse> : 0 si l'adresse rend un statut 200
   [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$1")" = 200 ]
@@ -159,6 +163,18 @@ effacer() {  # geste de Max : une confirmation tapée au clavier, jamais par un 
   "${COMPOSE[@]}" down --volumes
 }
 
+essai() {  # la trace d'essai : les deux clés du projet, exportées vers le seul script
+  [ -r "$ENV" ] || { echo "Pas de $ENV : lancer d'abord make traces." >&2; return 1; }
+  (
+    # shellcheck disable=SC1090  # le .env des traces, généré par secrets()
+    . "$ENV"
+    export LANGFUSE_INIT_PROJECT_PUBLIC_KEY LANGFUSE_INIT_PROJECT_SECRET_KEY
+    export LANGFUSE_BASE_URL="$INTERFACE"
+    exec uv run --quiet --no-project --with "langfuse==$CLIENT_PYTHON" \
+      python -I "$DOSSIER/essai_trace.py" "$@"
+  )
+}
+
 action="${1:-}"
 shift || true
 case "$action" in
@@ -167,8 +183,9 @@ case "$action" in
   lancer) lancer "$@" ;;
   arreter) arreter "$@" ;;
   effacer) effacer "$@" ;;
+  essai) essai "$@" ;;
   *)
-    echo "Usage : traces.sh secrets|etat|lancer|arreter|effacer <commande compose…>" >&2
+    echo "Usage : traces.sh secrets|etat|essai|lancer|arreter|effacer <commande compose…>" >&2
     exit 2
     ;;
 esac

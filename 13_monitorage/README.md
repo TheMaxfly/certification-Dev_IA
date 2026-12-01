@@ -225,8 +225,14 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
 - **Avant `make verify-poste`** : `make traces-arret`. Il exige 6,9 Go de mémoire disponible pour
   le service d'embedding et l'API ; Langfuse levé en prend sa part.
 - **Mémoire** : mesurée sur le poste avant tout usage ; le tableau s'écrit ici après la mesure.
-- **Essai d'installation** : une trace au contenu inventé, envoyée par le client Python vers
-  `http://127.0.0.1:3100` et relue par l'API publique ; décrit ici après l'essai.
+- **Essai d'installation** : `bash 13_monitorage/traces/traces.sh essai`. Une trace
+  `essai-installation` au contenu inventé, une étape de recherche et une de génération, envoyée
+  par le client Python (`langfuse` 5.2.0, dans un environnement temporaire) vers
+  `http://127.0.0.1:3100`, puis relue par l'API publique (`/api/public/v2/observations`, toutes
+  les observations du projet) ; une ligne JSON de comptes, code 0 si le projet porte cette trace
+  et ses deux étapes. Les clés du projet sont lues dans le `.env` par le script, exportées vers
+  le seul script d'essai, jamais affichées ; une adresse non locale est refusée.
+  `--sans-relecture` envoie seulement : Langfuse arrêté, le client doit rendre la main.
 
 ## Licences
 
