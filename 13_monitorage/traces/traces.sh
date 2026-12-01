@@ -11,12 +11,15 @@
 #
 # Les secrets sont écrits dans le .env de ce dossier (ignoré par git, mode 600), une fois :
 # jamais affichés, jamais passés en argument d'un programme (printf est interne au shell),
-# jamais écrasés — les volumes en dépendent. TRACES_ENV désigne un autre fichier (essais).
+# jamais écrasés — les volumes en dépendent ; un .env existant est ramené au mode 600. Sans
+# .env (perdu, autre clone), l'arrêt et l'effacement désignent le projet par son seul nom.
+# Pour les essais : TRACES_ENV désigne un autre fichier, TRACES_DOCKER un autre programme.
 
 set -u
 
 DOSSIER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV="${TRACES_ENV:-$DOSSIER/.env}"
+DOCKER="${TRACES_DOCKER:-docker}"
 PROJET=traces
 INTERFACE=http://127.0.0.1:3100
 SANTE="$INTERFACE/api/public/health"
@@ -41,6 +44,10 @@ identifiant() { cat /proc/sys/kernel/random/uuid; }
 
 secrets() {  # le .env des traces, s'il manque
   if [ -e "$ENV" ]; then
+    if [ "$(stat -c %a "$ENV")" != 600 ]; then
+      chmod 600 "$ENV" || return 1
+      echo "Secrets des traces : $ENV ramené au mode 600."
+    fi
     echo "Secrets des traces : $ENV existe, gardé tel quel."
     return 0
   fi
@@ -48,6 +55,9 @@ secrets() {  # le .env des traces, s'il manque
   [ -r /proc/sys/kernel/random/uuid ] || { echo "Générateur d'identifiants absent." >&2; return 1; }
   (
     umask 077
+    # Interrompu, rien ne reste : ni secret à demi écrit, ni fichier hors de l'ignore.
+    trap 'rm -f "$ENV.partiel"' EXIT
+    trap 'exit 130' INT TERM
     {
       echo "# Secrets des traces (Langfuse), générés le $(date -u +%FT%TZ) par traces.sh."
       echo "# Hors dépôt, mode 600, jamais affichés. Les volumes en dépendent : ne pas les"
@@ -73,6 +83,15 @@ secrets() {  # le .env des traces, s'il manque
 }
 
 conteneurs() { docker ps -q --filter "label=com.docker.compose.project=$PROJET"; }
+
+compose_de() {  # COMPOSE : la commande donnée ; sans le .env, le projet par son seul nom
+  if [ -e "$ENV" ]; then
+    COMPOSE=("$@")
+  else
+    echo "Pas de $ENV : le projet $PROJET est désigné par son seul nom." >&2
+    COMPOSE=("$DOCKER" compose --project-name "$PROJET")
+  fi
+}
 
 etat() {
   local rc=0 ids
@@ -117,7 +136,8 @@ EOF
 
 arreter() {
   [ "$#" -gt 0 ] || { echo "arreter : la commande Compose manque." >&2; return 2; }
-  "$@" down
+  compose_de "$@"
+  "${COMPOSE[@]}" down
 }
 
 effacer() {  # geste de Max : une confirmation tapée au clavier, jamais par un tube
@@ -135,7 +155,8 @@ effacer() {  # geste de Max : une confirmation tapée au clavier, jamais par un 
     echo "Rien n'est effacé." >&2
     return 1
   fi
-  "$@" down --volumes
+  compose_de "$@"
+  "${COMPOSE[@]}" down --volumes
 }
 
 action="${1:-}"

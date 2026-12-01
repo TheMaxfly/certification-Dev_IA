@@ -22,6 +22,11 @@
 #   make monitorage          l'application et le monitorage : Prometheus, Grafana, la
 #                            sonde ; monitorage-etat dit ce qui répond, monitorage-arret
 #                            arrête tout (avant verify-poste ou une sauvegarde)
+#   make traces              les traces par requête (Langfuse), projet Compose à part, sur
+#                            127.0.0.1:3100 ; secrets générés au premier lancement ;
+#                            traces-etat dit ce qui répond, traces-arret arrête (volumes
+#                            gardés), traces-effacer supprime les volumes (confirmation
+#                            tapée au clavier)
 #   make verify-poste       la mémoire d'abord ; make verify complet, sauf si l'arbre,
 #                            propre, est déjà vert (FORCER=1 pour le rejouer) ; puis les
 #                            harnais du poste seul : fidélité du schéma, équivalence du

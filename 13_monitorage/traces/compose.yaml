@@ -28,7 +28,9 @@
 name: traces
 
 x-langfuse-environnement: &langfuse-environnement
-  NEXTAUTH_URL: http://localhost:3100
+  # L'adresse ouverte dans le navigateur, à l'identique : les redirections et le cookie de
+  # session en dépendent (localhost et 127.0.0.1 sont deux hôtes pour le navigateur).
+  NEXTAUTH_URL: http://127.0.0.1:3100
   DATABASE_URL: postgresql://langfuse:${TRACES_POSTGRES_MOT_DE_PASSE:?absent}@postgres:5432/langfuse
   SALT: ${TRACES_SALT:?absent}
   ENCRYPTION_KEY: ${TRACES_ENCRYPTION_KEY:?absent}

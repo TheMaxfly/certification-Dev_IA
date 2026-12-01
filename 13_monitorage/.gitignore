@@ -10,3 +10,5 @@ coverage.xml
 htmlcov/
 # Hors dépôt : le mot de passe de Grafana, jamais suivi.
 .secrets/
+# Hors dépôt : les secrets des traces en cours d'écriture (traces.sh), s'il en reste un.
+traces/.env.partiel

@@ -206,17 +206,19 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
   affichés, jamais écrasés : les volumes en dépendent. Les noms sont dans
   `traces/.env.example`. Sans eux, Compose refuse de démarrer. Le secret de la clé de projet est
   gardé par les hooks (`CONTRIBUTING.md`, « Les secrets »).
-- **Rien ne sort du poste** : le worker et les bases (PostgreSQL, ClickHouse, Redis, MinIO) sont
-  sur un réseau interne, sans sortie, et jamais publiés ; le web y est aussi, et seul sur un
-  second réseau, pour publier 3100. Télémétrie coupée (`TELEMETRY_ENABLED`, à `false` sur le
-  web et le worker), inscription coupée ; la vérification de version de l'interface, qui
-  interroge `langfuse.com` sans réglage pour l'éteindre, est renvoyée sur le conteneur
-  lui-même ; images tirées de `docker.io`. Le navigateur qui ouvre l'interface charge, lui,
-  quelques ressources ailleurs (un badge, les vidéos d'accueil).
+- **Ce qui peut sortir** : rien du worker ni des bases (PostgreSQL, ClickHouse, Redis, MinIO),
+  sur un réseau interne, sans sortie, jamais publiés. Le web y est aussi, et seul sur un second
+  réseau, pour publier 3100 : celui-là garde une sortie. Ses envois connus sont coupés — la
+  télémétrie (`TELEMETRY_ENABLED` à `false`, posée aussi sur le worker), et la vérification de
+  version de l'interface, qui interroge `langfuse.com` sans réglage pour l'éteindre : ce nom
+  est renvoyé sur le conteneur lui-même. Inscription coupée ; images tirées de `docker.io`. Le
+  navigateur qui ouvre l'interface charge, lui, quelques ressources ailleurs (un badge, les
+  vidéos d'accueil).
 - **Versions**, toutes épinglées par étiquette et empreinte : Langfuse `4.90.0` (web, worker),
   ClickHouse `26.3.62.3`, MinIO (image Chainguard, publiée sous `latest` seulement :
   l'empreinte fixe l'image), Redis `7.4.12`, PostgreSQL `17.12`. Client Python compatible :
-  `langfuse` 5.x (serveur 4.59.0 au moins, documenté).
+  `langfuse` 5.x, qui demande un serveur 4.59.0 au moins (documentation de Langfuse, « SDK
+  overview », lue le 2026-11-30).
 - **Conservation** : les traces restent sur les volumes du projet `traces`, hors sauvegardes,
   jusqu'à la clôture du projet, puis `make traces-effacer`. La purge par durée de Langfuse est
   sous licence : elle n'est pas employée.

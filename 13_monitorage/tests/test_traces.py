@@ -146,9 +146,10 @@ def test_la_passerelle_ia_est_absente():
         assert not [v for v in service.get("environment", {}) if "AI_GATEWAY" in v], nom
 
 
-def test_rien_ne_sort_du_poste():
-    """Le worker et les bases sur le réseau interne seul ; le web aussi, et sur le
-    réseau de publication ; sa vérification de version renvoyée sur lui-même."""
+def test_le_worker_et_les_bases_sans_sortie_le_web_seul_sur_la_publication():
+    """Le worker et les bases sur le réseau interne seul : aucune sortie. Le web y est
+    aussi, et seul sur le réseau de publication, qui garde une sortie : sa télémétrie
+    est coupée (plus haut) et sa vérification de version renvoyée sur lui-même."""
     assert resolu()["networks"]["interne"]["internal"] is True
     assert not resolu()["networks"]["publication"].get("internal")
     for nom, service in services().items():
@@ -164,12 +165,20 @@ def test_rien_ne_sort_du_poste():
 
 def test_l_initialisation_sans_interface_et_l_inscription_coupee():
     environnement = services()["langfuse-web"]["environment"]
-    assert environnement["NEXTAUTH_URL"] == "http://localhost:3100"
+    # L'adresse ouverte dans le navigateur, celle que donnent le script et le README.
+    assert environnement["NEXTAUTH_URL"] == "http://127.0.0.1:3100"
     assert environnement["AUTH_DISABLE_SIGNUP"] == "true"
     assert environnement["LANGFUSE_DISABLE_SIGNUP_ONBOARDING"] == "true"
     assert environnement["LANGFUSE_INIT_PROJECT_NAME"] == "senpai-traces"
     assert environnement["LANGFUSE_INIT_USER_EMAIL"] == "traces@exemple.invalid"
     assert "LANGFUSE_INIT_PROJECT_RETENTION" not in environnement
+
+
+def test_les_reseaux_et_les_volumes_sont_au_projet():
+    for genre in ("networks", "volumes"):
+        for nom, objet in resolu()[genre].items():
+            assert not objet.get("external"), (genre, nom)
+            assert objet["name"] == f"traces_{nom}", (genre, nom)
 
 
 def test_chaque_service_ne_redemarre_pas_de_lui_meme():
@@ -232,9 +241,10 @@ def test_aucun_secret_litteral_dans_les_fichiers_suivis(fichier: Path):
         assert CLES_LANGFUSE.search(ligne) is None, fichier.name
 
 
-def test_le_env_des_traces_n_est_pas_suivi():
+@pytest.mark.parametrize("fichier", [".env", ".env.partiel"])
+def test_les_secrets_des_traces_ne_sont_pas_suivis(fichier: str):
     fini = subprocess.run(
-        ["git", "check-ignore", "-q", "13_monitorage/traces/.env"], cwd=RACINE
+        ["git", "check-ignore", "-q", f"13_monitorage/traces/{fichier}"], cwd=RACINE
     )
     assert fini.returncode == 0
 
@@ -247,7 +257,7 @@ def blocs_du_makefile() -> tuple[dict[str, str], dict[str, str]]:
     i = 0
     while i < len(lignes):
         ligne = lignes[i]
-        if m := re.match(r"^([A-Z_]+) [?:]?= ", ligne):
+        if m := re.match(r"^([A-Z_]+) [?:+]?= ", ligne):
             bloc = [ligne]
             while bloc[-1].endswith("\\"):
                 i += 1
@@ -346,3 +356,35 @@ def test_effacer_sans_clavier_refuse_et_n_appelle_pas_compose():
 @pytest.mark.parametrize("action", ["lancer", "arreter", "effacer"])
 def test_sans_commande_compose_le_script_refuse(action: str):
     assert lancer_script(action).returncode == 2
+
+
+def test_un_env_existant_est_ramene_au_mode_600_sans_changer(tmp_path: Path):
+    fichier = tmp_path / "secrets"
+    fichier.write_text("# déjà là\n", encoding="utf-8")
+    fichier.chmod(0o644)
+    fini = lancer_script("secrets", env={"TRACES_ENV": str(fichier)})
+    assert fini.returncode == 0
+    assert "ramené au mode 600" in fini.stdout
+    assert stat.S_IMODE(fichier.stat().st_mode) == 0o600
+    assert fichier.read_text(encoding="utf-8") == "# déjà là\n"
+
+
+def test_l_arret_garde_les_volumes(tmp_path: Path):
+    fichier = tmp_path / "secrets"
+    fichier.write_text("", encoding="utf-8")
+    fini = lancer_script("arreter", "echo", "COMPOSE", env={"TRACES_ENV": str(fichier)})
+    assert fini.returncode == 0
+    assert fini.stdout.strip() == "COMPOSE down"
+
+
+def test_sans_env_l_arret_designe_le_projet_par_son_nom(tmp_path: Path):
+    """Le .env perdu : Compose ne pourrait plus lire le fichier ; le projet s'arrête
+    quand même, par son nom."""
+    fini = lancer_script(
+        "arreter",
+        "echo",
+        "COMPOSE",
+        env={"TRACES_ENV": str(tmp_path / "absent"), "TRACES_DOCKER": "echo"},
+    )
+    assert fini.returncode == 0
+    assert fini.stdout.strip() == "compose --project-name traces down"
