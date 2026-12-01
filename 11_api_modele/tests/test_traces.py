@@ -9,6 +9,7 @@ longue à la variable de la clé secrète).
 from __future__ import annotations
 
 import logging
+import re
 import tomllib
 from pathlib import Path
 
@@ -217,3 +218,22 @@ def test_le_compose_ne_transmet_ni_l_interrupteur_ni_langfuse(compose):
 
     assert "API_MODELE_TRACES" not in texte
     assert "LANGFUSE" not in texte
+
+
+# --------------------------------------------------------------------------- #
+#  La documentation
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "variable",
+    [
+        configuration.VARIABLE_TRACES,
+        configuration.ADRESSE_TRACES,
+        *configuration.CLES_TRACES,
+    ],
+)
+def test_env_example_nomme_chaque_variable_des_traces_une_fois_sans_valeur(variable):
+    texte = (RACINE_MODULE / ".env.example").read_text(encoding="utf-8")
+    valeurs = re.findall(rf"^[ \t]*#?[ \t]*{variable}[ \t]*=(.*)$", texte, re.M)
+
+    # Des booléens seulement : un échec ne recopie ni une valeur ni le fichier.
+    assert [v.strip() == "" for v in valeurs] == [True], variable
