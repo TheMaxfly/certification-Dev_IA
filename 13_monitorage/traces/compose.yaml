@@ -1,0 +1,190 @@
+# Les traces par requête du modèle de langage : Langfuse, auto-hébergé, dans un projet
+# Compose à lui (`traces`), sur l'adresse locale seule. Il n'est jamais fusionné avec le
+# Compose de l'API (`api-modele`) ni lu par APP_COMPOSE, DEMO_COMPOSE, MONITORAGE_COMPOSE
+# ou le module 15.
+#
+#   make traces          # lève Langfuse, attend que l'interface réponde
+#   make traces-etat     # ce qui répond, la mémoire de chaque conteneur
+#   make traces-arret    # arrête ; les volumes restent
+#   make traces-effacer  # supprime les volumes, après une confirmation tapée au clavier
+#
+# Adapté du docker-compose.yml de Langfuse à l'étiquette v4.90.0 (licence MIT) :
+#   - seule l'interface est publiée, sur 127.0.0.1:3100 ; ni le worker, ni MinIO, ni les
+#     bases (PostgreSQL, ClickHouse, Redis) ;
+#   - la passerelle IA n'est pas reprise : le projet n'en a pas l'usage ;
+#   - le worker et les bases sont sur un réseau interne, sans sortie ; le web y est aussi,
+#     et sur un second réseau pour publier son port. Sa vérification de version, qui
+#     interroge langfuse.com sans réglage pour l'éteindre, est renvoyée sur lui-même ;
+#   - télémétrie coupée, inscription coupée ;
+#   - images épinglées par étiquette et empreinte, tirées de docker.io (le registre
+#     docker.langfuse.com mesure l'adoption) ; MinIO (Chainguard) n'est publié que sous
+#     `latest` : l'empreinte fixe l'image ;
+#   - aucun secret par défaut : chaque secret est une référence au .env de ce dossier
+#     (ignoré par git, mode 600), que `make traces` génère au premier lancement ; sans lui,
+#     Compose refuse de démarrer ;
+#   - restart: "no", comme le reste du poste ; aucune limite de mémoire : elle est mesurée
+#     d'abord.
+
+name: traces
+
+x-langfuse-environnement: &langfuse-environnement
+  # L'adresse ouverte dans le navigateur, à l'identique : les redirections et le cookie de
+  # session en dépendent (localhost et 127.0.0.1 sont deux hôtes pour le navigateur).
+  NEXTAUTH_URL: http://127.0.0.1:3100
+  DATABASE_URL: postgresql://langfuse:${TRACES_POSTGRES_MOT_DE_PASSE:?absent}@postgres:5432/langfuse
+  SALT: ${TRACES_SALT:?absent}
+  ENCRYPTION_KEY: ${TRACES_ENCRYPTION_KEY:?absent}
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${TRACES_CLICKHOUSE_MOT_DE_PASSE:?absent}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  # Les événements reçus passent par le stockage d'objets (MinIO), sur le réseau interne.
+  # Aucun envoi de médias : le stockage des médias n'est pas configuré.
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${TRACES_MINIO_MOT_DE_PASSE:?absent}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${TRACES_REDIS_MOT_DE_PASSE:?absent}
+  REDIS_TLS_ENABLED: "false"
+
+x-dependances: &dependances
+  postgres:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  clickhouse:
+    condition: service_healthy
+
+services:
+  langfuse-web:
+    image: docker.io/langfuse/langfuse:4.90.0@sha256:7b150f23485628efa27701aaa7e27448abaa5a955137ca53172816e839dd2f10
+    depends_on: *dependances
+    environment:
+      <<: *langfuse-environnement
+      NEXTAUTH_SECRET: ${TRACES_NEXTAUTH_SECRET:?absent}
+      # Le serveur écoute sur $HOSTNAME, que Docker pose au nom du conteneur : sur deux
+      # réseaux, il n'écouterait que sur l'une des deux adresses. Toutes, donc ; le port
+      # n'est publié que sur 127.0.0.1.
+      HOSTNAME: 0.0.0.0
+      AUTH_DISABLE_SIGNUP: "true"
+      LANGFUSE_DISABLE_SIGNUP_ONBOARDING: "true"
+      # L'initialisation sans interface : une organisation, le projet, sa paire de clés, un
+      # utilisateur à l'adresse d'exemple. Créés au démarrage s'ils n'existent pas.
+      LANGFUSE_INIT_ORG_ID: senpai
+      LANGFUSE_INIT_ORG_NAME: Senpai
+      LANGFUSE_INIT_PROJECT_ID: senpai-traces
+      LANGFUSE_INIT_PROJECT_NAME: senpai-traces
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:?absent}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:?absent}
+      LANGFUSE_INIT_USER_EMAIL: traces@exemple.invalid
+      LANGFUSE_INIT_USER_NAME: Exploitation
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?absent}
+    # La vérification de version (langfuse.com/api/latest-releases) échoue sur place.
+    extra_hosts:
+      - "langfuse.com:127.0.0.1"
+    networks: [interne, publication]
+    ports:
+      - "127.0.0.1:3100:3000"
+    restart: "no"
+
+  langfuse-worker:
+    image: docker.io/langfuse/langfuse-worker:4.90.0@sha256:1859ba880b19f0861f43132da3ad527e91f1fb6e295a734fd035b56c8c858515
+    depends_on: *dependances
+    environment: *langfuse-environnement
+    networks: [interne]
+    restart: "no"
+
+  clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:26.3.62.3@sha256:de3e47c64078aa196dae2349e048fc98ba81947f651f5c20e06e46baea8ae40a
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${TRACES_CLICKHOUSE_MOT_DE_PASSE:?absent}
+    volumes:
+      - clickhouse_donnees:/var/lib/clickhouse
+      - clickhouse_journaux:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+    networks: [interne]
+    restart: "no"
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    entrypoint: sh
+    # Le seau `langfuse` est créé avant le service.
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: langfuse
+      MINIO_ROOT_PASSWORD: ${TRACES_MINIO_MOT_DE_PASSE:?absent}
+    volumes:
+      - minio_donnees:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 1s
+      timeout: 5s
+      retries: 5
+      start_period: 1s
+    networks: [interne]
+    restart: "no"
+
+  redis:
+    image: docker.io/library/redis:7.4.12@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    command: >
+      --requirepass ${TRACES_REDIS_MOT_DE_PASSE:?absent}
+      --maxmemory-policy noeviction
+    volumes:
+      - redis_donnees:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+    networks: [interne]
+    restart: "no"
+
+  postgres:
+    image: docker.io/library/postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${TRACES_POSTGRES_MOT_DE_PASSE:?absent}
+      POSTGRES_DB: langfuse
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres_donnees:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    networks: [interne]
+    restart: "no"
+
+networks:
+  # Sans sortie : le worker et les bases n'atteignent rien hors du projet.
+  interne:
+    internal: true
+  # Docker ne publie pas de port sur un réseau interne : le web seul y est, pour 3100.
+  publication: {}
+
+volumes:
+  postgres_donnees: {}
+  clickhouse_donnees: {}
+  clickhouse_journaux: {}
+  minio_donnees: {}
+  redis_donnees: {}

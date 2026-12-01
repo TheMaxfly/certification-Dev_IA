@@ -66,7 +66,10 @@ cas "les métriques du 12"              "12 13 statique"                        
 cas "le Compose du 12"                 "12 13 15 statique"                     12_application/compose.yaml
 cas "un fichier du 13"                 "13 statique"                           13_monitorage/src/monitorage/x.py
 cas "un fichier du 14"                 "14 statique"                           14_chaine/src/chaine/x.py
-cas "un fichier du 15"                 "15 statique"                           15_livraison/src/livraison/x.py
+cas "le Compose des traces"            "13 statique"                           13_monitorage/traces/compose.yaml
+cas "un fichier du 15"                 "13 15 statique"                        15_livraison/src/livraison/x.py
+cas "un fichier de cible du 15"        "13 15 statique"                        15_livraison/cibles/staging.env
+cas "un autre fichier du 15"           "15 statique"                           15_livraison/README.md
 cas "le fichier d'exemple du 12"       "12 15 statique"                        12_application/.env.example
 cas "une migration"                    "02 05 08 09 10 11 12 database demo statique" database/migrations/099_x.sql
 cas "un outil de database"             "05 08 09 10 11 12 database demo statique" database/outils/x.sh
