@@ -250,6 +250,18 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
   et ses deux étapes. Les clés du projet sont lues dans le `.env` par le script, exportées vers
   le seul script d'essai, jamais affichées ; une adresse non locale est refusée.
   `--sans-relecture` envoie seulement : Langfuse arrêté, le client doit rendre la main.
+- **Allumer les traces pour une commande** : `bash 13_monitorage/traces/traces.sh avec-traces
+  <commande…>`. La commande reçoit, pour elle seule, `API_MODELE_TRACES=1`,
+  `LANGFUSE_BASE_URL=http://127.0.0.1:3100` et la paire de clés du projet sous les noms du client
+  (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`), lue dans le `.env` des traces — rien d'autre de
+  ce fichier, rien d'exporté dans le shell appelant (sous-shell), rien d'affiché ;
+  `LANGFUSE_DEBUG` est retirée ; le code de sortie est celui de la commande. Refus (code 1) sans
+  le `.env` des traces ou sans la paire de clés, (code 2) sans commande. **L'interrupteur et les
+  clés ne s'écrivent jamais dans `11_api_modele/.env`** : ce fichier sert aussi à la production,
+  où les traces ne sont jamais allumées. Pour le banc de la réponse, depuis `11_api_modele/` :
+  `bash ../13_monitorage/traces/traces.sh avec-traces uv run --env-file .env --extra traces
+  python -m api_modele.banc_reponse …` — `uv run --env-file` n'écrase pas une variable déjà
+  présente dans le processus.
 
 ## Licences
 

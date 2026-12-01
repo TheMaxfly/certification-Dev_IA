@@ -8,6 +8,7 @@ passées par l'environnement ; le `.env` des traces n'est jamais lu. Le script d
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -449,3 +450,127 @@ def test_l_essai_ne_porte_rien_du_projet():
     for motif in ("api_modele", "apimanga", "bench.", "eval_", "jeu", "psycopg"):
         assert motif not in texte, motif
     assert texte.count("inventé") >= 4
+
+
+#: Les quatre variables que reçoit la commande lancée par `avec-traces`.
+VARIABLES_TRACES = (
+    "API_MODELE_TRACES",
+    "LANGFUSE_BASE_URL",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+)
+#: La commande qui écrit l'environnement qu'elle reçoit dans un fichier.
+NOTER_ENVIRONNEMENT = (
+    "import json, os, sys; "
+    "json.dump(dict(os.environ), open(sys.argv[1], 'w', encoding='utf-8'))"
+)
+
+
+def env_des_traces_factice(chemin: Path) -> dict[str, str]:
+    """Un .env des traces aux valeurs factices, sous les noms de l'exemple."""
+    valeurs = factices()
+    lignes = ["# factice"] + [f"{nom}={valeur}" for nom, valeur in valeurs.items()]
+    chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    chemin.chmod(0o600)
+    return valeurs
+
+
+def test_avec_traces_passe_les_quatre_variables_a_la_seule_commande(tmp_path: Path):
+    """L'interrupteur, l'adresse locale et la paire de clés sous les noms du client :
+    rien d'autre du .env, même un nom que l'appelant exportait déjà ; rien d'affiché."""
+    secrets_ = tmp_path / "secrets"
+    valeurs = env_des_traces_factice(secrets_)
+    note = tmp_path / "environnement.json"
+    fini = lancer_script(
+        "avec-traces",
+        sys.executable,
+        "-I",
+        "-c",
+        NOTER_ENVIRONNEMENT,
+        str(note),
+        env={
+            "TRACES_ENV": str(secrets_),
+            "TRACES_REDIS_MOT_DE_PASSE": "exporte-par-l-appelant",
+            "LANGFUSE_DEBUG": "1",
+        },
+    )
+    assert fini.returncode == 0, fini.stderr
+    recu = json.loads(note.read_text(encoding="utf-8"))
+    assert recu["API_MODELE_TRACES"] == "1"
+    assert recu["LANGFUSE_BASE_URL"] == "http://127.0.0.1:3100"
+    assert recu["LANGFUSE_PUBLIC_KEY"] == valeurs["LANGFUSE_INIT_PROJECT_PUBLIC_KEY"]
+    assert recu["LANGFUSE_SECRET_KEY"] == valeurs["LANGFUSE_INIT_PROJECT_SECRET_KEY"]
+    assert not sorted(set(valeurs) & set(recu))
+    assert "LANGFUSE_DEBUG" not in recu
+    sorties = fini.stdout + fini.stderr
+    assert not [nom for nom, valeur in valeurs.items() if valeur in sorties]
+
+
+@pytest.mark.parametrize("forme", ["bash", "."])
+def test_avec_traces_ne_laisse_rien_dans_le_shell_appelant(tmp_path: Path, forme: str):
+    """Lancé ou lu par le shell appelant : le sous-shell garde tout pour lui."""
+    secrets_ = tmp_path / "secrets"
+    valeurs = env_des_traces_factice(secrets_)
+    noms = " ".join([*VARIABLES_TRACES, *valeurs])
+    fini = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'{forme} "$1" avec-traces true || exit 9; '
+            f'for v in {noms}; do printf "%s=%s\\n" "$v" "${{!v-absente}}"; done',
+            "appelant",
+            str(SCRIPT),
+        ],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": os.environ.get("HOME", ""),
+            "TRACES_ENV": str(secrets_),
+        },
+    )
+    assert fini.returncode == 0, fini.stderr
+    lignes = fini.stdout.splitlines()
+    assert len(lignes) == len(VARIABLES_TRACES) + len(valeurs)
+    assert [ligne for ligne in lignes if not ligne.endswith("=absente")] == []
+
+
+def test_avec_traces_rend_le_code_de_la_commande(tmp_path: Path):
+    """Les codes du banc (2 refusé, 3 interrompu, 4 non enregistré) restent lisibles."""
+    secrets_ = tmp_path / "secrets"
+    env_des_traces_factice(secrets_)
+    fini = lancer_script(
+        "avec-traces", "bash", "-c", "exit 3", env={"TRACES_ENV": str(secrets_)}
+    )
+    assert fini.returncode == 3
+
+
+def test_avec_traces_refuse_sans_le_env_des_traces(tmp_path: Path):
+    fini = lancer_script(
+        "avec-traces",
+        "echo",
+        "COMMANDE-LANCEE",
+        env={"TRACES_ENV": str(tmp_path / "absent")},
+    )
+    assert fini.returncode == 1
+    assert "COMMANDE-LANCEE" not in fini.stdout
+    assert "make traces" in fini.stderr
+
+
+def test_avec_traces_refuse_sans_la_paire_de_cles(tmp_path: Path):
+    secrets_ = tmp_path / "secrets"
+    secrets_.write_text("TRACES_SALT=factice\n", encoding="utf-8")
+    fini = lancer_script(
+        "avec-traces", "echo", "COMMANDE-LANCEE", env={"TRACES_ENV": str(secrets_)}
+    )
+    assert fini.returncode == 1
+    assert "COMMANDE-LANCEE" not in fini.stdout
+    assert "paire de clés" in fini.stderr
+
+
+def test_avec_traces_refuse_sans_commande(tmp_path: Path):
+    secrets_ = tmp_path / "secrets"
+    env_des_traces_factice(secrets_)
+    fini = lancer_script("avec-traces", env={"TRACES_ENV": str(secrets_)})
+    assert fini.returncode == 2
+    assert "la commande manque" in fini.stderr
