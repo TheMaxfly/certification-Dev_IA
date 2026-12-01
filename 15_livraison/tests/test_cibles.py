@@ -132,6 +132,15 @@ def test_aucune_variable_secrete_dans_les_fichiers_de_cible(nom):
     assert not [n for n in v if MOTIF_SECRET.search(n)]
 
 
+@pytest.mark.parametrize("nom", ["production", "staging"])
+def test_les_cibles_ne_portent_ni_l_interrupteur_des_traces_ni_langfuse(nom):
+    """Les traces par requête ne sont jamais allumées sur une cible (E3, étape 7) : ni
+    leur interrupteur ni une variable du client de Langfuse, même en commentaire."""
+    assert nom in cibles.NOMS
+    texte = (MODULE / "cibles" / f"{nom}.env").read_text(encoding="utf-8")
+    assert not re.findall(r"API_MODELE_TRACES|LANGFUSE_\w*", texte)
+
+
 @pytest.mark.parametrize("nom", cibles.NOMS)
 def test_les_fichiers_de_cible_passent_les_motifs_du_hook(tmp_path, nom):
     texte = (MODULE / "cibles" / f"{nom}.env").read_text(encoding="utf-8")

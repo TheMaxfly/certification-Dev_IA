@@ -75,6 +75,11 @@ hote = "127.0.0.1"
 port = 8010
 motif = "L'API écoute sur le bouclage du poste ; 8010, libre, à côté des ports réservés à l'application et au monitorage (8000, 9090, 9100, 3000). Surchargeables : API_MODELE_HOTE, API_MODELE_PORT."
 
+[traces]
+actives = false
+delai_s = 3
+motif = "Les traces par requête de /v1/reponse (Langfuse, E3 étape 7) : la question, les passages, l'invite, la sortie du modèle et le verdict des contrôles. Éteintes par défaut, jamais allumées en production : seule une mesure dédiée les allume, sur le poste, avec les questions du jeu gelé. Allumées, l'API exige l'extra « traces », l'adresse (http vers le bouclage seulement : aucune trace ne quitte le poste) et la paire de clés du projet (LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, dans l'environnement), sinon elle refuse de démarrer. delai_s borne un envoi, hors du chemin de la réponse, et l'attente de la file à l'arrêt : 3 s, sous les 5 s par défaut du client (documenté), quand un Langfuse local a vidé la trace d'essai en 0,27 s (mesuré le 2026-12-01). Surchargeable : API_MODELE_TRACES (vrai ou faux)."
+
 # --------------------------------------------------------------------------------- #
 #  Le modèle de langage (E3, étape 3) : le profil qui rédige, les réglages de la route
 #  de réponse, et les profils déclarés. La clé d'un profil n'est jamais ici : seul le

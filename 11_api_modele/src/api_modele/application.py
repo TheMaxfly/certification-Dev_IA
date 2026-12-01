@@ -279,6 +279,8 @@ def creer_application(
                 # Des nombres seulement : jamais un nom.
                 "pseudonymes": noms.nb_noms,
                 "homonymes_admis": noms.nb_admis,
+                # L'état seul : ni l'adresse ni une clé des traces.
+                "traces": "actives" if reglages.traces.actives else "inactives",
             },
         )
         try:
