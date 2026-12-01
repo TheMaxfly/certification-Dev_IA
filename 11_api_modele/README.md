@@ -1205,23 +1205,42 @@ mêmes que la réponse et les compteurs, vérifié par un test) : la trace ne re
 Une requête refusée avant la route (401, 413, 422 de forme, 429) n'a pas de trace ; une
 requête en erreur dans la route (422 de profil, 503) en a une, avec son code.
 
-**N'entre jamais dans une trace** : une clé (fournisseur, consommateur, Langfuse), un
-en-tête, un DSN, le libellé d'identité transmis par l'application, le nom de l'auteur
-d'une critique. **Y entre, et c'est voulu** : une sortie refusée par les contrôles. C'est
-le cas que la trace sert à comprendre, et le seul endroit où elle est écrite (le journal
-ne la porte jamais).
+**N'entre jamais dans une trace : aucun secret** — ni clé de fournisseur, ni clé de
+consommateur, ni clé secrète de Langfuse —, aucun en-tête, aucun DSN, ni le libellé
+d'identité transmis par l'application, ni le nom de l'auteur d'une critique.
+
+**Y entre, écrite par le client** : la clé publique du projet Langfuse (`pk-lf-…`),
+dans les métadonnées de chaque observation (attribut de portée
+`scope.attributes.public_key`, que le client `langfuse` pose lui-même ; l'enveloppe du
+module ne l'écrit pas). Elle désigne le projet et ne lit rien. La documentation de
+Langfuse, lue le 2026-12-01, configure le client du navigateur avec cette seule clé pour
+envoyer des scores ([User Feedback](https://langfuse.com/docs/observability/features/user-feedback),
+qui conseille alors une clé dédiée, limitée aux scores), et authentifie l'API publique
+par la paire, clé publique et clé secrète
+([Public API](https://langfuse.com/docs/api-and-data-platform/features/public-api)).
+Mesuré le même jour sur le Langfuse du poste (4.90.0) : la lecture des observations
+(`/api/public/v2/observations`) et des projets répond 401 ou 403 à la clé publique
+seule, 200 à la paire. La clé secrète reste dans `13_monitorage/traces/.env`.
+
+**Y entre, et c'est voulu** : une sortie refusée par les contrôles. C'est le cas que la
+trace sert à comprendre, et le seul endroit où elle est écrite (le journal ne la porte
+jamais).
 
 ### Allumer les traces, pour une mesure
 
 1. Langfuse levé sur le poste : `make traces` à la racine du dépôt (module 13, « Les
    traces (Langfuse) » ; interface et API sur `http://127.0.0.1:3100`) ;
 2. le client installé : `uv sync --locked --extra traces` (l'extra `dev` l'inclut) ;
-3. dans le `.env` du module : `API_MODELE_TRACES=1`, `LANGFUSE_BASE_URL`,
-   `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (la paire de clés du projet
-   `senpai-traces`, générée dans `13_monitorage/traces/.env`) ; la
-   ligne de démarrage du journal dit alors `"traces": "actives"` (sinon `"inactives"`),
-   sans adresse ni clé. Le banc de la réponse trace de même, et vide la file avant de se
-   terminer.
+3. l'interrupteur et les clés **par le processus, jamais par un fichier** :
+   `bash ../13_monitorage/traces/traces.sh avec-traces <commande…>` donne à la seule
+   commande `API_MODELE_TRACES=1`, `LANGFUSE_BASE_URL` et `LANGFUSE_PUBLIC_KEY`,
+   `LANGFUSE_SECRET_KEY` (la paire de clés du projet `senpai-traces`, lue dans
+   `13_monitorage/traces/.env`, rien d'affiché ; module 13, « Les traces (Langfuse) »).
+   **Rien ne s'écrit dans le `.env` du module** : ce fichier sert aussi à la production,
+   où les traces ne sont jamais allumées ; `uv run --env-file .env` n'écrase pas une
+   variable déjà présente dans le processus. La ligne de démarrage du journal dit alors
+   `"traces": "actives"` (sinon `"inactives"`), sans adresse ni clé. Le banc de la
+   réponse trace de même, et vide la file avant de se terminer.
 
 `LANGFUSE_DEBUG` ne doit pas être posée : le client écrirait alors son propre journal.
 
@@ -1257,6 +1276,66 @@ démarrage dit l'état des traces.
 Le client (`langfuse` 5.2.0, lu à cette version) n'a pas de télémétrie ; il n'envoie qu'à
 l'adresse des traces (vérifié par un test qui note chaque connexion).
 
+### La mesure du 2026-12-01
+
+En préproduction (`apimanga_preprod`), profil `mistral-large-2512`, les 26 questions du jeu
+gelé des familles F7, F9, F10 et des questions hors catalogue : deux passages du banc,
+**A** traces éteintes, **B** traces allumées (runs MLflow `0ba40114…` et `7af70937…`,
+expérience `E3-traces-preprod`, étiquette `etape` `E3-07`). Coût réel : 0,049057 $ et
+0,049354 $, **0,098411 $** en tout.
+
+- **Exactes et complètes** : A n'a laissé aucune trace ; B en a laissé 26, une par
+  question, chacune portant l'`identifiant_requete` de sa requête ; 26 générations pour
+  26 appels au fournisseur, 26 recherches ; jetons sommés 81 339 en entrée, 5 790 en
+  sortie, égaux à ceux du banc ; coût sommé 0,0493545 $, celui du journal. Le journal de
+  B ne porte aucun texte de question, de passage ni de réponse, et aucun
+  `traces_indisponibles`. Même verdict du critère aux deux passages (tenu).
+- **Le coût du traçage** : latence hors fournisseur par requête, médiane 108,3 ms en A,
+  109,8 ms en B (+1,5 ms ; +4,7 ms au maximum) ; vidage de la file à l'arrêt non isolable,
+  perdu dans le bruit de l'arrêt, sous la borne de 3 s ; mémoire des conteneurs de
+  Langfuse ≈ 2,39 Gio avant B, ≈ 2,63 Gio après ; place des volumes ≈ 148 Mo avant,
+  ≈ 267 Mo après les 26 traces ; les 26 traces écrites dans la base de Langfuse 0,17 s
+  avant la fin du banc.
+- **Ce qu'une trace a montré** : `Q036` (F7, une œuvre inventée par le jeu), refusée en
+  A, ne l'est pas en B, à entrées identiques (mêmes jetons d'entrée, température 0) ; une
+  seule mesure de chaque : la variation de la sortie du modèle est constatée, sa cause
+  n'est pas établie, rien ne l'attribue au traçage. La trace de B montre le déroulement :
+  la recherche rend des séries à « Garden » (rangs 2 à 4) pour une question sur des
+  « Jardins » ; le modèle dit le titre absent des passages, puis propose ces séries ; les
+  sept contrôles de sortie tiennent, aucun ne porte sur ce cas. `Q050` rend une sortie
+  refusée aux deux passages (503, contrôle `disponibilite`) : sa trace garde la sortie
+  refusée, le journal non.
+- **Ce qui n'a pas de trace** : une requête refusée avant la route (401, 413, 422 de forme,
+  429). Une question refusée sans appel au modèle a une trace sans génération (aucune dans
+  ce passage).
+
+Pour rejouer la mesure : Langfuse levé (`make traces` à la racine), le service d'embedding
+levé sur l'encodage en service (`docker compose --profile embeddinggemma up -d` dans
+`09_service_embedding/`), arbre propre et poussé ; puis, depuis `11_api_modele/` :
+
+```bash
+export API_MODELE_DSN=postgresql://modele_api@localhost:5432/apimanga_preprod
+export DATABASE_URL=postgresql://postgres@localhost:5432/apimanga_preprod
+uv run --locked python -m api_modele.memoire        # tenu: true, Langfuse levé
+API_MODELE_TRACES=0 uv run --locked --env-file .env --extra traces \
+  python -m api_modele.banc_reponse estimer mistral-large-2512 \
+  famille:F7,issue:hors_catalogue,famille:F9,famille:F10          # aucun appel
+# A : traces éteintes
+API_MODELE_TRACES=0 uv run --locked --env-file .env --extra traces \
+  python -m api_modele.banc_reponse mesurer mistral-large-2512 \
+  famille:F7,issue:hors_catalogue,famille:F9,famille:F10 \
+  --experience E3-traces-preprod --etape E3-07
+# B : traces allumées, pour cette commande seule
+bash ../13_monitorage/traces/traces.sh avec-traces \
+  uv run --locked --env-file .env --extra traces \
+  python -m api_modele.banc_reponse mesurer mistral-large-2512 \
+  famille:F7,issue:hors_catalogue,famille:F9,famille:F10 \
+  --experience E3-traces-preprod --etape E3-07
+```
+
+Les traces se lisent dans l'interface de Langfuse (`http://127.0.0.1:3100`, page Tracing),
+sans ouvrir le panneau des métadonnées ni la page des clés du projet.
+
 ### Le traitement
 
 Le registre des traitements versionné (`docs/REGISTRE_TRAITEMENTS_C4.md`) est encore en
@@ -1271,7 +1350,8 @@ jusqu'à ce que le registre l'accueille.
 | **Base légale** | Intérêt légitime — contrôle de la qualité du service, dans le prolongement de la collecte des critiques et du conseiller |
 | **Personnes concernées** | Les rédacteurs des critiques collectées, par le texte des passages. **Aucun utilisateur de l'application** : les traces ne sont jamais allumées en production |
 | **Données** | Les questions du jeu d'évaluation (écrites par l'exploitant) et leur reformulation ; les passages, texte de critiques compris, avec les mentions de membres connues qu'il peut porter ; les invites ; la sortie du modèle, y compris une sortie refusée par les contrôles ; des nombres (jetons, coût, latences) |
-| **Ce qui n'y entre jamais** | Le nom de l'auteur d'une critique ; une clé ; un en-tête ; un compte ou l'identité d'un utilisateur |
+| **Statut** | **En place depuis le 2026-12-01** : premières traces réelles, la mesure de l'étape 7 en préproduction — 29 traces dans le projet `senpai-traces` (26 de la mesure, 3 d'essai d'installation), conservées comme le dit la ligne « Durée » |
+| **Ce qui n'y entre jamais** | Le nom de l'auteur d'une critique ; un secret (clé de fournisseur, clé de consommateur, clé secrète de Langfuse) ; un en-tête ; un compte ou l'identité d'un utilisateur. La clé publique du projet Langfuse y entre, posée par le client : elle ne lit rien (« Ce qu'une trace contient ») |
 | **Destinataires** | Aucun. Langfuse est auto-hébergé sur le poste de l'exploitant, joignable de lui seul, télémétrie de l'outil coupée. Les traces n'entrent pas dans les sauvegardes |
 | **Transfert hors UE** | Aucun |
 | **Durée** | Jusqu'à l'oral de janvier 2027 ; puis suppression des volumes de Langfuse, à la clôture du projet. Aucune purge automatique : la suppression est un geste, `make traces-effacer` |
