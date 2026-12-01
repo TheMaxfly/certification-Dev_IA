@@ -13,8 +13,9 @@
 #     bases (PostgreSQL, ClickHouse, Redis) ;
 #   - la passerelle IA n'est pas reprise : le projet n'en a pas l'usage ;
 #   - le worker et les bases sont sur un réseau interne, sans sortie ; le web y est aussi,
-#     et sur un second réseau pour publier son port. Sa vérification de version, qui
-#     interroge langfuse.com sans réglage pour l'éteindre, est renvoyée sur lui-même ;
+#     et sur un second réseau pour publier son port, sans masquage d'adresse : le web n'a
+#     pas de sortie non plus. Sa vérification de version, qui interroge langfuse.com sans
+#     réglage pour l'éteindre, est en outre renvoyée sur lui-même ;
 #   - télémétrie coupée, inscription coupée ;
 #   - images épinglées par étiquette et empreinte, tirées de docker.io (le registre
 #     docker.langfuse.com mesure l'adoption) ; MinIO (Chainguard) n'est publié que sous
@@ -180,7 +181,11 @@ networks:
   interne:
     internal: true
   # Docker ne publie pas de port sur un réseau interne : le web seul y est, pour 3100.
-  publication: {}
+  # Sans masquage d'adresse : le port publié répond sur 127.0.0.1, mais une connexion du
+  # web vers l'extérieur part sous l'adresse privée du conteneur et reste sans réponse.
+  publication:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
   postgres_donnees: {}

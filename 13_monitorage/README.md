@@ -208,12 +208,17 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
   gardé par les hooks (`CONTRIBUTING.md`, « Les secrets »).
 - **Ce qui peut sortir** : rien du worker ni des bases (PostgreSQL, ClickHouse, Redis, MinIO),
   sur un réseau interne, sans sortie, jamais publiés. Le web y est aussi, et seul sur un second
-  réseau, pour publier 3100 : celui-là garde une sortie. Ses envois connus sont coupés — la
-  télémétrie (`TELEMETRY_ENABLED` à `false`, posée aussi sur le worker), et la vérification de
-  version de l'interface, qui interroge `langfuse.com` sans réglage pour l'éteindre : ce nom
-  est renvoyé sur le conteneur lui-même. Inscription coupée ; images tirées de `docker.io`. Le
-  navigateur qui ouvre l'interface charge, lui, quelques ressources ailleurs (un badge, les
-  vidéos d'accueil).
+  réseau, pour publier 3100 : depuis le 2026-12-01, ce réseau est **sans masquage d'adresse**
+  (`com.docker.network.bridge.enable_ip_masquerade: "false"`). Le port publié répond sur
+  127.0.0.1, mais une connexion du web vers l'extérieur part sous l'adresse privée du conteneur
+  et reste sans réponse : essayé ce jour-là, `1.1.1.1:80` et `9.9.9.9:443` sans réponse en 8 s
+  depuis le web, alors que l'hôte joint le premier. Ses envois connus restent coupés en plus —
+  la télémétrie (`TELEMETRY_ENABLED` à `false`, posée aussi sur le worker), et la vérification
+  de version de l'interface, qui interroge `langfuse.com` sans réglage pour l'éteindre : ce nom
+  est renvoyé sur le conteneur lui-même. Inscription coupée ; images tirées de `docker.io`.
+  **Ce qui n'est pas coupé** : la résolution de noms (le DNS de Docker répond depuis l'hôte :
+  un nom se résout, la connexion échoue) ; et le navigateur qui ouvre l'interface charge, lui,
+  quelques ressources ailleurs (un badge, les vidéos d'accueil).
 - **Versions**, toutes épinglées par étiquette et empreinte : Langfuse `4.90.0` (web, worker),
   ClickHouse `26.3.62.3`, MinIO (image Chainguard, publiée sous `latest` seulement :
   l'empreinte fixe l'image), Redis `7.4.12`, PostgreSQL `17.12`. Client Python compatible :

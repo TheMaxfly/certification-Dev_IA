@@ -150,10 +150,16 @@ def test_la_passerelle_ia_est_absente():
 
 def test_le_worker_et_les_bases_sans_sortie_le_web_seul_sur_la_publication():
     """Le worker et les bases sur le réseau interne seul : aucune sortie. Le web y est
-    aussi, et seul sur le réseau de publication, qui garde une sortie : sa télémétrie
-    est coupée (plus haut) et sa vérification de version renvoyée sur lui-même."""
+    aussi, et seul sur le réseau de publication, qui publie 3100 sans masquage
+    d'adresse : une connexion du web vers l'extérieur reste sans réponse (essayé le
+    2026-12-01, E3 étape 7, spec 03). Sa télémétrie reste coupée (plus haut) et sa
+    vérification de version renvoyée sur lui-même."""
     assert resolu()["networks"]["interne"]["internal"] is True
-    assert not resolu()["networks"]["publication"].get("internal")
+    publication = resolu()["networks"]["publication"]
+    assert not publication.get("internal")
+    assert publication["driver_opts"] == {
+        "com.docker.network.bridge.enable_ip_masquerade": "false"
+    }
     for nom, service in services().items():
         reseaux = set(service["networks"])
         attendus = {"interne", "publication"} if nom == "langfuse-web" else {"interne"}
