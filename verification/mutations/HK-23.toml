@@ -1,0 +1,9 @@
+id = "HK-23"
+origine = "E3 étape 7, spec 01 (2026-12-01) — l'affectation littérale à la clé des traces refusée dès 16 caractères : un nom de constante du module qui trace serait refusé"
+fichier = ".githooks/cles-fournisseurs"
+avant = '''[^[:space:]\"'\$<>]{32,}"
+CLES_ASPECT[LANGFUSE_SECRET_KEY]'''
+apres = '''[^[:space:]\"'\$<>]{16,}"
+CLES_ASPECT[LANGFUSE_SECRET_KEY]'''
+dossier = "."
+commande = ["bash", ".githooks/tester.sh"]

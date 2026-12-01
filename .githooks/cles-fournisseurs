@@ -112,13 +112,15 @@ CLES_ASPECT[APPLICATION_CLE_API_COMPTES]="APPLICATION_CLE_API_COMPTES[\"']?[[:sp
 #   - LANGFUSE_SECRET_KEY : le même secret, côté client (le SDK), dans le .env du module qui
 #     trace.
 # Les valeurs des deux noms ; deux aspects : « sk-lf- » suivi d'au moins 32 caractères (la
-# forme des clés de Langfuse, celle des secrets générés ici) ; une affectation littérale de
-# 16 caractères au moins à l'un des deux noms (une référence « ${…} » ou une forme entre
-# chevrons n'en est pas une). Un même refus peut s'écrire deux fois : un nom par entrée.
+# forme des clés de Langfuse, un identifiant de 36 caractères, celle des secrets générés ici ;
+# le motif d'OpenAI ne la voit pas : 39 caractères après « sk- ») ; une affectation littérale
+# de 32 caractères au moins à l'un des deux noms, comme pour les clés de l'application (une
+# référence « ${…} » ou une forme entre chevrons n'en est pas une ; un nom de constante ou une
+# valeur factice courte non plus). Un même refus peut s'écrire deux fois : un nom par entrée.
 CLES_VARIABLES+=(LANGFUSE_INIT_PROJECT_SECRET_KEY LANGFUSE_SECRET_KEY)
 CLES_FOURNISSEUR[LANGFUSE_INIT_PROJECT_SECRET_KEY]="de projet des traces"
 CLES_FOURNISSEUR[LANGFUSE_SECRET_KEY]="de projet des traces"
-CLES_ASPECT[LANGFUSE_INIT_PROJECT_SECRET_KEY]="LANGFUSE_(INIT_PROJECT_)?SECRET_KEY[\"']?[[:space:]]*[:=][[:space:]]*[\"']?[^[:space:]\"'\$<>]{16,}"
+CLES_ASPECT[LANGFUSE_INIT_PROJECT_SECRET_KEY]="LANGFUSE_(INIT_PROJECT_)?SECRET_KEY[\"']?[[:space:]]*[:=][[:space:]]*[\"']?[^[:space:]\"'\$<>]{32,}"
 CLES_ASPECT[LANGFUSE_SECRET_KEY]="(^|[^A-Za-z0-9_-])sk-lf-[A-Za-z0-9-]{32,}"
 # Le fichier où l'outil du fournisseur range la valeur du poste.
 declare -A CLES_FICHIER=([HF_TOKEN]="${HF_HOME:-$HOME/.cache/huggingface}/token")

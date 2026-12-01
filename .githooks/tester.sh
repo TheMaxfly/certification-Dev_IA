@@ -37,7 +37,9 @@ HORS_MOTIF_C="valeur-factice-du-catalogue-0047"
 HORS_MOTIF_D="valeur-factice-de-l-api-data-0048"
 HORS_MOTIF_K="valeur-factice-des-comptes-0049"
 HORS_MOTIF_L="valeur-factice-des-traces-0050"
-TRACES_FACTICE="sk-lf-$(printf '1a2b3c4d-%.0s' $(seq 1 4))5e6f7a8b9c0d"  # sk-lf- + 48
+# La forme réelle : « sk-lf- » et un identifiant de 36 caractères ; le motif d'OpenAI ne la
+# voit pas (39 caractères après « sk- ») : seul celui des traces peut la refuser.
+TRACES_FACTICE="sk-lf-1a2b3c4d-5e6f-4a7b-8c9d-$(printf '0e1f2a3b4c5d')"
 MDP_ROLE="mot-de-passe-factice-du-role-0047"
 ROLE_PG="app_conseiller"  # par variable : ce fichier ne tombe pas sous le motif d'une ligne recopiée
 echecs=0
@@ -392,9 +394,14 @@ rm -rf mod # ignoré : git clean ne l'ôte pas
 essai refuse "aspect : clé de projet des traces (sk-lf-)" eval '
     ecrire pc_ltr3.py "cle = \"$TRACES_FACTICE\"" && git commit -q -m ltr3'
 essai refuse "aspect : affectation littérale au nom du serveur" eval '
-    ecrire pc_ltr4.env "LANGFUSE_INIT_PROJECT_SECRET_KEY=$HORS_MOTIF_L" && git commit -q -m ltr4'
+    ecrire pc_ltr4.env "LANGFUSE_INIT_PROJECT_SECRET_KEY=$CLE_ACCES_FACTICE" && git commit -q -m ltr4'
 essai refuse "aspect : affectation littérale au nom du client" eval '
-    ecrire pc_ltr5.yml "LANGFUSE_SECRET_KEY: \"$HORS_MOTIF_L\"" && git commit -q -m ltr5'
+    ecrire pc_ltr5.yml "LANGFUSE_SECRET_KEY: \"$CLE_ACCES_FACTICE\"" && git commit -q -m ltr5'
+# Les écritures ordinaires du module qui tracera : un nom de constante, une valeur factice
+# courte (moins de 32 caractères).
+essai passe  "constante et valeur factice courte au nom du client" eval '
+    ecrire pc_ltr10.py "env = {\"LANGFUSE_SECRET_KEY\": CLE_FOURNISSEUR,}" &&
+    ecrire pc_ltr11.yml "LANGFUSE_SECRET_KEY: cle-factice-de-l-essai" && git commit -q -m ltr10'
 essai passe  "références et formes documentées de la clé de projet des traces" eval '
     ecrire pc_ltr6.yml "LANGFUSE_INIT_PROJECT_SECRET_KEY: \${LANGFUSE_INIT_PROJECT_SECRET_KEY:?absent}" &&
     ecrire pc_ltr7.example "LANGFUSE_INIT_PROJECT_SECRET_KEY=" &&
@@ -473,6 +480,10 @@ message "refus du commit : fournisseur et fichier nommés, valeur jamais" \
     export OPENAI_API_KEY="$HORS_MOTIF_O" && ecrire pc_vo2.txt "note : $HORS_MOTIF_O" &&
     git commit -q -m vo2'
 unset OPENAI_API_KEY
+git reset -q --hard origin/main && git clean -fdq
+message "refus par l'aspect « sk-lf- » seul : celui des traces, pas celui d'OpenAI" \
+    "chaîne d'aspect clé de projet des traces dans pc_ltr12\.py" "OpenAI" eval '
+    ecrire pc_ltr12.py "cle = \"$TRACES_FACTICE\"" && git commit -q -m ltr12'
 git reset -q --hard origin/main && git clean -fdq
 message "refus du commit : clé de projet des traces nommée, valeur jamais" \
     "clé de projet des traces du poste en clair dans pc_ltr9\.txt" "$HORS_MOTIF_L" eval '

@@ -236,7 +236,7 @@ répare, le réactive, et le note au journal.
 ```bash
 ln -sf ../../.githooks/pre-push .git/hooks/pre-push
 ln -sf ../../.githooks/pre-commit .git/hooks/pre-commit
-bash .githooks/tester.sh   # 109 scénarios sur 109 ; joués aussi par la tâche statique
+bash .githooks/tester.sh   # 111 scénarios sur 111 ; joués aussi par la tâche statique
 ```
 
 - `pre-commit`, avant que le commit existe : mentions interdites, fichiers sous
@@ -277,7 +277,7 @@ chaîne qui a l'aspect d'un secret. Le refus nomme le fournisseur et le fichier.
 | clé du catalogue de l'application | `APPLICATION_CLE_CATALOGUE`, dans le `.env` du module de l'application | `pre-commit` et `pre-push` : sa valeur ; une affectation littérale de 32 caractères au moins (une référence `${…}` ou une forme entre chevrons passe) |
 | clé des comptes de l'application | `APPLICATION_CLE_API_COMPTES`, facultative, dans le `.env` du module de l'application (absente : la clé de l'application sert aussi aux comptes) | `pre-commit` et `pre-push` : sa valeur ; une affectation littérale de 32 caractères au moins (une référence `${…}` ou une forme entre chevrons passe) |
 | trousseau de l'API data | `API_KEYS`, `nom:clé,nom:clé`, dans le `.env` du module 02 | `pre-commit` et `pre-push` : la valeur de chaque clé ; une affectation littérale dont une entrée porte une clé de 32 caractères au moins, à toute place (la forme entre chevrons passe ; la clé jetable du harnais du 02 passe tant que sa ligne ne change pas) |
-| secret de la clé de projet des traces | `LANGFUSE_INIT_PROJECT_SECRET_KEY`, dans le `.env` des traces (`13_monitorage/traces/`) ; le même secret s'appelle `LANGFUSE_SECRET_KEY` dans le `.env` du module qui trace | `pre-commit` et `pre-push` : sa valeur, sous ses deux noms ; `sk-lf-` suivi de 32 caractères au moins ; une affectation littérale de 16 caractères au moins à l'un des deux noms (une référence `${…}` ou une forme entre chevrons passe) |
+| secret de la clé de projet des traces | `LANGFUSE_INIT_PROJECT_SECRET_KEY`, dans le `.env` des traces (`13_monitorage/traces/`) ; le même secret s'appelle `LANGFUSE_SECRET_KEY` dans le `.env` du module qui trace | `pre-commit` et `pre-push` : sa valeur, sous ses deux noms ; `sk-lf-` suivi de 32 caractères au moins ; une affectation littérale de 32 caractères au moins à l'un des deux noms (une référence `${…}` ou une forme entre chevrons passe) |
 | tout mot de passe dans un DSN | — | `pre-commit` et `pre-push` : un DSN de forme d'adresse qui porte un mot de passe (`rôle:valeur@`) ; une valeur entre chevrons ou une référence (`${…}`, `$…`) passe. Un DSN d'essai (base jetable) s'écrit donc sans mot de passe ou par référence ; ceux d'avant cette règle passent tant que leur ligne ne change pas |
 
 - Les `.env` lus sont ceux de la racine et des dossiers jusqu'à deux niveaux sous
