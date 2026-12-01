@@ -23,6 +23,7 @@ import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlsplit
@@ -57,6 +58,14 @@ NOM_VARIABLE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 CHEMIN_APPEL = "/v1/chat/completions"
 #: La clé part dans un en-tête : https, ou http vers le bouclage seul (doublures).
 BOUCLAGE = ("127.0.0.1", "localhost", "::1")
+#: Les traces par requête (E3, étape 7) : l'interrupteur, puis l'adresse et la paire
+#: de clés de Langfuse, lues dans l'environnement sous les noms du client ; l'extra qui
+#: installe le client, et son paquet.
+VARIABLE_TRACES = "API_MODELE_TRACES"
+ADRESSE_TRACES = "LANGFUSE_BASE_URL"
+CLES_TRACES = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
+EXTRA_TRACES = "traces"
+PAQUET_TRACES = "langfuse"
 CHAMPS_PROFIL = frozenset(
     {
         "fournisseur",
@@ -189,6 +198,20 @@ class Contrat:
 
 
 @dataclass(frozen=True, slots=True)
+class ReglagesTraces:
+    """Les traces par requête : éteintes par défaut, jamais en production. Allumées,
+    l'adresse est validée ici (locale) ; les clés n'y sont pas : ce module ne lit que
+    leur PRÉSENCE, l'enveloppe des traces (`api_modele.traces`) leur valeur, à la
+    création du client."""
+
+    actives: bool
+    #: La borne d'un envoi et de l'attente de la file à l'arrêt, en secondes entières
+    #: (la forme du client).
+    delai_s: int
+    adresse: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Reglages:
     cles: tuple[Cle, ...]
     dsn: str = field(repr=False)
@@ -215,6 +238,7 @@ class Reglages:
     hote: str
     port: int
     modele_langage: ModeleLangage
+    traces: ReglagesTraces
 
     @property
     def contrat(self) -> Contrat:
@@ -734,6 +758,57 @@ def _modele_langage(
     )
 
 
+def adresse_locale(adresse: str) -> bool:
+    """`http`, vers le bouclage seul (`127.0.0.1`, `localhost`, `::1`), sans
+    identifiants dans l'adresse : aucune trace ne quitte le poste, et Langfuse Cloud
+    est écarté (règle de l'essai de la spec 01, reprise ici)."""
+    morceaux = urlsplit(adresse)
+    try:
+        hote, _port = morceaux.hostname, morceaux.port  # un port illisible lève
+    except ValueError:
+        return False
+    return (
+        morceaux.scheme == "http"
+        and hote in BOUCLAGE
+        and morceaux.username is None
+        and morceaux.password is None
+        and not morceaux.query
+        and not morceaux.fragment
+    )
+
+
+def _traces(
+    lecteur: _Lecteur, environ: Mapping[str, str], ecarts: list[str]
+) -> ReglagesTraces:
+    """L'interrupteur des traces et sa borne ; allumé, ce qu'il exige : le client
+    installé (l'extra), l'adresse locale, la paire de clés présente. Ni l'adresse ni une
+    clé ne sont recopiées dans un écart."""
+    t = lecteur.table("traces")
+    actives = _surcharge_booleenne(
+        environ, VARIABLE_TRACES, lecteur.booleen(t, "traces", "actives"), ecarts
+    )
+    delai = lecteur.entier(t, "traces", "delai_s", 1)
+    if not actives:
+        return ReglagesTraces(actives=False, delai_s=delai)
+    if find_spec(PAQUET_TRACES) is None:
+        ecarts.append(
+            f"{VARIABLE_TRACES} : vrai, mais le client des traces n'est pas installé"
+            f" (extra « {EXTRA_TRACES} » : uv sync --extra {EXTRA_TRACES})"
+        )
+    adresse = environ.get(ADRESSE_TRACES, "").strip()
+    if not adresse:
+        ecarts.append(f"{VARIABLE_TRACES} : vrai, mais {ADRESSE_TRACES} est absente")
+    elif not adresse_locale(adresse):
+        ecarts.append(
+            f"{ADRESSE_TRACES} : http vers le bouclage seulement (127.0.0.1, localhost,"
+            " ::1) — aucune trace ne quitte le poste"
+        )
+    for nom in CLES_TRACES:
+        if not environ.get(nom, "").strip():
+            ecarts.append(f"{VARIABLE_TRACES} : vrai, mais {nom} est absente")
+    return ReglagesTraces(actives=True, delai_s=delai, adresse=adresse or None)
+
+
 def lire_contrat(fichier: Path = FICHIER_REGLAGES) -> Contrat:
     """Les seuls réglages du contrat, sans l'environnement : les formes de l'API en
     dérivent (bornes et défauts de la recherche, longueur de la question)."""
@@ -808,6 +883,7 @@ def charger(environ: Mapping[str, str], fichier: Path = FICHIER_REGLAGES) -> Reg
     hote_fichier = lecteur.texte(t, "serveur", "hote")
     port_fichier = lecteur.entier(t, "serveur", "port", 1)
     modele_langage = _modele_langage(lecteur, contrat, environ)
+    traces = _traces(lecteur, environ, ecarts)
 
     version = environ.get("API_MODELE_VERSION") or VERSIONS_SERVIES[0]
     if version not in VERSIONS_SERVIES:
@@ -858,6 +934,7 @@ def charger(environ: Mapping[str, str], fichier: Path = FICHIER_REGLAGES) -> Reg
             environ, "API_MODELE_PORT", port_fichier, 1, 65_535, ecarts
         ),
         modele_langage=modele_langage,
+        traces=traces,
     )
     if ecarts:
         raise ConfigurationInvalide(ecarts)
