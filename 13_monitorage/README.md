@@ -246,9 +246,11 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
   `essai-installation` au contenu inventé, une étape de recherche et une de génération, envoyée
   par le client Python (`langfuse` 5.2.0, dans un environnement temporaire) vers
   `http://127.0.0.1:3100`, puis relue par l'API publique (`/api/public/v2/observations`, toutes
-  les observations du projet) ; une ligne JSON de comptes, code 0 si le projet porte cette trace
-  et ses deux étapes. Les clés du projet sont lues dans le `.env` par le script, exportées vers
-  le seul script d'essai, jamais affichées ; une adresse non locale est refusée.
+  les observations du projet) ; une ligne JSON de comptes. Code 0 quand **sa** trace, reconnue par
+  son identifiant, est relue complète (sa racine et ses deux étapes), quel que soit le nombre
+  d'autres traces du projet, que la ligne rend comme un compte ; l'essai attend cette trace-là,
+  deux minutes au plus, puis code 1. Les clés du projet sont lues dans le `.env` par le script,
+  exportées vers le seul script d'essai, jamais affichées ; une adresse non locale est refusée.
   `--sans-relecture` envoie seulement : Langfuse arrêté, le client doit rendre la main.
 - **Allumer les traces pour une commande** : `bash 13_monitorage/traces/traces.sh avec-traces
   <commande…>`. La commande reçoit, pour elle seule, `API_MODELE_TRACES=1`,

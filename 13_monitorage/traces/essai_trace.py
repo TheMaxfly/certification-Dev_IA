@@ -12,7 +12,9 @@ durées.
 La trace `essai-installation` porte une étape de recherche et une étape de génération,
 sous sa racine. La relecture passe par l'API publique (`/api/public/v2/observations`,
 la seule qui liste en version 4) : toutes les observations du projet, regroupées par
-trace. Code 0 si le projet porte exactement cette trace et ses deux étapes.
+trace. Code 0 quand **sa** trace, reconnue par son identifiant, est relue complète (sa
+racine et ses deux étapes), quel que soit le nombre d'autres traces du projet, rendu
+comme un compte ; code 1 si elle ne l'est pas dans le délai.
 """
 
 from __future__ import annotations
@@ -104,15 +106,28 @@ def observations(base: str, publique: str, secrete: str) -> list[dict[str, Any]]
             return rendues
 
 
+def sa_trace(vues: list[dict[str, Any]], trace_id: str) -> list[dict[str, Any]]:
+    """Les observations de la trace envoyée, et d'elle seule."""
+    return [o for o in vues if trace_id and o.get("traceId") == trace_id]
+
+
+def complete(siennes: list[dict[str, Any]]) -> bool:
+    """La racine de l'essai, seule sans parent, et ses deux étapes sous elle."""
+    racines = [o.get("name") for o in siennes if not o.get("parentObservationId")]
+    etapes = sorted(o.get("name", "") for o in siennes if o.get("parentObservationId"))
+    return racines == [NOM] and etapes == ETAPES
+
+
 def relire(
-    base: str, publique: str, secrete: str
+    base: str, publique: str, secrete: str, trace_id: str
 ) -> tuple[list[dict[str, Any]], float]:
-    """Attendre que l'ingestion rende la racine et ses deux étapes, deux minutes au
-    plus : le worker traite les événements en différé."""
+    """Attendre que l'ingestion rende la trace envoyée, complète, deux minutes au plus :
+    le worker traite les événements en différé. Les autres traces du projet n'y comptent
+    pas."""
     debut = time.monotonic()
     while True:
         vues = observations(base, publique, secrete)
-        if len(vues) >= 1 + len(ETAPES):
+        if complete(sa_trace(vues, trace_id)):
             return vues, time.monotonic() - debut
         if time.monotonic() - debut > ATTENTE_RELECTURE_S:
             return vues, time.monotonic() - debut
@@ -137,23 +152,20 @@ def principal(arguments: list[str]) -> int:
     }
     if "--sans-relecture" in arguments:
         return rendre(resultat, 0)
-    vues, relecture_s = relire(base, publique, secrete)
-    traces = sorted({o.get("traceId", "") for o in vues})
-    racines = [o for o in vues if not o.get("parentObservationId")]
-    etapes = sorted(o.get("name", "") for o in vues if o.get("parentObservationId"))
+    vues, relecture_s = relire(base, publique, secrete, trace_id)
+    siennes = sa_trace(vues, trace_id)
     resultat |= {
         "relecture_s": round(relecture_s, 2),
-        "traces_du_projet": len(traces),
-        "observations": len(vues),
-        "racine": [o.get("name") for o in racines],
-        "etapes": etapes,
-        "types": sorted(str(o.get("type")) for o in vues),
+        # Un compte, pas une condition : le projet garde les traces d'avant.
+        "traces_du_projet": len({o.get("traceId", "") for o in vues}),
+        "observations": len(siennes),
+        "racine": [o.get("name") for o in siennes if not o.get("parentObservationId")],
+        "etapes": sorted(
+            o.get("name", "") for o in siennes if o.get("parentObservationId")
+        ),
+        "types": sorted(str(o.get("type")) for o in siennes),
     }
-    tenu = (
-        traces == [trace_id]
-        and [o.get("name") for o in racines] == [NOM]
-        and etapes == ETAPES
-    )
+    tenu = complete(siennes)
     resultat["tenu"] = tenu
     return rendre(resultat, 0 if tenu else 1)
 
