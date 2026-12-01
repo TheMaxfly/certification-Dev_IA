@@ -87,7 +87,11 @@ def afficher(donnees: object) -> None:
 @contextmanager
 def ouvrir(environ: Mapping[str, str]) -> Generator[Banc]:
     """L'API dans le processus, sous une clé de consommateur tirée pour ce seul
-    lancement, sans limite de débit ; l'espion écoute les appels aux fournisseurs."""
+    lancement, sans limite de débit ; l'espion écoute les appels aux fournisseurs.
+    L'API lit ses clés dans le même environnement que sa configuration : celles des
+    fournisseurs, et celles des traces si `API_MODELE_TRACES` est vrai (chaque appel
+    de la route est alors tracé, et la file des traces est vidée à la sortie, quand
+    l'API dans le processus s'arrête)."""
     cle = secrets.token_urlsafe(32)
     reglages = replace(
         charger({**environ, "API_MODELE_CLES": f"banc:{cle}"}),
@@ -98,7 +102,7 @@ def ouvrir(environ: Mapping[str, str]) -> Generator[Banc]:
             "API_MODELE_VERIFIER_MODELES doit valoir faux : le banc n'interroge pas"
             " la liste des modèles"
         )
-    application = creer_application(reglages)
+    application = creer_application(reglages, environ=environ)
     espion = Espion()
     with espion.ecouter(), TestClient(application) as api:
         etat = cast(EtatApi, application.state.etat)

@@ -981,3 +981,66 @@ def test_un_client_qui_ne_se_cree_pas_refuse_le_demarrage(
 
     (refus,) = evenements(caplog, "demarrage_refuse")
     assert refus["raison"] == "traces : client non créé (RuntimeError)"
+
+
+# --------------------------------------------------------------------------- #
+#  Le banc de la réponse
+# --------------------------------------------------------------------------- #
+def test_le_banc_trace_et_vide_la_file_avant_de_se_terminer(
+    base_api, pgpass, service_doublure, doublures, horloge, tmp_path, monkeypatch
+):
+    """Le banc ouvre l'API dans le processus avec les réglages de son environnement :
+    les traces allumées, chaque appel de la route est tracé, et la file n'est vidée
+    qu'à la sortie du banc. L'application est celle des profils factices (le banc
+    lit le fichier versionné, dont les profils joignent des fournisseurs réels)."""
+    from api_modele.banc_reponse import __main__ as cli
+
+    memoire = InMemorySpanExporter()
+    env_api = (
+        environnement(dsn_du_role(base_api.dsn_admin))
+        | CLES_FACTICES
+        | {"LANGFUSE_PUBLIC_KEY": cle_publique(), "LANGFUSE_SECRET_KEY": SECRETE}
+    )
+    env_banc = env_api | {
+        "API_MODELE_TRACES": "1",
+        "LANGFUSE_BASE_URL": "http://127.0.0.1:9",
+        "MISTRAL_API_KEY": "factice",
+    }
+    vus: list[tuple[ReglagesTraces, object]] = []
+
+    def application(reglages, *, environ=None, **autres: object) -> FastAPI:
+        vus.append((reglages.traces, environ))
+        factices = replace(
+            charger(env_api, reglages_factices(tmp_path, doublures)),
+            pool_attente_s=2.0,
+            traces=reglages.traces,
+        )
+        return creer_application(
+            factices,
+            instance=service_doublure.instance,
+            horloge=horloge,
+            environ=environ,
+            ouvrir_traces=lambda r, e: traces.ouvrir(r, e, exportateur=memoire),
+        )
+
+    monkeypatch.setattr(cli, "creer_application", application)
+    DoublureFournisseur.lire_le_contexte = True
+    with cli.ouvrir(env_banc) as banc_:
+        r = banc_.api.post(
+            "/v1/reponse", json={"question": QUESTION}, headers=entetes()
+        )
+        assert r.status_code == 200
+        assert memoire.get_finished_spans() == ()  # encore dans la file du client
+
+    assert vus == [
+        (
+            ReglagesTraces(actives=True, delai_s=3, adresse="http://127.0.0.1:9"),
+            env_banc,
+        )
+    ]
+    assert sorted(e.nom for e in etapes(memoire)) == [
+        "controles",
+        "generation",
+        "recherche",
+        "reponse",
+    ]
