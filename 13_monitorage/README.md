@@ -3,7 +3,8 @@
 Le monitorage du modèle et de l'application (0.3.0) : **Prometheus collecte, Grafana restitue
 et alerte, MLflow garde la qualité**. Une sonde d'équivalence et un exporteur de qualité publient un indicateur du
 modèle comme métrique, pour qu'une alerte puisse porter sur le modèle et pas seulement sur
-la machine. Tout tourne sur le poste, par Compose ; aucun serveur distant.
+la machine. Les traces par requête du modèle de langage vivent à part, dans Langfuse
+(« Les traces »). Tout tourne sur le poste, par Compose ; aucun serveur distant.
 
 ## Lancer
 
@@ -177,7 +178,57 @@ aucun Alertmanager externe. Les seuils et les durées sont écrits une fois, dan
 - **Si A tombe** : lire `make monitorage-etat` et `/v1/sante` ; relancer le service ; si c'est le
   fournisseur, changer de profil. Une panne se voit sur le tableau « Service », panneau « Cibles ».
 
+## Les traces (Langfuse)
+
+Les traces par requête de la route `/v1/reponse` de l'API du modèle : pour une question, la
+recherche, les passages retrouvés, l'invite, la sortie du modèle et le verdict des contrôles —
+ce qu'un compteur de Prometheus ne dit pas. **Langfuse**, auto-hébergé, dans un projet Compose
+à lui (`traces`, dossier `traces/`), jamais fusionné avec la pile de l'API : `APP_COMPOSE`,
+`DEMO_COMPOSE`, `MONITORAGE_COMPOSE` et le module 15 ne le lisent pas. Aucune cible
+(production, staging) ne trace.
+
+```bash
+make traces          # secrets générés au premier lancement ; lève Langfuse ; attend l'interface
+make traces-etat     # l'interface répond-elle ; état et mémoire de chaque conteneur
+make traces-arret    # arrête ; les volumes, et les traces, restent
+make traces-effacer  # supprime les volumes, après une confirmation tapée au clavier
+```
+
+- **Interface : `http://127.0.0.1:3100`**, seul port publié, sur l'adresse locale ; projet
+  `senpai-traces` ; utilisateur `traces@exemple.invalid`, dont le mot de passe est la valeur de
+  `LANGFUSE_INIT_USER_PASSWORD` dans `13_monitorage/traces/.env` — à lire dans l'éditeur, pas
+  dans un terminal partagé.
+- **Secrets** : générés par `traces.sh secrets` (que `make traces` appelle s'ils manquent) dans
+  `13_monitorage/traces/.env`, ignoré par git, mode 600 : la paire de clés du projet, dans la
+  forme de Langfuse (`pk-lf-…`, `sk-lf-…`), le mot de passe de l'utilisateur, `NEXTAUTH_SECRET`,
+  `SALT`, `ENCRYPTION_KEY` (64 caractères hexadécimaux), les mots de passe de PostgreSQL,
+  ClickHouse, Redis et MinIO — `openssl rand -hex` et les identifiants du noyau. Jamais
+  affichés, jamais écrasés : les volumes en dépendent. Les noms sont dans
+  `traces/.env.example`. Sans eux, Compose refuse de démarrer. Le secret de la clé de projet est
+  gardé par les hooks (`CONTRIBUTING.md`, « Les secrets »).
+- **Rien ne sort du poste** : le worker et les bases (PostgreSQL, ClickHouse, Redis, MinIO) sont
+  sur un réseau interne, sans sortie, et jamais publiés ; le web y est aussi, et seul sur un
+  second réseau, pour publier 3100. Télémétrie coupée (`TELEMETRY_ENABLED`, à `false` sur le
+  web et le worker), inscription coupée ; la vérification de version de l'interface, qui
+  interroge `langfuse.com` sans réglage pour l'éteindre, est renvoyée sur le conteneur
+  lui-même ; images tirées de `docker.io`. Le navigateur qui ouvre l'interface charge, lui,
+  quelques ressources ailleurs (un badge, les vidéos d'accueil).
+- **Versions**, toutes épinglées par étiquette et empreinte : Langfuse `4.90.0` (web, worker),
+  ClickHouse `26.3.62.3`, MinIO (image Chainguard, publiée sous `latest` seulement :
+  l'empreinte fixe l'image), Redis `7.4.12`, PostgreSQL `17.12`. Client Python compatible :
+  `langfuse` 5.x (serveur 4.59.0 au moins, documenté).
+- **Conservation** : les traces restent sur les volumes du projet `traces`, hors sauvegardes,
+  jusqu'à la clôture du projet, puis `make traces-effacer`. La purge par durée de Langfuse est
+  sous licence : elle n'est pas employée.
+- **Avant `make verify-poste`** : `make traces-arret`. Il exige 6,9 Go de mémoire disponible pour
+  le service d'embedding et l'API ; Langfuse levé en prend sa part.
+- **Mémoire** : mesurée sur le poste avant tout usage ; le tableau s'écrit ici après la mesure.
+- **Essai d'installation** : une trace au contenu inventé, envoyée par le client Python vers
+  `http://127.0.0.1:3100` et relue par l'API publique ; décrit ici après l'essai.
+
 ## Licences
 
 Prometheus et l'exporteur de machine : Apache 2.0. Grafana : AGPL v3, usage interne, non
-redistribué.
+redistribué. Pour les traces : Langfuse, MIT (le cœur ; les dossiers `ee/`, sous licence propre,
+ne sont pas employés) ; ClickHouse, Apache 2.0 ; MinIO, AGPL v3 ; Redis 7.4, RSALv2 / SSPLv1 ;
+PostgreSQL, licence PostgreSQL — usage interne, non redistribués.
