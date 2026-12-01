@@ -1,0 +1,348 @@
+"""Le Compose des traces (Langfuse), contrôlé sans lancer les services.
+
+Le Compose est résolu par `docker compose config`, comme celui du monitorage : si Docker
+manque, le test échoue, il ne saute pas. Les secrets y prennent des valeurs factices,
+passées par l'environnement ; le `.env` des traces n'est jamais lu. Le script des cibles
+`traces*` est essayé dans un dossier temporaire, sans Docker.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import stat
+import subprocess
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from conftest import MODULE, RACINE
+from test_configurations import SECRETS
+
+TRACES = MODULE / "traces"
+COMPOSE = TRACES / "compose.yaml"
+EXEMPLE = TRACES / ".env.example"
+SCRIPT = TRACES / "traces.sh"
+#: Les ports pris sur le poste : ceux du cadre de l'étape, et ceux relevés en plus à la
+#: lecture préalable du 2026-11-30 (service d'embedding autonome, Ollama).
+PORTS_PRIS = {3000, 5000, 5432, 8000, 8001, 8010, 8020, 8021, 9090, 9100}
+PORTS_PRIS |= {8081, 8082, 11434}
+#: Les bases de Langfuse, et son stockage d'objets : jamais publiés.
+BASES = ("postgres", "clickhouse", "redis", "minio")
+#: Les valeurs par défaut des secrets du Compose de Langfuse (v4.90.0).
+DEFAUTS_AMONT = (
+    "mysalt",
+    "mysecret",
+    "miniosecret",
+    "myredissecret",
+    "0" * 64,
+    "postgres:postgres@",
+    "CHANGEME",
+)
+#: Les aspects des clés de Langfuse, comme le hook les voit.
+CLES_LANGFUSE = re.compile(r"(?:^|[^A-Za-z0-9_-])[sp]k-lf-[A-Za-z0-9-]{32,}")
+REFERENCE = re.compile(r"\$\{([A-Z_]+):\?[^}]*\}")
+
+
+def noms_de_l_exemple() -> list[str]:
+    lignes = EXEMPLE.read_text(encoding="utf-8").splitlines()
+    return [ligne for ligne in lignes if ligne and not ligne.startswith("#")]
+
+
+def factices() -> dict[str, str]:
+    return {
+        nom.removesuffix("="): f"factice-{nom.removesuffix('=')}"
+        for nom in noms_de_l_exemple()
+    }
+
+
+def compose_config(environnement: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """`docker compose config` du projet des traces, dans cet environnement seul."""
+    return subprocess.run(
+        ["docker", "compose", "--env-file", "/dev/null", "-f", str(COMPOSE), "config"],
+        cwd=RACINE,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": os.environ.get("HOME", ""),
+            **environnement,
+        },
+        capture_output=True,
+        text=True,
+    )
+
+
+@cache
+def resolu() -> dict[str, Any]:
+    fini = compose_config(factices())
+    assert fini.returncode == 0, fini.stderr
+    return yaml.safe_load(fini.stdout)
+
+
+def services() -> dict[str, Any]:
+    return resolu()["services"]
+
+
+def brut() -> dict[str, Any]:
+    return yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+
+
+def applicatifs() -> list[str]:
+    """Les conteneurs de Langfuse lui-même : ceux de ses images."""
+    return sorted(n for n, s in services().items() if "/langfuse/" in s["image"])
+
+
+def test_le_projet_compose_est_a_part():
+    assert resolu()["name"] == "traces"
+    assert set(services()) == {
+        "langfuse-web",
+        "langfuse-worker",
+        "clickhouse",
+        "minio",
+        "redis",
+        "postgres",
+    }
+    assert applicatifs() == ["langfuse-web", "langfuse-worker"]
+
+
+@pytest.mark.parametrize(
+    "service",
+    ["langfuse-web", "langfuse-worker", "clickhouse", "minio", "redis", "postgres"],
+)
+def test_chaque_image_est_epinglee_par_etiquette_et_empreinte(service: str):
+    image = services()[service]["image"]
+    assert re.fullmatch(r"[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}", image), (
+        image
+    )
+
+
+def test_seule_l_interface_est_publiee_sur_l_adresse_locale_hors_des_ports_pris():
+    publies = [
+        (nom, p["host_ip"], int(p["published"]), p["target"])
+        for nom, service in services().items()
+        for p in service.get("ports", [])
+    ]
+    assert publies == [("langfuse-web", "127.0.0.1", 3100, 3000)]
+    for _, hote, port, _ in publies:
+        assert hote == "127.0.0.1"
+        assert port not in PORTS_PRIS
+
+
+@pytest.mark.parametrize("service", BASES)
+def test_aucune_base_n_est_publiee(service: str):
+    assert not services()[service].get("ports")
+
+
+def test_la_telemetrie_est_coupee_sur_chaque_conteneur_applicatif():
+    for nom in applicatifs():
+        assert services()[nom]["environment"]["TELEMETRY_ENABLED"] == "false", nom
+
+
+def test_la_passerelle_ia_est_absente():
+    for nom, service in services().items():
+        assert "gateway" not in nom
+        assert "ai-gateway" not in service["image"]
+        assert not [v for v in service.get("environment", {}) if "AI_GATEWAY" in v], nom
+
+
+def test_rien_ne_sort_du_poste():
+    """Le worker et les bases sur le réseau interne seul ; le web aussi, et sur le
+    réseau de publication ; sa vérification de version renvoyée sur lui-même."""
+    assert resolu()["networks"]["interne"]["internal"] is True
+    assert not resolu()["networks"]["publication"].get("internal")
+    for nom, service in services().items():
+        reseaux = set(service["networks"])
+        attendus = {"interne", "publication"} if nom == "langfuse-web" else {"interne"}
+        assert reseaux == attendus, nom
+    hotes = [h.replace("=", ":") for h in services()["langfuse-web"]["extra_hosts"]]
+    assert hotes == ["langfuse.com:127.0.0.1"]
+    # Sur deux réseaux, le serveur écoute sur toutes ses adresses ; le port, lui, n'est
+    # publié que sur 127.0.0.1 (plus haut).
+    assert services()["langfuse-web"]["environment"]["HOSTNAME"] == "0.0.0.0"
+
+
+def test_l_initialisation_sans_interface_et_l_inscription_coupee():
+    environnement = services()["langfuse-web"]["environment"]
+    assert environnement["NEXTAUTH_URL"] == "http://localhost:3100"
+    assert environnement["AUTH_DISABLE_SIGNUP"] == "true"
+    assert environnement["LANGFUSE_DISABLE_SIGNUP_ONBOARDING"] == "true"
+    assert environnement["LANGFUSE_INIT_PROJECT_NAME"] == "senpai-traces"
+    assert environnement["LANGFUSE_INIT_USER_EMAIL"] == "traces@exemple.invalid"
+    assert "LANGFUSE_INIT_PROJECT_RETENTION" not in environnement
+
+
+def test_chaque_service_ne_redemarre_pas_de_lui_meme():
+    for nom, service in services().items():
+        assert service["restart"] == "no", nom
+
+
+def test_chaque_secret_est_une_reference_obligatoire():
+    """Dans le fichier suivi : une référence `${NOM:?…}`, sans valeur de repli, y
+    compris dans l'adresse de la base et la commande de Redis."""
+    secret = re.compile(r"PASSWORD|SECRET|SALT|ENCRYPTION_KEY|REDIS_AUTH|_KEY$")
+    vus: set[str] = set()
+    for nom, service in brut()["services"].items():
+        for variable, valeur in (service.get("environment") or {}).items():
+            if secret.search(variable) and not variable.endswith("ACCESS_KEY_ID"):
+                assert REFERENCE.fullmatch(str(valeur)), (nom, variable)
+                vus.add(variable)
+    assert {"NEXTAUTH_SECRET", "SALT", "ENCRYPTION_KEY", "POSTGRES_PASSWORD"} <= vus
+    environnement = brut()["services"]["langfuse-worker"]["environment"]
+    assert "${TRACES_POSTGRES_MOT_DE_PASSE:?" in environnement["DATABASE_URL"]
+    assert (
+        "--requirepass ${TRACES_REDIS_MOT_DE_PASSE:?"
+        in brut()["services"]["redis"]["command"]
+    )
+
+
+def test_aucune_valeur_par_defaut_de_l_amont_ne_subsiste():
+    texte = COMPOSE.read_text(encoding="utf-8")
+    for defaut in DEFAUTS_AMONT:
+        assert defaut not in texte, defaut
+    assert ":-" not in "".join(re.findall(r"\$\{[^}]*\}", texte))
+
+
+def test_sans_ses_secrets_le_compose_refuse_de_demarrer():
+    fini = compose_config({})
+    assert fini.returncode != 0
+    assert "required variable" in fini.stderr
+
+
+def test_l_exemple_le_compose_et_le_script_nomment_les_memes_secrets():
+    """Le fichier d'exemple ne porte que des noms : ceux que le Compose exige, ceux que
+    le script écrit."""
+    lignes = noms_de_l_exemple()
+    assert all(re.fullmatch(r"[A-Z_]+=", ligne) for ligne in lignes), lignes
+    exemple = {ligne.removesuffix("=") for ligne in lignes}
+    exiges = set(REFERENCE.findall(COMPOSE.read_text(encoding="utf-8")))
+    ecrits = set(
+        re.findall(r"printf '([A-Z_]+)=%s", SCRIPT.read_text(encoding="utf-8"))
+    )
+    assert exemple == exiges == ecrits
+    assert len(exemple) == 10
+
+
+@pytest.mark.parametrize("fichier", [COMPOSE, EXEMPLE, SCRIPT, MODULE / "README.md"])
+def test_aucun_secret_litteral_dans_les_fichiers_suivis(fichier: Path):
+    """Ligne à ligne, comme le hook : sinon, dans le fichier d'exemple, le nom qui suit
+    `…_MOT_DE_PASSE=` serait pris pour sa valeur."""
+    for ligne in fichier.read_text(encoding="utf-8").splitlines():
+        assert SECRETS.search(ligne) is None, fichier.name
+        assert CLES_LANGFUSE.search(ligne) is None, fichier.name
+
+
+def test_le_env_des_traces_n_est_pas_suivi():
+    fini = subprocess.run(
+        ["git", "check-ignore", "-q", "13_monitorage/traces/.env"], cwd=RACINE
+    )
+    assert fini.returncode == 0
+
+
+def blocs_du_makefile() -> tuple[dict[str, str], dict[str, str]]:
+    """Les variables (avec leurs suites de ligne) et les recettes, par nom."""
+    variables: dict[str, str] = {}
+    recettes: dict[str, str] = {}
+    lignes = (RACINE / "Makefile").read_text(encoding="utf-8").splitlines()
+    i = 0
+    while i < len(lignes):
+        ligne = lignes[i]
+        if m := re.match(r"^([A-Z_]+) [?:]?= ", ligne):
+            bloc = [ligne]
+            while bloc[-1].endswith("\\"):
+                i += 1
+                bloc.append(lignes[i])
+            variables[m.group(1)] = "\n".join(bloc)
+        elif m := re.match(r"^([a-z][a-z0-9-]*):", ligne):
+            bloc = []
+            while i + 1 < len(lignes) and lignes[i + 1].startswith("\t"):
+                i += 1
+                bloc.append(lignes[i])
+            recettes[m.group(1)] = "\n".join(bloc)
+        i += 1
+    return variables, recettes
+
+
+def test_le_compose_des_traces_n_est_lu_que_par_les_cibles_traces():
+    variables, recettes = blocs_du_makefile()
+    assert "13_monitorage/traces/compose.yaml" in variables["TRACES_COMPOSE"]
+    for nom, bloc in variables.items():
+        if nom != "TRACES_COMPOSE":
+            assert "13_monitorage/traces" not in bloc, nom
+            assert "TRACES_COMPOSE" not in bloc, nom
+    assert {"traces", "traces-etat", "traces-arret", "traces-effacer"} <= set(recettes)
+    for cible, recette in recettes.items():
+        if "TRACES_COMPOSE" in recette or "13_monitorage/traces" in recette:
+            assert cible.startswith("traces"), cible
+    for nom in ("APP_COMPOSE", "DEMO_COMPOSE", "MONITORAGE_COMPOSE"):
+        assert nom in variables
+
+
+def test_le_module_15_ne_lit_pas_le_compose_des_traces():
+    lus = [
+        f
+        for dossier in ("15_livraison/src", "15_livraison/cibles")
+        for f in (RACINE / dossier).rglob("*")
+        if f.is_file() and "__pycache__" not in f.parts and ".egg-info" not in str(f)
+    ]
+    assert lus
+    for fichier in lus:
+        texte = fichier.read_text(encoding="utf-8", errors="replace")
+        assert "13_monitorage/traces" not in texte, fichier
+        assert "traces/compose" not in texte, fichier
+
+
+def lancer_script(
+    *arguments: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(SCRIPT), *arguments],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        env={**os.environ, **(env or {})},
+    )
+
+
+def test_les_secrets_sont_generes_une_fois_mode_600_jamais_affiches(tmp_path: Path):
+    fichier = tmp_path / "secrets"
+    premier = lancer_script("secrets", env={"TRACES_ENV": str(fichier)})
+    assert premier.returncode == 0, premier.stderr
+    assert stat.S_IMODE(fichier.stat().st_mode) == 0o600
+    valeurs = dict(
+        ligne.split("=", 1)
+        for ligne in fichier.read_text(encoding="utf-8").splitlines()
+        if ligne and not ligne.startswith("#")
+    )
+    assert set(valeurs) == {ligne.removesuffix("=") for ligne in noms_de_l_exemple()}
+    sorties = premier.stdout + premier.stderr
+    assert not [nom for nom, v in valeurs.items() if v in sorties]
+    uuid = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    assert re.fullmatch(rf"pk-lf-{uuid}", valeurs["LANGFUSE_INIT_PROJECT_PUBLIC_KEY"])
+    assert re.fullmatch(rf"sk-lf-{uuid}", valeurs["LANGFUSE_INIT_PROJECT_SECRET_KEY"])
+    assert re.fullmatch(r"[0-9a-f]{64}", valeurs["TRACES_ENCRYPTION_KEY"])
+    # La règle des mots de passe de Langfuse : lettres, chiffres, un caractère spécial.
+    mot_de_passe = valeurs["LANGFUSE_INIT_USER_PASSWORD"]
+    assert len(mot_de_passe) >= 8
+    assert all(
+        re.search(m, mot_de_passe) for m in (r"[A-Za-z]", r"[0-9]", r"[^A-Za-z0-9]")
+    )
+    # Hexadécimal : sans échappement dans l'adresse de la base.
+    assert re.fullmatch(r"[0-9a-f]{48}", valeurs["TRACES_POSTGRES_MOT_DE_PASSE"])
+    avant = fichier.read_bytes()
+    second = lancer_script("secrets", env={"TRACES_ENV": str(fichier)})
+    assert second.returncode == 0
+    assert "gardé tel quel" in second.stdout
+    assert fichier.read_bytes() == avant
+
+
+def test_effacer_sans_clavier_refuse_et_n_appelle_pas_compose():
+    fini = lancer_script("effacer", "echo", "COMPOSE-APPELE")
+    assert fini.returncode == 1
+    assert "COMPOSE-APPELE" not in fini.stdout
+    assert "confirmation tapée au clavier" in fini.stderr
+
+
+@pytest.mark.parametrize("action", ["lancer", "arreter", "effacer"])
+def test_sans_commande_compose_le_script_refuse(action: str):
+    assert lancer_script(action).returncode == 2
