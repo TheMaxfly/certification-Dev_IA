@@ -205,23 +205,43 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
   ClickHouse, Redis et MinIO — `openssl rand -hex` et les identifiants du noyau. Jamais
   affichés, jamais écrasés : les volumes en dépendent. Les noms sont dans
   `traces/.env.example`. Sans eux, Compose refuse de démarrer. Le secret de la clé de projet est
-  gardé par les hooks (`CONTRIBUTING.md`, « Les secrets »).
+  gardé par les hooks (`CONTRIBUTING.md`, « Les secrets »). **Dans une trace, aucun secret** :
+  seule la clé publique du projet y entre, posée par le client Python dans les métadonnées de
+  chaque observation ; elle ne lit rien (lecture des observations : 401 ou 403 à la clé
+  publique seule, 200 à la paire, mesuré le 2026-12-01 ; README du module 11, « Ce qu'une
+  trace contient »).
 - **Ce qui peut sortir** : rien du worker ni des bases (PostgreSQL, ClickHouse, Redis, MinIO),
   sur un réseau interne, sans sortie, jamais publiés. Le web y est aussi, et seul sur un second
-  réseau, pour publier 3100 : celui-là garde une sortie. Ses envois connus sont coupés — la
-  télémétrie (`TELEMETRY_ENABLED` à `false`, posée aussi sur le worker), et la vérification de
-  version de l'interface, qui interroge `langfuse.com` sans réglage pour l'éteindre : ce nom
-  est renvoyé sur le conteneur lui-même. Inscription coupée ; images tirées de `docker.io`. Le
-  navigateur qui ouvre l'interface charge, lui, quelques ressources ailleurs (un badge, les
-  vidéos d'accueil).
+  réseau, pour publier 3100 : depuis le 2026-12-01, ce réseau est **sans masquage d'adresse**
+  (`com.docker.network.bridge.enable_ip_masquerade: "false"`). Le port publié répond sur
+  127.0.0.1, mais une connexion du web vers l'extérieur part sous l'adresse privée du conteneur
+  et reste sans réponse : essayé ce jour-là, `1.1.1.1:80` et `9.9.9.9:443` sans réponse en 8 s
+  depuis le web, alors que l'hôte joint le premier. Ses envois connus restent coupés en plus —
+  la télémétrie (`TELEMETRY_ENABLED` à `false`, posée aussi sur le worker), et la vérification
+  de version de l'interface, qui interroge `langfuse.com` sans réglage pour l'éteindre : ce nom
+  est renvoyé sur le conteneur lui-même. Inscription coupée ; images tirées de `docker.io`.
+  **Ce qui n'est pas coupé** : la résolution de noms (le DNS de Docker répond depuis l'hôte :
+  un nom se résout, la connexion échoue) ; et le navigateur qui ouvre l'interface charge, lui,
+  quelques ressources ailleurs (un badge, les vidéos d'accueil).
 - **Versions**, toutes épinglées par étiquette et empreinte : Langfuse `4.90.0` (web, worker),
   ClickHouse `26.3.62.3`, MinIO (image Chainguard, publiée sous `latest` seulement :
   l'empreinte fixe l'image), Redis `7.4.12`, PostgreSQL `17.12`. Client Python compatible :
   `langfuse` 5.x, qui demande un serveur 4.59.0 au moins (documentation de Langfuse, « SDK
   overview », lue le 2026-11-30).
-- **Conservation** : les traces restent sur les volumes du projet `traces`, hors sauvegardes,
-  jusqu'à la clôture du projet, puis `make traces-effacer`. La purge par durée de Langfuse est
-  sous licence : elle n'est pas employée.
+- **Conservation** : le traitement est **en place depuis le 2026-12-01** (premières traces
+  réelles, la mesure de l'étape 7 : 29 traces, dont 3 d'essai). Les traces restent sur les
+  volumes du projet `traces`, hors sauvegardes, jusqu'à l'oral de janvier 2027 et la clôture
+  du projet, puis `make traces-effacer`. La purge par durée de Langfuse est sous licence : elle
+  n'est pas employée.
+- **La mesure du 2026-12-01** (préproduction, profil `mistral-large-2512`, 26 questions du jeu
+  gelé ; passage A traces éteintes, B allumées ; 0,098411 $ en tout) : B a laissé 26 traces, une
+  par question, jetons et coût égaux à ceux du banc ; A, aucune. Le traçage ajoute 1,5 ms à la
+  médiane de la latence hors fournisseur par requête (108,3 → 109,8 ms) ; Langfuse passe
+  d'environ 2,39 à 2,63 Gio de mémoire et ses volumes de 148 à 267 Mo ; les 26 traces sont
+  écrites 0,17 s avant la fin du banc. N'a pas de trace : une requête refusée avant la route
+  (401, 413, 422 de forme, 429). Les résultats complets, la trace qui a servi au diagnostic et
+  les commandes pour rejouer la mesure (le passage B par `traces.sh avec-traces`, ci-dessous)
+  sont dans le README du module 11, « La mesure du 2026-12-01 ».
 - **Avant `make verify-poste`** : `make traces-arret`. Il exige 6,9 Go de mémoire disponible pour
   le service d'embedding et l'API ; Langfuse levé en prend sa part.
 - **Mémoire et place, mesurées le 2026-12-01** sur le poste (16 cœurs, 15 Gio de mémoire vive),
@@ -241,10 +261,24 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
   `essai-installation` au contenu inventé, une étape de recherche et une de génération, envoyée
   par le client Python (`langfuse` 5.2.0, dans un environnement temporaire) vers
   `http://127.0.0.1:3100`, puis relue par l'API publique (`/api/public/v2/observations`, toutes
-  les observations du projet) ; une ligne JSON de comptes, code 0 si le projet porte cette trace
-  et ses deux étapes. Les clés du projet sont lues dans le `.env` par le script, exportées vers
-  le seul script d'essai, jamais affichées ; une adresse non locale est refusée.
+  les observations du projet) ; une ligne JSON de comptes. Code 0 quand **sa** trace, reconnue par
+  son identifiant, est relue complète (sa racine et ses deux étapes), quel que soit le nombre
+  d'autres traces du projet, que la ligne rend comme un compte ; l'essai attend cette trace-là,
+  deux minutes au plus, puis code 1. Les clés du projet sont lues dans le `.env` par le script,
+  exportées vers le seul script d'essai, jamais affichées ; une adresse non locale est refusée.
   `--sans-relecture` envoie seulement : Langfuse arrêté, le client doit rendre la main.
+- **Allumer les traces pour une commande** : `bash 13_monitorage/traces/traces.sh avec-traces
+  <commande…>`. La commande reçoit, pour elle seule, `API_MODELE_TRACES=1`,
+  `LANGFUSE_BASE_URL=http://127.0.0.1:3100` et la paire de clés du projet sous les noms du client
+  (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`), lue dans le `.env` des traces — rien d'autre de
+  ce fichier, rien d'exporté dans le shell appelant (sous-shell), rien d'affiché ;
+  `LANGFUSE_DEBUG` est retirée ; le code de sortie est celui de la commande. Refus (code 1) sans
+  le `.env` des traces ou sans la paire de clés, (code 2) sans commande. **L'interrupteur et les
+  clés ne s'écrivent jamais dans `11_api_modele/.env`** : ce fichier sert aussi à la production,
+  où les traces ne sont jamais allumées. Pour le banc de la réponse, depuis `11_api_modele/` :
+  `bash ../13_monitorage/traces/traces.sh avec-traces uv run --env-file .env --extra traces
+  python -m api_modele.banc_reponse …` — `uv run --env-file` n'écrase pas une variable déjà
+  présente dans le processus.
 
 ## Licences
 

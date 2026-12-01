@@ -8,6 +8,8 @@ passées par l'environnement ; le `.env` des traces n'est jamais lu. Le script d
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
 import re
 import stat
@@ -150,10 +152,16 @@ def test_la_passerelle_ia_est_absente():
 
 def test_le_worker_et_les_bases_sans_sortie_le_web_seul_sur_la_publication():
     """Le worker et les bases sur le réseau interne seul : aucune sortie. Le web y est
-    aussi, et seul sur le réseau de publication, qui garde une sortie : sa télémétrie
-    est coupée (plus haut) et sa vérification de version renvoyée sur lui-même."""
+    aussi, et seul sur le réseau de publication, qui publie 3100 sans masquage
+    d'adresse : une connexion du web vers l'extérieur reste sans réponse (essayé le
+    2026-12-01, E3 étape 7, spec 03). Sa télémétrie reste coupée (plus haut) et sa
+    vérification de version renvoyée sur lui-même."""
     assert resolu()["networks"]["interne"]["internal"] is True
-    assert not resolu()["networks"]["publication"].get("internal")
+    publication = resolu()["networks"]["publication"]
+    assert not publication.get("internal")
+    assert publication["driver_opts"] == {
+        "com.docker.network.bridge.enable_ip_masquerade": "false"
+    }
     for nom, service in services().items():
         reseaux = set(service["networks"])
         attendus = {"interne", "publication"} if nom == "langfuse-web" else {"interne"}
@@ -443,3 +451,240 @@ def test_l_essai_ne_porte_rien_du_projet():
     for motif in ("api_modele", "apimanga", "bench.", "eval_", "jeu", "psycopg"):
         assert motif not in texte, motif
     assert texte.count("inventé") >= 4
+
+
+class Horloge:
+    """Le temps du script d'essai, avancé par ses seules attentes."""
+
+    def __init__(self) -> None:
+        self.instant = 0.0
+
+    def monotonic(self) -> float:
+        return self.instant
+
+    def sleep(self, secondes: float) -> None:
+        self.instant += secondes
+
+
+def charger_essai() -> Any:
+    """Le script d'essai, chargé comme un module : sans son client ni httpx, que les
+    doublures remplacent."""
+    spec = importlib.util.spec_from_file_location("essai_trace_double", ESSAI)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def trace_complete(trace: str) -> list[dict[str, Any]]:
+    """Les trois observations d'une trace d'essai : sa racine et ses deux étapes."""
+    racine = f"{trace}-racine"
+    return [
+        {"traceId": trace, "name": "essai-installation", "type": "SPAN"},
+        {
+            "traceId": trace,
+            "name": "recherche",
+            "parentObservationId": racine,
+            "type": "RETRIEVER",
+        },
+        {
+            "traceId": trace,
+            "name": "generation",
+            "parentObservationId": racine,
+            "type": "GENERATION",
+        },
+    ]
+
+
+def essai_sur_doublures(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    lectures: list[list[dict[str, Any]]],
+) -> tuple[int, dict[str, Any], int]:
+    """L'essai, la trace envoyée nommée `envoyee` ; chaque relecture rend la lecture
+    suivante, la dernière ensuite. Rend le code, la ligne JSON, le nombre de
+    lectures."""
+    essai = charger_essai()
+    monkeypatch.setenv("LANGFUSE_BASE_URL", "http://127.0.0.1:3100")
+    monkeypatch.setenv("LANGFUSE_INIT_PROJECT_PUBLIC_KEY", "factice-publique")
+    monkeypatch.setenv("LANGFUSE_INIT_PROJECT_SECRET_KEY", "factice-secrete")
+    faites: list[int] = []
+
+    def observations(base: str, publique: str, secrete: str) -> list[dict[str, Any]]:
+        faites.append(1)
+        return lectures[min(len(faites), len(lectures)) - 1]
+
+    monkeypatch.setattr(essai, "envoyer", lambda base, pub, sec: ("envoyee", 0.01))
+    monkeypatch.setattr(essai, "observations", observations)
+    monkeypatch.setattr(essai, "time", Horloge())
+    code = essai.principal([])
+    return code, json.loads(capsys.readouterr().out), len(faites)
+
+
+def test_l_essai_tient_sur_un_projet_qui_porte_d_autres_traces(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """Sa trace relue complète suffit ; les autres sont comptées, non exigées
+    absentes."""
+    projet = trace_complete("ancienne") + trace_complete("envoyee")
+    code, ligne, _ = essai_sur_doublures(monkeypatch, capsys, [projet])
+    assert code == 0
+    assert ligne["tenu"] is True
+    assert ligne["traces_du_projet"] == 2
+    assert ligne["observations"] == 3
+    assert ligne["racine"] == ["essai-installation"]
+    assert ligne["etapes"] == ["generation", "recherche"]
+
+
+def test_l_essai_attend_sa_trace_et_non_trois_observations(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """Les trois observations d'une autre trace ne l'arrêtent pas : il attend la sienne,
+    jusqu'à ce qu'elle soit complète."""
+    ancienne = trace_complete("ancienne")
+    envoyee = trace_complete("envoyee")
+    lectures = [ancienne, ancienne + envoyee[:2], ancienne + envoyee]
+    code, ligne, faites = essai_sur_doublures(monkeypatch, capsys, lectures)
+    assert (code, ligne["tenu"], faites) == (0, True, 3)
+    assert ligne["traces_du_projet"] == 2
+
+
+@pytest.mark.parametrize("envoyee", [[], trace_complete("envoyee")[:2]])
+def test_l_essai_echoue_si_sa_trace_n_est_pas_relue_complete_dans_le_delai(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    envoyee: list[dict[str, Any]],
+):
+    """Absente, ou sans l'une de ses étapes, au bout de l'attente : code 1."""
+    projet = trace_complete("ancienne") + envoyee
+    code, ligne, faites = essai_sur_doublures(monkeypatch, capsys, [projet])
+    assert code == 1
+    assert ligne["tenu"] is False
+    assert ligne["relecture_s"] > charger_essai().ATTENTE_RELECTURE_S
+    assert ligne["traces_du_projet"] == (2 if envoyee else 1)
+    assert ligne["observations"] == len(envoyee)
+    assert faites > 1
+
+
+#: Les quatre variables que reçoit la commande lancée par `avec-traces`.
+VARIABLES_TRACES = (
+    "API_MODELE_TRACES",
+    "LANGFUSE_BASE_URL",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+)
+#: La commande qui écrit l'environnement qu'elle reçoit dans un fichier.
+NOTER_ENVIRONNEMENT = (
+    "import json, os, sys; "
+    "json.dump(dict(os.environ), open(sys.argv[1], 'w', encoding='utf-8'))"
+)
+
+
+def env_des_traces_factice(chemin: Path) -> dict[str, str]:
+    """Un .env des traces aux valeurs factices, sous les noms de l'exemple."""
+    valeurs = factices()
+    lignes = ["# factice"] + [f"{nom}={valeur}" for nom, valeur in valeurs.items()]
+    chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    chemin.chmod(0o600)
+    return valeurs
+
+
+def test_avec_traces_passe_les_quatre_variables_a_la_seule_commande(tmp_path: Path):
+    """L'interrupteur, l'adresse locale et la paire de clés sous les noms du client :
+    rien d'autre du .env, même un nom que l'appelant exportait déjà ; rien d'affiché."""
+    secrets_ = tmp_path / "secrets"
+    valeurs = env_des_traces_factice(secrets_)
+    note = tmp_path / "environnement.json"
+    fini = lancer_script(
+        "avec-traces",
+        sys.executable,
+        "-I",
+        "-c",
+        NOTER_ENVIRONNEMENT,
+        str(note),
+        env={
+            "TRACES_ENV": str(secrets_),
+            "TRACES_REDIS_MOT_DE_PASSE": "exporte-par-l-appelant",
+            "LANGFUSE_DEBUG": "1",
+        },
+    )
+    assert fini.returncode == 0, fini.stderr
+    recu = json.loads(note.read_text(encoding="utf-8"))
+    assert recu["API_MODELE_TRACES"] == "1"
+    assert recu["LANGFUSE_BASE_URL"] == "http://127.0.0.1:3100"
+    assert recu["LANGFUSE_PUBLIC_KEY"] == valeurs["LANGFUSE_INIT_PROJECT_PUBLIC_KEY"]
+    assert recu["LANGFUSE_SECRET_KEY"] == valeurs["LANGFUSE_INIT_PROJECT_SECRET_KEY"]
+    assert not sorted(set(valeurs) & set(recu))
+    assert "LANGFUSE_DEBUG" not in recu
+    sorties = fini.stdout + fini.stderr
+    assert not [nom for nom, valeur in valeurs.items() if valeur in sorties]
+
+
+@pytest.mark.parametrize("forme", ["bash", "."])
+def test_avec_traces_ne_laisse_rien_dans_le_shell_appelant(tmp_path: Path, forme: str):
+    """Lancé ou lu par le shell appelant : le sous-shell garde tout pour lui."""
+    secrets_ = tmp_path / "secrets"
+    valeurs = env_des_traces_factice(secrets_)
+    noms = " ".join([*VARIABLES_TRACES, *valeurs])
+    fini = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'{forme} "$1" avec-traces true || exit 9; '
+            f'for v in {noms}; do printf "%s=%s\\n" "$v" "${{!v-absente}}"; done',
+            "appelant",
+            str(SCRIPT),
+        ],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": os.environ.get("HOME", ""),
+            "TRACES_ENV": str(secrets_),
+        },
+    )
+    assert fini.returncode == 0, fini.stderr
+    lignes = fini.stdout.splitlines()
+    assert len(lignes) == len(VARIABLES_TRACES) + len(valeurs)
+    assert [ligne for ligne in lignes if not ligne.endswith("=absente")] == []
+
+
+def test_avec_traces_rend_le_code_de_la_commande(tmp_path: Path):
+    """Les codes du banc (2 refusé, 3 interrompu, 4 non enregistré) restent lisibles."""
+    secrets_ = tmp_path / "secrets"
+    env_des_traces_factice(secrets_)
+    fini = lancer_script(
+        "avec-traces", "bash", "-c", "exit 3", env={"TRACES_ENV": str(secrets_)}
+    )
+    assert fini.returncode == 3
+
+
+def test_avec_traces_refuse_sans_le_env_des_traces(tmp_path: Path):
+    fini = lancer_script(
+        "avec-traces",
+        "echo",
+        "COMMANDE-LANCEE",
+        env={"TRACES_ENV": str(tmp_path / "absent")},
+    )
+    assert fini.returncode == 1
+    assert "COMMANDE-LANCEE" not in fini.stdout
+    assert "make traces" in fini.stderr
+
+
+def test_avec_traces_refuse_sans_la_paire_de_cles(tmp_path: Path):
+    secrets_ = tmp_path / "secrets"
+    secrets_.write_text("TRACES_SALT=factice\n", encoding="utf-8")
+    fini = lancer_script(
+        "avec-traces", "echo", "COMMANDE-LANCEE", env={"TRACES_ENV": str(secrets_)}
+    )
+    assert fini.returncode == 1
+    assert "COMMANDE-LANCEE" not in fini.stdout
+    assert "paire de clés" in fini.stderr
+
+
+def test_avec_traces_refuse_sans_commande(tmp_path: Path):
+    secrets_ = tmp_path / "secrets"
+    env_des_traces_factice(secrets_)
+    fini = lancer_script("avec-traces", env={"TRACES_ENV": str(secrets_)})
+    assert fini.returncode == 2
+    assert "la commande manque" in fini.stderr

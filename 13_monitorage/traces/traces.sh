@@ -8,7 +8,13 @@
 #
 # Usage direct : traces.sh secrets | etat | lancer|arreter|effacer <commande compose…>
 #                traces.sh essai [--sans-relecture]   la trace d'essai, au contenu inventé
+#                traces.sh avec-traces <commande…>    la commande, traces allumées pour elle
 # (la commande Compose est celle du Makefile, TRACES_COMPOSE).
+#
+# avec-traces : l'interrupteur et la paire de clés passent par le processus, jamais par
+# un fichier — le .env de l'API sert aussi à la production, où les traces ne sont jamais
+# allumées. La commande reçoit API_MODELE_TRACES=1, LANGFUSE_BASE_URL (l'adresse locale)
+# et la paire de clés du projet sous les noms du client ; rien d'autre du .env des traces.
 #
 # Les secrets sont écrits dans le .env de ce dossier (ignoré par git, mode 600), une fois :
 # jamais affichés, jamais passés en argument d'un programme (printf est interne au shell),
@@ -175,6 +181,31 @@ essai() {  # la trace d'essai : les deux clés du projet, exportées vers le seu
   )
 }
 
+avec_traces() {  # la commande donnée, traces allumées pour elle seule (sous-shell)
+  [ "$#" -gt 0 ] || { echo "avec-traces : la commande manque." >&2; return 2; }
+  [ -r "$ENV" ] || { echo "Pas de $ENV : lancer d'abord make traces." >&2; return 1; }
+  (
+    # shellcheck disable=SC1090  # le .env des traces, généré par secrets()
+    . "$ENV"
+    if [ -z "${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:-}" ] ||
+      [ -z "${LANGFUSE_INIT_PROJECT_SECRET_KEY:-}" ]; then
+      echo "avec-traces : la paire de clés du projet manque dans $ENV ; rien n'est lancé." >&2
+      exit 1
+    fi
+    # Aucun nom du .env n'est transmis tel quel, même déjà exporté par l'appelant.
+    while IFS='=' read -r nom _; do
+      case "$nom" in '' | \#*) ;; *) export -n "$nom" ;; esac
+    done <"$ENV"
+    export API_MODELE_TRACES=1
+    export LANGFUSE_BASE_URL="$INTERFACE"
+    export LANGFUSE_PUBLIC_KEY="$LANGFUSE_INIT_PROJECT_PUBLIC_KEY"
+    export LANGFUSE_SECRET_KEY="$LANGFUSE_INIT_PROJECT_SECRET_KEY"
+    # Posée, elle ferait écrire au client son propre journal (README du module 11).
+    unset LANGFUSE_DEBUG
+    exec "$@"
+  )
+}
+
 action="${1:-}"
 shift || true
 case "$action" in
@@ -184,8 +215,9 @@ case "$action" in
   arreter) arreter "$@" ;;
   effacer) effacer "$@" ;;
   essai) essai "$@" ;;
+  avec-traces) avec_traces "$@" ;;
   *)
-    echo "Usage : traces.sh secrets|etat|essai|lancer|arreter|effacer <commande compose…>" >&2
+    echo "Usage : traces.sh secrets|etat|essai|avec-traces|lancer|arreter|effacer <commande…>" >&2
     exit 2
     ;;
 esac
