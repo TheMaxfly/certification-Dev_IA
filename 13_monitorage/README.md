@@ -224,7 +224,19 @@ make traces-effacer  # supprime les volumes, après une confirmation tapée au c
   sous licence : elle n'est pas employée.
 - **Avant `make verify-poste`** : `make traces-arret`. Il exige 6,9 Go de mémoire disponible pour
   le service d'embedding et l'API ; Langfuse levé en prend sa part.
-- **Mémoire** : mesurée sur le poste avant tout usage ; le tableau s'écrit ici après la mesure.
+- **Mémoire et place, mesurées le 2026-12-01** sur le poste (16 cœurs, 15 Gio de mémoire vive),
+  Langfuse 4.90.0, images épinglées ci-dessus :
+
+  | Relevé | Valeur |
+  |---|---|
+  | Images à tirer | 954 Mo compressés, 47 s ; environ 4,2 Go sur disque |
+  | Premier démarrage (`make traces`, secrets générés compris) | 41 s jusqu'à l'interface |
+  | Au repos, 5 minutes après le démarrage | web 751 Mio, worker 881 Mio, ClickHouse 408 Mio, MinIO 64 Mio, PostgreSQL 50 Mio, Redis 7 Mio — environ 2,2 Gio |
+  | Deux minutes après une trace | environ 2,4 Gio (ClickHouse 588 Mio) |
+  | Mémoire disponible prise, au repos | environ 1,4 Go |
+  | Le service d'embedding et l'API à côté (`python -m api_modele.memoire`, Langfuse levé) | tenu : 7,6 Go disponibles pour 6,9 exigés — poste débarrassé de ses applications inutiles ; 6,7 Go disponibles avant même Langfuse quelques heures plus tôt |
+  | Volumes après une trace | environ 174 Mo |
+  | Client Python, Langfuse arrêté | rend la main en 3 s : deux avertissements de connexion, aucune erreur |
 - **Essai d'installation** : `bash 13_monitorage/traces/traces.sh essai`. Une trace
   `essai-installation` au contenu inventé, une étape de recherche et une de génération, envoyée
   par le client Python (`langfuse` 5.2.0, dans un environnement temporaire) vers
