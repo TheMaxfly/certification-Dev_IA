@@ -1418,6 +1418,12 @@ qui est conservé par le projet », « rien, sauf lors d'une mesure tracée, hor
   de l'API a changé sous la version 1.5.0. `livrer construire` le refuse (code 20). Passer
   en 1.5.1 avant tout `construire`. Ne jamais employer `RECONSTRUIRE=1` sur
   `api-modele:1.5.0` : il réécrirait l'image que sert `e5-incident`.
+  - Ne pas déployer `e3-traces` avant le passage en 1.5.1. `deployer` vérifie seulement
+    qu'une image `api-modele:1.5.0` existe : il lèverait l'ancienne image sous le nom
+    `e3-traces`, sans le signaler.
+  - Le passage en 1.5.1 ne suffira peut-être pas : `construire` compare aussi les images du
+    catalogue et de l'application. Non essayé. À traiter dans la spec qui montera la
+    version, sans `RECONSTRUIRE=1`, ces images étant servies par `e5-incident`.
 - **`/metrics` dans le Compose** : vu de l'hôte, le client n'est pas le bouclage du
   conteneur. Admettre le réseau de Prometheus par `API_MODELE_METRIQUES_RESEAUX`.
 - **La documentation interactive** sert Swagger UI 5.33.1 depuis l'API : les deux
