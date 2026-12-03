@@ -1,0 +1,7 @@
+id = "MOD-06"
+origine = "Schémas, spec 04 (2026-11-29) — l'étiquette d'une clé étrangère redevient une constante : `1,1` côté référencé pour sept colonnes qui acceptent le vide, dont trois en contiennent (juillet à novembre 2026)"
+fichier = "docs/modeles/generer_diagrammes.py"
+avant = '''cardinalite_cible="1,1" if tout_non_nul else "0,1",'''
+apres = '''cardinalite_cible="1,1",'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

@@ -1,0 +1,7 @@
+id = "MOD-04"
+origine = "Schémas, spec 01 bis (2026-11-28) — l'étiquette posée au premier candidat sans éviter ce qu'elle touche : deux étiquettes se recouvriraient sans que rien ne le dise"
+fichier = "docs/modeles/layout.py"
+avant = '''places[i] = choisi or candidats[0]'''
+apres = '''places[i] = candidats[0]'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

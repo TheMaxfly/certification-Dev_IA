@@ -21,11 +21,14 @@ et le constat.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,7 +49,9 @@ from fastapi import FastAPI
 from psycopg import conninfo
 
 from application.app import creer_application
+from application.base import Base, BaseIndisponible
 from application.config import FICHIER_REGLAGES, Reglages, charger
+from application.metriques import Metriques
 
 #: La période de l'essai : assez courte pour ne rien attendre, assez longue pour qu'une
 #: passe (quelques millisecondes ici) s'y termine.
@@ -102,12 +107,14 @@ def attendre_deux_passes(app: FastAPI) -> int:
 
 class Relais:
     """Un relais TCP du bouclage vers la base jetable : coupé, le port ne répond plus
-    (connexion refusée) ; rétabli, sur le même port, il relaie de nouveau."""
+    (connexion refusée) et chaque connexion ouverte est arrêtée, comme un serveur
+    arrêté ferme les siennes ; rétabli, sur le même port, il relaie de nouveau."""
 
     def __init__(self, hote: str, port: int) -> None:
         self._cible = (hote, port)
         self._verrou = threading.Lock()
         self._ouvertes: list[socket.socket] = []
+        self._fils: list[threading.Thread] = []
         self._ecoute: socket.socket | None = None
         self.port = 0
         self.retablir()
@@ -120,16 +127,38 @@ class Relais:
         ecoute.settimeout(0.02)
         self.port = ecoute.getsockname()[1]
         self._ecoute = ecoute
-        threading.Thread(target=self._accepter, args=(ecoute,), daemon=True).start()
+        self._lancer(self._accepter, ecoute)
 
     def couper(self) -> None:
+        """Coupe pour de bon (dette 1). `close()` seul ne fermait rien : les fils de
+        pompage, bloqués en lecture, gardaient les prises ouvertes, et une requête en
+        vol n'avait ni réponse ni fin de connexion. Arrêtée dans les deux sens, la
+        prise réveille ses fils et le client voit la connexion fermée."""
         ecoute, self._ecoute = self._ecoute, None
         if ecoute is not None:
             ecoute.close()
         with self._verrou:
             for prise in self._ouvertes:
+                with suppress(OSError):
+                    prise.shutdown(socket.SHUT_RDWR)
                 prise.close()
             self._ouvertes.clear()
+
+    def fils_vivants(self, delai_s: float) -> list[str]:
+        """Les fils du relais (écoute, pompage) encore vivants après au plus
+        `delai_s` : leurs noms."""
+        limite = time.monotonic() + delai_s
+        with self._verrou:
+            fils = list(self._fils)
+        for fil in fils:
+            fil.join(max(0.0, limite - time.monotonic()))
+        return [fil.name for fil in fils if fil.is_alive()]
+
+    def _lancer(self, cible: Callable[..., None], *arguments: object) -> None:
+        fil = threading.Thread(target=cible, args=arguments, daemon=True)
+        with self._verrou:
+            self._fils.append(fil)
+        fil.start()
 
     def _accepter(self, ecoute: socket.socket) -> None:
         while self._ecoute is ecoute:
@@ -147,11 +176,13 @@ class Relais:
             client.settimeout(None)
             amont.settimeout(None)
             with self._verrou:
+                if self._ecoute is not ecoute:  # coupé pendant l'ouverture
+                    client.close()
+                    amont.close()
+                    return
                 self._ouvertes += [client, amont]
             for source, puits in ((client, amont), (amont, client)):
-                threading.Thread(
-                    target=self._pomper, args=(source, puits), daemon=True
-                ).start()
+                self._lancer(self._pomper, source, puits)
 
     @staticmethod
     def _pomper(source: socket.socket, puits: socket.socket) -> None:
@@ -219,6 +250,89 @@ def test_la_base_arretee_puis_revenue_se_voit_sans_requete(
             f"base revenue, aucune requête : la jauge dit {constate!r} après"
             f" {passes} passe(s), attendu 'ok'"
         )
+
+
+#: La requête en vol de la reproduction (dette 1) : une attente côté base, plus longue
+#: que le temps de couper le relais pendant qu'elle dure.
+ATTENTE_EN_VOL_S = 1.0
+#: La borne de l'échec d'une requête en vol coupée par le relais, écrite avant la
+#: mesure : une base arrêtée ferme ses connexions aussitôt ; l'échéance des tests
+#: voisins est de 3 s, le défaut mesuré avant la correction du relais, de 8 s.
+BORNE_COUPURE_S = 1.0
+
+
+def attendre_requete_active(dsn_admin: str) -> None:
+    """Rend la main quand l'attente de l'application est en cours sur le serveur."""
+    debut = time.monotonic()
+    with psycopg.connect(dsn_admin, autocommit=True) as cx:
+        while time.monotonic() - debut < ECHEANCE_S:
+            ligne = cx.execute(
+                "SELECT count(*) FROM pg_stat_activity"
+                " WHERE datname = current_database() AND state = 'active'"
+                " AND application_name = 'application' AND query LIKE %s",
+                ("SELECT pg_sleep%",),
+            ).fetchone()
+            if ligne is not None and ligne[0] == 1:
+                return
+            time.sleep(0.005)
+    pytest.fail("la requête en vol n'a jamais été vue active sur le serveur")
+
+
+def test_la_coupure_d_une_requete_en_vol_se_voit_dans_la_borne(
+    reglages: Reglages,
+    base: str,
+    relais: tuple[Relais, str],
+    caplog: pytest.LogCaptureFixture,
+    request: pytest.FixtureRequest,
+):
+    """Le cas que la sonde rencontre au hasard (dette 1) : `couper()` tombe pendant une
+    requête de la base de l'application. Forcé ici : une attente côté base, vue active
+    sur le serveur, puis la coupure. Une base arrêtée ferme ses connexions : la requête
+    échoue (`BaseIndisponible`) dans la borne, et aucun fil du relais ne survit.
+
+    Avant la correction du relais (1er décembre 2026) : aucune issue en 3 s, la tâche
+    annulée au bout de 8,00 s, et psycopg journalisait l'annulation refusée puis la
+    connexion fermée sans fin de requête — l'échec intermittent du test de la base."""
+    coupe, dsn = relais
+
+    async def jouer() -> tuple[str, float, list[str]]:
+        cible = Base(dsn, reglages.comptes.delai_base_s, Metriques())
+
+        async def requete() -> None:
+            async with cible.transaction() as cx:
+                await cx.execute("SELECT pg_sleep(%s)", (ATTENTE_EN_VOL_S,))
+
+        tache = asyncio.create_task(requete())
+        await asyncio.to_thread(attendre_requete_active, base)
+        coupe.couper()
+        debut = time.monotonic()
+        # Les fils sont comptés dès la coupure, sans attendre que le client ferme sa
+        # connexion : c'est le relais qui doit les terminer, pas le client.
+        fils = asyncio.create_task(
+            asyncio.to_thread(coupe.fils_vivants, BORNE_COUPURE_S)
+        )
+        try:
+            await asyncio.wait_for(tache, BORNE_COUPURE_S)
+            issue = "aucune erreur"
+        except BaseIndisponible:
+            issue = "BaseIndisponible"
+        except TimeoutError:
+            issue = "aucune issue dans la borne, tâche annulée"
+        return issue, time.monotonic() - debut, await fils
+
+    with caplog.at_level(logging.WARNING, logger="psycopg"):
+        issue, duree, vivants = asyncio.run(jouer())
+    # La durée, au junit : relevée sur les passages répétés du fichier.
+    request.node.user_properties.append(("duree_coupure_s", f"{duree:.4f}"))
+    vu = [r.getMessage() for r in caplog.records if r.name == "psycopg"]
+    assert issue == "BaseIndisponible" and duree <= BORNE_COUPURE_S, (
+        f"requête en vol, relais coupé : {issue} après {duree:.2f} s, au-delà de la"
+        f" borne de {BORNE_COUPURE_S} s (une base arrêtée ferme ses connexions"
+        f" aussitôt) ; psycopg : {vu}"
+    )
+    assert not vivants, (
+        f"fils du relais encore vivants {BORNE_COUPURE_S} s après couper() : {vivants}"
+    )
 
 
 def test_le_catalogue_arrete_puis_revenu_se_voit_sans_requete(

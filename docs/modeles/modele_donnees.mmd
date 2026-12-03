@@ -1,27 +1,31 @@
-%% MPD coeur — version Mermaid (SECONDAIRE).
-%% La mise en page est AUTOMATIQUE ici : Mermaid place les entites
-%% lui-meme, sans respecter la disposition en moyeu. La reference
+%% MPD cœur — version Mermaid (SECONDAIRE).
+%% La mise en page est AUTOMATIQUE ici : Mermaid place les entités
+%% lui-même, sans respecter la disposition en moyeu. La référence
 %% opposable reste modele_donnees.drawio (planche 1).
-%% Genere par docs/modeles/generer_diagrammes.py depuis schema.json.
+%% Généré par docs/modeles/generer_diagrammes.py depuis schema.json.
 erDiagram
-    genre_ref ||--o{ genre_mapping : code
-    genre_ref ||--o{ genre_ref : parent
+    characters ||--o{ character_descriptions : character_uid
+    characters ||--o{ character_forms : character_uid
+    characters ||--o{ character_work : character_uid
+    genre_ref |o--o{ genre_mapping : code
+    genre_ref |o--o{ genre_ref : parent
     kitsu_series_core ||--o{ kitsu_series_authors : kitsu_id
     kitsu_series_core ||--o{ kitsu_weekly_snapshot : kitsu_id
     ms_series_enriched ||--o{ llm_avis : series_id
     ms_series_enriched ||--o{ ms_formes : series_id
     ms_series_enriched ||--o{ ms_kitsu_ambiguous : series_id
     ms_series_enriched ||--o{ ms_kitsu_map : series_id
-    ms_series_enriched ||--o{ ms_reviews_all : series_id
-    ms_volumes_enriched ||--o{ ms_reviews_all : volume_url
-    work_identity ||--o{ ms_series_enriched : work_uid
-    ms_series_enriched ||--o{ ms_volumes_enriched : series_id
-    work_identity ||--o{ volume_identity : work_uid
+    ms_series_enriched |o--o{ ms_reviews_all : series_id
+    ms_volumes_enriched |o--o{ ms_reviews_all : volume_url
+    work_identity |o--o{ ms_series_enriched : work_uid
+    ms_series_enriched |o--o{ ms_volumes_enriched : series_id
+    work_identity |o--o{ volume_identity : work_uid
     wd_pivot ||--o{ wd_auteurs : qid
     wd_pivot ||--o{ wd_formes : qid
     ms_series_enriched |o..o{ match_decision : series_id
     wd_pivot |o..o{ match_decision : wikidata_qid
     match_decision |o..o{ v_match_current : vue_sur
+    ms_series_enriched |o..o{ character_work : oeuvre_id__manga_sanctuary
     work_identity {
         bigint work_uid PK
         int series_id
@@ -102,7 +106,7 @@ erDiagram
         int series_year
         jsonb series_other_titles
         jsonb series_genres
-        jsonb series_tags
+        jsonb series_genres_enriched
         bigint work_uid FK
     }
     ms_kitsu_map {
@@ -247,4 +251,39 @@ erDiagram
         text code FK
         text statut
         text note
+    }
+    characters {
+        bigint character_uid PK
+        text source
+        text source_id
+        text slug
+        text canonical_name
+        text mal_id
+        timestamptz source_created_at
+        timestamptz source_updated_at
+        timestamptz loaded_at
+    }
+    character_forms {
+        bigint forme_id PK
+        bigint character_uid FK
+        text forme
+        text forme_norm
+        text forme_type
+        text source
+    }
+    character_work {
+        bigint lien_id PK
+        bigint character_uid FK
+        text oeuvre_source
+        text oeuvre_id
+        text role_source
+        text source
+    }
+    character_descriptions {
+        bigint description_id PK
+        bigint character_uid FK
+        text source
+        text lang
+        text texte
+        text licence
     }

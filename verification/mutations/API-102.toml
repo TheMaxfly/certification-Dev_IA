@@ -1,0 +1,9 @@
+id = "API-102"
+origine = "E3 étape 7, spec 02 (2026-12-01) — l'interrupteur des traces ignoré : éteintes, l'API ouvrirait quand même le client (importation, fils, connexions)"
+fichier = "11_api_modele/src/api_modele/traces.py"
+avant = '''    if not reglages.actives:
+        return SANS_TRACES'''
+apres = '''    if False:
+        return SANS_TRACES'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_traces_route.py", "-k", "eteintes_rien_n_est_importe"]

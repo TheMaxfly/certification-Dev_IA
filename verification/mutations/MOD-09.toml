@@ -1,0 +1,7 @@
+id = "MOD-09"
+origine = "Schémas, spec 05 (2026-11-29) — le texte des figures d'impression réduit sous 7 points à la largeur d'impression : la figure du rapport ne se lirait plus une fois imprimée"
+fichier = "docs/modeles/generer_impression.py"
+avant = '''TAILLE = 11  # tout le texte des figures'''
+apres = '''TAILLE = 9  # tout le texte des figures'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

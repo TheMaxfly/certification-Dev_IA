@@ -1,0 +1,10 @@
+id = "MOD-01"
+origine = "Schémas, spec 01 (2026-11-28) — une table des personnages retirée de la planche du cœur sans être déclarée exclue : le périmètre redeviendrait implicite, comme de septembre à novembre"
+fichier = "docs/modeles/generer_diagrammes.py"
+avant = '''        "manga.characters",
+        "manga.character_forms",
+'''
+apres = '''        "manga.characters",
+'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

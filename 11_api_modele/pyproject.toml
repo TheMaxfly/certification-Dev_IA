@@ -30,6 +30,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Le client des traces par requête (E3, étape 7), à la version relevée en spec 01 : un
+# extra, que l'image n'installe pas (l'API n'installe que ce qu'elle exécute, et la
+# production n'exécute jamais les traces). Le réglage `[traces]` allumé sans lui : refus
+# de démarrer.
+traces = [
+    "langfuse==5.2.0",
+]
 dev = [
     # La version du verrou (dépendance d'openapi-spec-validator), déclarée parce que
     # les tests valident les réponses contre le contrat (tests/test_contrat_codes.py).
@@ -40,6 +47,8 @@ dev = [
     # La version du verrou (dépendance de jsonschema-path), déclarée parce que les tests
     # lisent le Compose du module (tests/test_conteneurs.py).
     "pyyaml==6.0.3",
+    # Les tests des traces exercent le client réel, sur des doublures (aucun réseau).
+    "api-modele[traces]",
 ]
 
 [tool.setuptools]

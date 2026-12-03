@@ -1,0 +1,7 @@
+id = "MOD-03"
+origine = "Schémas, spec 01 bis (2026-11-28) — le SVG retrace un lien sans ses ancres ni son décalage : la planche dessinerait une traversée que le rapport de contrôle dit absente (juillet à novembre 2026)"
+fichier = "docs/modeles/generer_diagrammes.py"
+avant = '''points = route(boites[lien.source], boites[lien.cible], lien)'''
+apres = '''points = route(boites[lien.source], boites[lien.cible])'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "docs/modeles/tester_modeles.py"]

@@ -1,0 +1,9 @@
+id = "API-103"
+origine = "E3 étape 7, spec 02 (2026-12-01) — l'exception du traçage propagée à la route : une panne de l'enveloppe ferait échouer la réponse"
+fichier = "11_api_modele/src/api_modele/traces.py"
+avant = '''        except Exception:  # le traçage ne fait jamais échouer une réponse
+            self.traces.signaler("enveloppe")'''
+apres = '''        except Exception:  # le traçage ne fait jamais échouer une réponse
+            raise'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_traces_route.py", "-k", "erreur_de_l_enveloppe"]

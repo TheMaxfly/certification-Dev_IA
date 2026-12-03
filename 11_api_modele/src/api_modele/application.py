@@ -37,10 +37,11 @@ from api_modele import (
     pseudonymes,
     recherche,
     service,
+    traces,
 )
 from api_modele import reponse as route_reponse
 from api_modele.classement import Classeur
-from api_modele.configuration import Borne, Reglages
+from api_modele.configuration import Borne, Reglages, ReglagesTraces
 from api_modele.debit import Limiteur
 from api_modele.enveloppe import Enveloppe
 from api_modele.erreurs import Erreur, ErreurApi
@@ -207,12 +208,16 @@ def creer_application(
     horloge: Callable[[], float] = time.monotonic,
     environ: Mapping[str, str] | None = None,
     homonymes: Path = pseudonymes.FICHIER_HOMONYMES,
+    ouvrir_traces: Callable[
+        [ReglagesTraces, Mapping[str, str]], traces.Traces
+    ] = traces.ouvrir,
 ) -> FastAPI:
     """L'application, prête à démarrer ; rien n'est ouvert avant son cycle de vie.
 
     `environ` : où la couche des fournisseurs lit les clés au moment de l'appel
     (l'environnement du processus par défaut) ; `homonymes` : la liste des
-    homonymes admis (celle de l'étape 1 par défaut)."""
+    homonymes admis (celle de l'étape 1 par défaut) ; `ouvrir_traces` : ce qui
+    ouvre les traces par requête (les tests y passent une doublure de Langfuse)."""
     metriques = Metriques()
     contexte: dict[str, object] = {}
 
@@ -241,6 +246,13 @@ def creer_application(
                 await fournisseurs.demarrer()
             except ErreurFournisseur as exc:
                 raise demarrage.DemarrageRefuse(exc.message) from exc
+            env = os.environ if environ is None else environ
+            try:
+                traces_ = ouvrir_traces(reglages.traces, env)
+            except Exception as exc:  # le client des traces n'a pas pu être créé
+                raise demarrage.DemarrageRefuse(
+                    f"traces : client non créé ({type(exc).__name__})"
+                ) from exc
         except demarrage.DemarrageRefuse as exc:
             journal.evenement("demarrage_refuse", {"raison": str(exc)}, 40)
             pool.close()
@@ -258,6 +270,7 @@ def creer_application(
             limiteur_verification=Limiteur(VERIFICATIONS_PAR_MINUTE, horloge),
             fournisseurs=fournisseurs,
             pseudonymes=noms,
+            traces=traces_,
         )
         contexte.update(corpus_id=encodage.corpus_id, encodage_id=encodage.encodage_id)
         metriques.encodage.labels(
@@ -279,6 +292,8 @@ def creer_application(
                 # Des nombres seulement : jamais un nom.
                 "pseudonymes": noms.nb_noms,
                 "homonymes_admis": noms.nb_admis,
+                # L'état seul : ni l'adresse ni une clé des traces.
+                "traces": "actives" if reglages.traces.actives else "inactives",
             },
         )
         try:
@@ -286,6 +301,7 @@ def creer_application(
         finally:
             pool.close()
             await fournisseurs.fermer()
+            traces_.fermer()  # la file des traces, vidée, au plus la borne
             journal.evenement("arret", {})
 
     app = FastAPI(
@@ -370,9 +386,26 @@ def creer_application(
         # Des nombres et des codes : jamais un texte (journal de la requête).
         suivi: dict[str, object] = {}
         request.state.reponse = suivi
-        return await route_reponse.repondre(
-            etat, corps, erreurs.identifiant(request), debut, suivi
+        identifiant = erreurs.identifiant(request)
+        # La trace par requête : jamais le libellé d'identité ; éteinte, rien.
+        trace = etat.traces.requete(
+            identifiant=identifiant,
+            question=corps.question,
+            mode=corps.mode,
+            reglages=request.state.reglages,
         )
+        try:
+            reponse = await route_reponse.repondre(
+                etat, corps, identifiant, debut, suivi, trace
+            )
+        except ErreurApi as exc:
+            trace.fermer_en_erreur(exc.statut, exc.code, exc.details, suivi)
+            raise
+        except BaseException:
+            trace.fermer_en_erreur(500, "erreur_interne", None, suivi)
+            raise
+        trace.fermer(reponse)
+        return reponse
 
     @app.get(
         f"{prefixe}/sante",

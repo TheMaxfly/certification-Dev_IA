@@ -1,0 +1,9 @@
+id = "API-105"
+origine = "E3 étape 7, spec 02 (2026-12-01) — les journaux du client des traces non captés : Langfuse injoignable, ses messages sortiraient en clair (adresse, chemin) sur la sortie d'erreur du service"
+fichier = "11_api_modele/src/api_modele/traces.py"
+avant = '''        j.handlers[:] = [capteur]
+        j.setLevel(logging.WARNING)
+        j.propagate = False'''
+apres = '''        pass'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_traces_route.py", "-k", "restent_du_json"]

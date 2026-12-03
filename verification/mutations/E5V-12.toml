@@ -1,0 +1,9 @@
+id = "E5V-12"
+origine = "E5, dette 1 (2026-12-01) — le relais du test ferme ses prises sans les arrêter : une requête en vol n'a ni réponse ni fin de connexion, et l'échec ne se voit pas dans la borne (8,00 s avant la correction)"
+fichier = "12_application/tests/test_sonde_incident.py"
+avant = '''                with suppress(OSError):
+                    prise.shutdown(socket.SHUT_RDWR)
+                prise.close()'''
+apres = '''                prise.close()'''
+dossier = "12_application"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_sonde_incident.py", "-k", "requete_en_vol"]

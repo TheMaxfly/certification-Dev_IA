@@ -16,6 +16,7 @@ from api_modele.fournisseurs import Fournisseurs
 from api_modele.metriques import Metriques
 from api_modele.pseudonymes import Pseudonymes
 from api_modele.service import ClientService
+from api_modele.traces import Traces
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,8 @@ class EtatApi:
     limiteur_verification: Limiteur
     fournisseurs: Fournisseurs
     pseudonymes: Pseudonymes
+    #: Les traces par requête (E3, étape 7) : éteintes, elles ne font rien.
+    traces: Traces
 
 
 def etat_de(request: Request) -> EtatApi:

@@ -85,6 +85,7 @@ from api_modele.modeles import (
     SortieReformulation,
     Tour,
 )
+from api_modele.traces import SANS_TRACE, Trace
 
 INVITES = RACINE_MODULE / "config" / "invites"
 INVITE_REPONSE = (INVITES / "reponse.md").read_text(encoding="utf-8").strip()
@@ -248,6 +249,25 @@ def sortie_invalide(
     )
 
 
+#: Les contrôles de sens de `controler`, et ceux du complément
+#: (`controler_complement`, puis `complement.fautif`), dans l'ordre où la route les
+#: joue : la trace dit le verdict de chacun (`api_modele.traces`).
+CONTROLES_DE_SENS = (
+    "serie_inconnue",
+    "fragment_inconnu",
+    "refus_incoherent",
+    "pseudonyme",
+    "disponibilite",
+    "demographie",
+)
+CONTROLES_DU_COMPLEMENT = (
+    "complement_pseudonyme",
+    "complement_disponibilite",
+    "complement_metadonnee",
+    "complement_marque",
+)
+
+
 def controler(
     etat: EtatApi, modele: SortieModele, series: list[Serie], question: str
 ) -> list[SerieCitee]:
@@ -288,14 +308,16 @@ def controler(
 
 class Deroulement:
     """Ce qu'une requête de réponse a fait : ses appels, ses latences, ses traces
-    (`suivi`, recopié dans la ligne de journal de la requête)."""
+    (`suivi`, recopié dans la ligne de journal de la requête). `trace` : la trace par
+    requête (Langfuse), qui ne fait rien quand les traces sont éteintes."""
 
-    def __init__(self, suivi: dict[str, object]) -> None:
+    def __init__(self, suivi: dict[str, object], trace: Trace = SANS_TRACE) -> None:
         self.sorties: list[tuple[Role, Sortie]] = []
         self.traces: list[AppelModele] = []
         self.latence_reformulation: float | None = None
         self.latence_modele: float | None = None
         self.suivi = suivi
+        self.trace = trace
 
     def noter_sortie(self, role: Role, s: Sortie) -> None:
         self.sorties.append((role, s))
@@ -372,20 +394,26 @@ async def appeler(
     refus de débit, un seul nouvel essai, le refus tracé dans `appels`."""
     couche = etat.fournisseurs
     arguments = (profil.nom, identifiant, role, messages, demandes, schema, mode)
+    deroulement.trace.debut_appel(role, messages, profil.modele)
     debut = time.perf_counter()
     try:
         sortie = await couche.appeler(*arguments)
     except ErreurFournisseur as exc:
+        latence_echec = round((time.perf_counter() - debut) * 1000, 1)
+        deroulement.trace.echec_appel(exc.code, latence_echec)
         attente = attente_de_debit(exc)
         if attente is None:
             raise erreur_api(exc) from exc
         latence_refus = round((time.perf_counter() - debut) * 1000, 1)
         deroulement.noter_refus_de_debit(role, latence_refus)
         await dormir(attente)
+        deroulement.trace.debut_appel(role, messages, profil.modele)
         debut = time.perf_counter()
         try:
             sortie = await couche.appeler(*arguments)
         except ErreurFournisseur as seconde:
+            latence_echec = round((time.perf_counter() - debut) * 1000, 1)
+            deroulement.trace.echec_appel(seconde.code, latence_echec)
             raise erreur_api(seconde) from seconde
     latence = round((time.perf_counter() - debut) * 1000, 1)
     if role == "reformulation":
@@ -393,6 +421,7 @@ async def appeler(
     else:
         deroulement.latence_modele = latence
     deroulement.noter_sortie(role, sortie)
+    deroulement.trace.fin_appel(sortie)
     return sortie
 
 
@@ -458,16 +487,20 @@ async def reformuler(
         deroulement,
         corps.mode,
     )
+    deroulement.trace.controles("reformulation", ("schema",))
     try:
         question = SortieReformulation.model_validate_json(sortie.texte).question
     except ValidationError:
         raise sortie_invalide(etat, "schema", "reformulation") from None
     if len(question) > REFORMULATION_MAX:
         deroulement.suivi["reformulation"] = "ignoree"
+        deroulement.trace.reformulation_ignoree("trop_longue")
         return None, "trop_longue"
+    deroulement.trace.controles("reformulation", ("pseudonyme",))
     if etat.pseudonymes.fautifs(question, [], corps.question):
         raise sortie_invalide(etat, "pseudonyme", "reformulation")
     deroulement.suivi["reformulation"] = "faite"
+    deroulement.trace.reformulee(question)
     return question, None
 
 
@@ -535,8 +568,9 @@ async def repondre(
     identifiant: str,
     debut: float,
     suivi: dict[str, object],
+    trace: Trace = SANS_TRACE,
 ) -> Reponse:
-    deroulement = Deroulement(suivi)
+    deroulement = Deroulement(suivi, trace)
     suivi["nb_tours_historique"] = len(corps.historique)
     suivi["taille_historique"] = sum(len(t.contenu) for t in corps.historique)
     profil = choisir_profil(etat, corps)
@@ -552,6 +586,7 @@ async def repondre(
         etat, profil, corps, identifiant, deroulement
     )
     question = reformulee or corps.question
+    trace.debut_recherche(question)
     debut_recherche = time.perf_counter()
     resultat: Resultat = await run_in_threadpool(
         recherche.rechercher,
@@ -567,6 +602,7 @@ async def repondre(
     )
     latence_recherche = round((time.perf_counter() - debut_recherche) * 1000, 1)
     series = resultat.series
+    trace.fin_recherche(series, latence_recherche)
 
     refus, texte = True, PHRASE_AUCUN_PASSAGE
     motif: MotifRefus | None = "aucun_passage"
@@ -591,18 +627,24 @@ async def repondre(
             corps.mode,
         )
         lecteur = SortieModeleEnrichi if enrichi else SortieModele
+        trace.controles("reponse", ("schema",))
         try:
             modele = lecteur.model_validate_json(sortie.texte)
         except ValidationError:
             raise sortie_invalide(etat, "schema", "reponse") from None
+        if not avec_passages:
+            trace.controles("reponse", ("refus_incoherent",))
         if not avec_passages and not (
             modele.refus
             and modele.motif_refus == "aucun_passage"
             and not modele.series_citees
         ):
             raise sortie_invalide(etat, "refus_incoherent", "reponse")
+        trace.controles("reponse", CONTROLES_DE_SENS)
         citees = controler(etat, modele, series, corps.question)
         if isinstance(modele, SortieModeleEnrichi):
+            if (modele.complement or "").strip():  # vide : rien n'est contrôlé
+                trace.controles("reponse", CONTROLES_DU_COMPLEMENT)
             ajout = await controler_complement(etat, modele, series, corps.question)
         refus, motif = modele.refus, modele.motif_refus
         texte = titrer(modele.reponse, series)

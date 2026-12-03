@@ -20,4 +20,7 @@ estimé avant le premier appel, puis le coût réel cumulé après chaque appel,
 plafond `COUT_PLAFOND_RUN`.
 
 Aucun test n'appelle un fournisseur : tout appel réel passe par ce banc, à la main.
+
+Traces par requête (E3, étape 7) : `API_MODELE_TRACES` vrai, le banc trace chaque appel
+de la route comme l'API, et vide la file des traces avant de se terminer.
 """
