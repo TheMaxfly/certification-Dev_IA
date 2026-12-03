@@ -1414,6 +1414,10 @@ qui est conservé par le projet », « rien, sauf lors d'une mesure tracée, hor
   redémarrage ; un pseudonyme nouveau n'est connu qu'au redémarrage.
 - **Mémoire** : 1,5 à 1,8 Go au chargement, 0,5 Go ensuite. Avec le service, 6,9 Go
   disponibles sont exigés par `verify-poste`.
+- **Dette — la version de l'image, à `e3-traces`.** À `e3-traces`, le contenu de l'image
+  de l'API a changé sous la version 1.5.0. `livrer construire` le refuse (code 20). Passer
+  en 1.5.1 avant tout `construire`. Ne jamais employer `RECONSTRUIRE=1` sur
+  `api-modele:1.5.0` : il réécrirait l'image que sert `e5-incident`.
 - **`/metrics` dans le Compose** : vu de l'hôte, le client n'est pas le bouclage du
   conteneur. Admettre le réseau de Prometheus par `API_MODELE_METRIQUES_RESEAUX`.
 - **La documentation interactive** sert Swagger UI 5.33.1 depuis l'API : les deux
