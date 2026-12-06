@@ -15,6 +15,7 @@ from conftest import (
     DEPUIS,
     E3,
     E4,
+    IMAGE_TEI_CPU,
     RELEVE_AVANT,
     SERVIES,
     Bouclage,
@@ -574,3 +575,42 @@ def test_l_autre_cible_est_lue_avec_le_meme_hote(o: Outils, poste: Poste, monkey
     with pytest.raises(Arret, match="la cible production tourne"):
         deployer.deployer(o, "staging", hote="serveur")
     assert lues == [("staging", "serveur"), ("production", "serveur")]
+
+
+def test_deployer_sur_l_hote_serveur(o: Outils, poste: Poste):
+    """0.2.0 : les cinq fichiers, en dernier ceux de l'hôte ; la santé attend l'image
+    processeur et `unless-stopped` ; le journal dit l'hôte."""
+    poste.apres_up = dict(SERVIES[E4], embedding=IMAGE_TEI_CPU.split("@")[0])
+    poste.politiques = dict.fromkeys(SERVIES[E4], "unless-stopped")
+    assert deployer.deployer(o, "production", hote="serveur") == Code.OK
+    (up,) = composes(poste)
+    fichiers = [up[i + 1] for i, x in enumerate(up) if x == "-f"]
+    assert fichiers == [
+        str(o.racine / f)
+        for f in (
+            "11_api_modele/docker-compose.yml",
+            "12_application/compose.yaml",
+            "13_monitorage/compose.yaml",
+            "11_api_modele/compose.cpu.yml",
+            "15_livraison/hotes/serveur.compose.yaml",
+        )
+    ]
+    texte = (o.journal / journaux(o)[0]).read_text(encoding="utf-8")
+    assert "| Hôte | `serveur` — compose.cpu.yml, serveur.compose.yaml |" in texte
+    assert "**santé verte**" in texte
+    assert (
+        "| pile | politique de redémarrage | unless-stopped | 4/4 conformes | tenu |"
+        in texte
+    )
+    assert f"| embedding | image servie | {IMAGE_TEI_CPU} |" in texte
+    # Arrêter : le même hôte, les mêmes fichiers.
+    assert deployer.arreter(o, "production", hote="serveur") == Code.OK
+    down = composes(poste)[-1]
+    assert down[-2:] == ("down", "--remove-orphans")
+    assert [down[i + 1] for i, x in enumerate(down) if x == "-f"] == fichiers
+
+
+def test_le_poste_apres_un_essai_du_serveur_est_rouge(o: Outils, poste: Poste):
+    """Une pile laissée en `unless-stopped` : la santé du poste le voit."""
+    poste.politiques = dict.fromkeys(SERVIES[E4], "unless-stopped")
+    assert deployer.verifier_sante(o, "production") == Code.SANTE_ROUGE

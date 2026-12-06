@@ -8,7 +8,8 @@ modifié hors des journaux est refusé, nommé.
 
 LE PROFIL D'HÔTE SUR LES VRAIS FICHIERS (0.2.0) : le fichier d'hôte du serveur nomme
 exactement les services des Compose des modules 11, 12 et 13, et ne porte que la
-politique de redémarrage.
+politique de redémarrage ; les valeurs attendues de la santé (image d'embedding,
+politique de redémarrage) se lisent sur les vrais fichiers, `!reset` compris.
 """
 
 from __future__ import annotations
@@ -33,8 +34,15 @@ from conftest import (
 )
 from outils_essai import DEPOT
 
-from livraison import deployer, lecture_compose
-from livraison.cibles import COMPOSE_11, COMPOSE_12, COMPOSE_13, COMPOSE_SERVEUR
+from livraison import deployer, lecture_compose, sante
+from livraison.cibles import (
+    COMPOSE_11,
+    COMPOSE_12,
+    COMPOSE_13,
+    COMPOSE_CPU,
+    COMPOSE_SERVEUR,
+)
+from livraison.cibles import lire as lire_cible
 from livraison.codes import Arret, Code
 from livraison.journal import EN_TETE_INDEX
 from livraison.outils import Commande, Outils, Sortie, lancer_reel
@@ -228,3 +236,53 @@ def test_12_le_fichier_d_hote_ne_porte_que_la_politique_de_redemarrage():
         assert re.fullmatch(ENTREE_HOTE, ligne)
     valeurs = lecture_compose.services(texte).values()
     assert list(valeurs) and all(v == {"restart": "unless-stopped"} for v in valeurs)
+
+
+def arbre_de_travail(o: Outils) -> Outils:
+    """`git show <réf>:<chemin>` rendu par les vrais fichiers de l'arbre du dépôt."""
+
+    def lanceur(c: Commande) -> Sortie:
+        if c.argv[:2] == ("git", "show"):
+            chemin = DEPOT / c.argv[2].partition(":")[2]
+            if chemin.is_file():
+                return Sortie(0, chemin.read_text(encoding="utf-8"))
+            return Sortie(128)
+        raise AssertionError(f"commande inattendue : {c.argv}")
+
+    return replace(o, lanceur=lanceur)
+
+
+@pytest.mark.parametrize(
+    ("hote", "image", "politique"),
+    [
+        ("poste", ":86-1.9.4@sha256:bee0bdb887096229", "no"),
+        ("serveur", ":cpu-1.9.4@sha256:2538ea1c9640d376", "unless-stopped"),
+    ],
+)
+@pytest.mark.parametrize("nom", ["staging", "production"])
+def test_13_les_valeurs_attendues_lues_sur_les_vrais_fichiers(
+    o: Outils, nom: str, hote: str, image: str, politique: str
+):
+    """`compose.cpu.yml` porte `!reset` : la lecture le tolère ; la dernière valeur
+    l'emporte (l'image processeur, puis la politique du fichier d'hôte)."""
+    at = sante.attendus(arbre_de_travail(o), "HEAD", lire_cible(nom, hote=hote))
+    assert at.image_embedding is not None
+    assert at.image_embedding.startswith(
+        "ghcr.io/huggingface/text-embeddings-inference" + image
+    )
+    assert re.fullmatch(r".+@sha256:[0-9a-f]{64}", at.image_embedding)
+    assert dict(at.redemarrage) == dict.fromkeys(
+        (
+            "embedding",
+            "api",
+            "catalogue",
+            "application",
+            "prometheus",
+            "grafana",
+            "node-exporter",
+            "sonde",
+        ),
+        politique,
+    )
+    cpu = lecture_compose.services(lu(COMPOSE_CPU))
+    assert cpu["embedding"]["deploy"] is None  # `!reset {}` : remis au défaut

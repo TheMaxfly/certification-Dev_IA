@@ -12,6 +12,9 @@ from conftest import (
     DEPUIS,
     E3,
     E4,
+    IMAGE_TEI,
+    IMAGE_TEI_CPU,
+    IMAGE_TEI_SERVIE,
     JAMAIS,
     JOBS,
     RELEVE_AVANT,
@@ -468,3 +471,136 @@ def test_prometheus_muet_apres_le_lever_est_un_manque_sans_attente(
     bouclage.reponses[CIBLES] = (0, "")
     p, notes = prometheus(o)
     assert not p.tenu and p.constate == "0/0 up" and notes == []
+
+
+# --------------------------------------------------------------------------- #
+#  0.2.0 : l'image du service d'embedding, la politique de redémarrage
+# --------------------------------------------------------------------------- #
+
+EMBEDDING = "embedding · image servie"
+REDEMARRAGE = "pile · politique de redémarrage"
+
+
+def controle_de(c: list[sante.Controle], objet: str) -> sante.Controle:
+    (x,) = [x for x in c if f"{x.service} · {x.objet}" == objet]
+    return x
+
+
+@pytest.mark.parametrize(
+    ("servie", "tenu"),
+    [
+        (IMAGE_TEI_SERVIE, True),  # la forme du poste : sans empreinte
+        (IMAGE_TEI, True),  # avec l'empreinte attendue
+        (IMAGE_TEI_SERVIE + "@sha256:" + "0" * 64, False),  # une autre empreinte
+        (IMAGE_TEI_CPU.split("@")[0], False),  # l'image processeur, sur le poste
+        ("ghcr.io/huggingface/text-embeddings-inference:86-1.9.3", False),
+        (None, False),  # aucun conteneur
+    ],
+)
+def test_8_l_image_d_embedding_juge_depot_etiquette_et_empreinte(
+    o: Outils, poste: Poste, servie, tenu
+):
+    if servie is None:
+        poste.en_marche["api-modele"].pop("embedding")
+    else:
+        poste.en_marche["api-modele"]["embedding"] = servie
+    c = verifier(o)
+    x = controle_de(c, EMBEDDING)
+    assert x.attendu == IMAGE_TEI and x.tenu is tenu
+    assert sante.verte(c) is tenu
+    assert (EMBEDDING in manques(c)) is not tenu
+
+
+def test_8_sur_le_serveur_l_image_attendue_est_celle_du_mode_processeur(
+    o: Outils, poste: Poste
+):
+    """La dernière valeur l'emporte : `compose.cpu.yml` passe après le Compose du 11."""
+    cible = cibles.lire(PRODUCTION, hote="serveur")
+    at = sante.attendus(o, E4, cible)
+    assert at.image_embedding == IMAGE_TEI_CPU
+    poste.en_marche["api-modele"]["embedding"] = IMAGE_TEI_CPU.split("@")[0]
+    assert controle_de(sante.verifier(o, cible, at), EMBEDDING).tenu
+    poste.en_marche["api-modele"]["embedding"] = IMAGE_TEI_SERVIE
+    assert not controle_de(sante.verifier(o, cible, at), EMBEDDING).tenu
+
+
+def test_9_une_politique_de_redemarrage_en_ecart_fait_echouer(o: Outils, poste: Poste):
+    x = controle_de(verifier(o), REDEMARRAGE)
+    assert x.tenu and (x.attendu, x.constate) == ("no", "4/4 conformes")
+    # Une pile laissée en `unless-stopped` après un essai du serveur sur le poste.
+    poste.politiques = {"api": "unless-stopped"}
+    c = verifier(o)
+    x = controle_de(c, REDEMARRAGE)
+    assert not x.tenu and not sante.verte(c)
+    assert x.constate == "3/4 conformes (api:unless-stopped)"
+    # Un service sans conteneur est en écart, nommé.
+    poste.politiques = {}
+    poste.en_marche["api-modele"].pop("catalogue")
+    x = controle_de(verifier(o), REDEMARRAGE)
+    assert not x.tenu and "catalogue:absent" in x.constate
+
+
+def test_9_sur_le_serveur_unless_stopped_partout(o: Outils, poste: Poste):
+    cible = cibles.lire(PRODUCTION, hote="serveur")
+    at = sante.attendus(o, E4, cible)
+    assert dict(at.redemarrage) == dict.fromkeys(
+        ("embedding", "api", "catalogue", "application"), "unless-stopped"
+    )
+    poste.politiques = dict(at.redemarrage)
+    assert controle_de(sante.verifier(o, cible, at), REDEMARRAGE).tenu
+    poste.politiques["sonde"] = "no"  # un conteneur hors des attendus : ignoré
+    poste.politiques["embedding"] = "no"
+    x = controle_de(sante.verifier(o, cible, at), REDEMARRAGE)
+    assert not x.tenu and x.constate == "3/4 conformes (embedding:no)"
+
+
+def test_9_une_politique_vide_se_lit_no_et_docker_muet_est_un_refus(
+    o: Outils, poste: Poste
+):
+    from livraison.codes import Arret
+    from livraison.outils import Sortie
+
+    appel = Poste.__call__
+
+    def vide(c):
+        if c.argv[:2] == ("docker", "inspect"):
+            return Sortie(0, "".join(f"{s}\t\n" for s in SERVIES[E4]))
+        return appel(poste, c)
+
+    o.lanceur = vide
+    assert sante.politiques(o, "api-modele") == dict.fromkeys(SERVIES[E4], "no")
+    assert sante.politiques(o, "projet-vide") == {}
+    o.lanceur = lambda c: Sortie(1, "", "refus")
+    with pytest.raises(Arret, match="docker ne répond pas"):
+        sante.politiques(o, "api-modele")
+
+    def inspect_muet(c):
+        if c.argv[:2] == ("docker", "inspect"):
+            return Sortie(1, "", "refus")
+        return appel(poste, c)
+
+    o.lanceur = inspect_muet
+    with pytest.raises(Arret, match="docker ne répond pas"):
+        sante.politiques(o, "api-modele")
+
+
+def test_un_compose_de_la_cible_absent_a_la_reference_est_un_refus(
+    o: Outils, poste: Poste
+):
+    from livraison.codes import Arret, Code
+
+    del poste.fichiers[E4]["13_monitorage/compose.yaml"]
+    with pytest.raises(Arret, match="13_monitorage/compose.yaml absent") as e:
+        verifier(o)
+    assert e.value.code == Code.PREREQUIS
+
+
+def test_sans_image_ni_service_lus_les_deux_controles_manquent():
+    at = sante.Attendus("x", {}, False, frozenset(), None, {})
+    assert not sante.controle_image_embedding(at, IMAGE_TEI_SERVIE).tenu
+    x = sante.controle_redemarrage(at, {"api": "no"})
+    assert not x.tenu and (x.attendu, x.constate) == ("—", "0/0 conformes")
+    mixte = sante.Attendus("x", {}, False, frozenset(), None, {"a": "no", "b": "x"})
+    assert sante.controle_redemarrage(mixte, {"a": "no", "b": "x"}).attendu == (
+        "a:no, b:x"
+    )
