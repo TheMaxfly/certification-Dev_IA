@@ -1,0 +1,21 @@
+# Le profil d'hôte `serveur` de `livrer` (module 15, 0.2.0) : `--hote serveur`, ou
+# LIVRER_HOTE=serveur.
+#
+# Passé EN DERNIER à `docker compose -f`, après les Compose des modules 11, 12 et 13 puis
+# le mode processeur du 11 (compose.cpu.yml) : il l'emporte sur eux. Placé avant ceux du
+# 12 et du 13, il serait sans effet sur leurs services.
+#
+# Il ne porte QUE la politique de redémarrage, pour les huit services de la pile : un
+# serveur relance la pile après un redémarrage de la machine. Ni image, ni variable, ni
+# port, ni volume : ce que l'étiquette décrit est ce qui tourne. Un test vérifie qu'il
+# nomme exactement les services des trois Compose, et rien d'autre que cette politique.
+
+services:
+  embedding:     { restart: unless-stopped }
+  api:           { restart: unless-stopped }
+  catalogue:     { restart: unless-stopped }
+  application:   { restart: unless-stopped }
+  prometheus:    { restart: unless-stopped }
+  grafana:       { restart: unless-stopped }
+  node-exporter: { restart: unless-stopped }
+  sonde:         { restart: unless-stopped }

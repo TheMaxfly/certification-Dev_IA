@@ -559,3 +559,18 @@ def test_docker_qui_ne_dit_pas_ce_qui_reste(o: Outils, poste: Poste):
     o.lanceur = muet
     with pytest.raises(Arret, match="docker ne répond pas"):
         deployer.restes(o, "api-modele")
+
+
+def test_l_autre_cible_est_lue_avec_le_meme_hote(o: Outils, poste: Poste, monkeypatch):
+    """0.2.0 : `exiger_autre_arretee` lit l'autre cible sur le même hôte."""
+    lues: list[tuple[str, str]] = []
+    lire = deployer.cibles.lire
+
+    def espion(nom, dossier=None, hote="poste"):
+        lues.append((nom, hote))
+        return lire(nom, dossier, hote)
+
+    monkeypatch.setattr(deployer.cibles, "lire", espion)
+    with pytest.raises(Arret, match="la cible production tourne"):
+        deployer.deployer(o, "staging", hote="serveur")
+    assert lues == [("staging", "serveur"), ("production", "serveur")]

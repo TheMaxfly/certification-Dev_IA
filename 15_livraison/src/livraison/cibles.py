@@ -17,10 +17,18 @@ CE QUE LE FICHIER NE PEUT PAS SURCHARGER : le contenu d'un fichier de mots de pa
 monté. Pour le staging, l'API lit la base de préproduction avec le fichier de la chaîne,
 dont le chemin vient de `PREPROD_PGPASS_CONTENEUR` (variable du terminal, fichier jamais
 ouvert) et entre par l'environnement du processus (`API_MODELE_PGPASS`).
+
+L'HÔTE EST DISTINCT DE LA CIBLE (0.2.0) : la cible dit quoi déployer, l'hôte sur quel
+matériel. `poste` (le défaut) n'ajoute aucun fichier ; `serveur` ajoute le mode
+processeur du 11 puis son fichier d'hôte versionné (`hotes/serveur.compose.yaml`, la
+politique de redémarrage), **après** les Compose des modules 11, 12 et 13 : le dernier
+fichier l'emporte. L'hôte vient de `--hote`, sinon de `LIVRER_HOTE`, sinon `poste` ;
+`lire` le valide.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +40,15 @@ DOSSIER_CIBLES = RACINE_MODULE / "cibles"
 COMPOSE_11 = "11_api_modele/docker-compose.yml"
 COMPOSE_12 = "12_application/compose.yaml"
 COMPOSE_13 = "13_monitorage/compose.yaml"
+COMPOSE_CPU = "11_api_modele/compose.cpu.yml"
+COMPOSE_SERVEUR = "15_livraison/hotes/serveur.compose.yaml"
+#: L'hôte → les fichiers Compose qu'il ajoute, en dernier et dans cet ordre.
+HOTES: dict[str, tuple[str, ...]] = {
+    "poste": (),
+    "serveur": (COMPOSE_CPU, COMPOSE_SERVEUR),
+}
+HOTE_DEFAUT = "poste"
+VARIABLE_HOTE = "LIVRER_HOTE"
 ENV_MODULES = ("11_api_modele/.env", "12_application/.env", "02_api_manga/.env")
 ENV_13 = "13_monitorage/.env"
 VARIABLE_PGPASS_PREPROD = "PREPROD_PGPASS_CONTENEUR"
@@ -77,6 +94,7 @@ class Cible:
     port_catalogue: int
     avec_monitorage: bool
     compose: tuple[str, ...]
+    hote: str
 
     @property
     def autre(self) -> str:
@@ -102,10 +120,22 @@ def valeurs(texte: str) -> dict[str, str]:
     return lu
 
 
-def lire(nom: str, dossier: Path | None = None) -> Cible:
-    """La cible `nom`, lue et contrôlée ; sinon refus."""
+def hote_choisi(option: str | None, environ: Mapping[str, str]) -> str:
+    """L'hôte : l'option, sinon `LIVRER_HOTE`, sinon `poste`. Non validé ici : `lire`
+    le valide, d'où qu'il vienne (une valeur par défaut d'`argparse` échappe à
+    `choices`)."""
+    return option or environ.get(VARIABLE_HOTE) or HOTE_DEFAUT
+
+
+def lire(nom: str, dossier: Path | None = None, hote: str = HOTE_DEFAUT) -> Cible:
+    """La cible `nom` sur l'hôte `hote`, lue et contrôlée ; sinon refus."""
     if nom not in NOMS:
         raise Arret(Code.PREREQUIS, f"cible {nom!r} : {' ou '.join(NOMS)} seulement")
+    if hote not in HOTES:
+        raise Arret(
+            Code.PREREQUIS,
+            f"hôte {hote!r} : {' ou '.join(HOTES)} seulement (--hote, {VARIABLE_HOTE})",
+        )
     fichier = (dossier or DOSSIER_CIBLES) / f"{nom}.env"
     if not fichier.is_file():
         raise Arret(Code.PREREQUIS, f"fichier de cible absent : cibles/{nom}.env")
@@ -147,6 +177,12 @@ def lire(nom: str, dossier: Path | None = None) -> Cible:
     except ValueError as exc:
         raise Arret(Code.PREREQUIS, f"cibles/{nom}.env : port illisible") from exc
     monitorage = v["LIVRER_MONITORAGE"] == "oui"
+    if HOTES[hote] and not monitorage:
+        raise Arret(
+            Code.PREREQUIS,
+            f"hôte {hote} : la cible {nom} doit lever le monitorage"
+            " (LIVRER_MONITORAGE=oui) — le fichier d'hôte nomme les services du 13",
+        )
     return Cible(
         nom=nom,
         projet=v["COMPOSE_PROJECT_NAME"],
@@ -156,7 +192,13 @@ def lire(nom: str, dossier: Path | None = None) -> Cible:
         port_application=ports[0],
         port_catalogue=ports[1],
         avec_monitorage=monitorage,
-        compose=(COMPOSE_11, COMPOSE_12, *((COMPOSE_13,) if monitorage else ())),
+        compose=(
+            COMPOSE_11,
+            COMPOSE_12,
+            *((COMPOSE_13,) if monitorage else ()),
+            *HOTES[hote],
+        ),
+        hote=hote,
     )
 
 

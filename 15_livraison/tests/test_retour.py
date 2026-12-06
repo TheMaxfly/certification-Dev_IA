@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import E3, SERVIES, Bouclage, Poste
 
-from livraison import deployer, images, retour
+from livraison import cibles, deployer, images, retour
 from livraison.codes import Arret, Code
 from livraison.outils import Outils
 
@@ -174,3 +174,24 @@ def test_la_soiree_de_livraison_ne_retire_aucune_image_livree(
     retirees = [a[3] for a in poste.argvs() if a[:3] == ("docker", "image", "rm")]
     assert all(r.endswith(images.SUFFIXE_CANDIDAT) for r in retirees)
     assert livrees <= set(poste.images)
+
+
+def test_7_un_retour_du_serveur_vers_une_etiquette_sans_le_fichier_d_hote(
+    o: Outils, poste: Poste, vers_e3, tmp_path
+):
+    """chaine-livraison a le mode processeur, pas le fichier d'hôte : le retour sur le
+    serveur est refusé, nommé ; rien n'est levé ni arrêté, rien n'est journalisé."""
+    with pytest.raises(
+        Arret, match="15_livraison/hotes/serveur.compose.yaml absent à l'étiquette"
+    ) as e:
+        retour.retour(
+            o, "production", E3, MOTIF, temporaire=temporaire(tmp_path), hote="serveur"
+        )
+    assert e.value.code == Code.PREREQUIS
+    assert not [a for a in poste.argvs() if a[:2] == ("docker", "compose")]
+    assert not o.journal.exists() or not list(o.journal.glob("2*.md"))
+    # Le refus de la lecture des Compose de l'étiquette, tel quel.
+    with pytest.raises(Arret, match="serveur.compose.yaml absent à l'étiquette"):
+        retour.extraire_compose(
+            o, E3, cibles.lire("production", hote="serveur").compose, tmp_path / "c"
+        )

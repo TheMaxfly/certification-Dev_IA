@@ -5,10 +5,15 @@ git est réel (dépôt et HOME jetables, `tmp_path`) ; docker, Compose, psql, uv
 relecture par le hook restent doublés par le poste simulé. Le premier déploiement écrit
 son journal et met `index.md` à jour dans l'arbre ; le second est accepté ; un fichier
 modifié hors des journaux est refusé, nommé.
+
+LE PROFIL D'HÔTE SUR LES VRAIS FICHIERS (0.2.0) : le fichier d'hôte du serveur nomme
+exactement les services des Compose des modules 11, 12 et 13, et ne porte que la
+politique de redémarrage.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess  # nosec B404 — essai, commandes fixes
 from collections.abc import Iterator
 from dataclasses import replace
@@ -26,8 +31,10 @@ from conftest import (
     cible_prometheus,
     cibles,
 )
+from outils_essai import DEPOT
 
-from livraison import deployer
+from livraison import deployer, lecture_compose
+from livraison.cibles import COMPOSE_11, COMPOSE_12, COMPOSE_13, COMPOSE_SERVEUR
 from livraison.codes import Arret, Code
 from livraison.journal import EN_TETE_INDEX
 from livraison.outils import Commande, Outils, Sortie, lancer_reel
@@ -179,3 +186,45 @@ def test_un_fichier_hors_journal_est_refuse_et_nomme(
     assert any(
         ligne.startswith("  refuserait : étiquette") and nom in ligne for ligne in ecran
     )
+
+
+# --------------------------------------------------------------------------- #
+#  Le fichier d'hôte du serveur, sur les vrais fichiers du dépôt
+# --------------------------------------------------------------------------- #
+
+MODULES = (COMPOSE_11, COMPOSE_12, COMPOSE_13)
+
+
+def lu(chemin: str) -> str:
+    return (DEPOT / chemin).read_text(encoding="utf-8")
+
+
+def test_11_le_fichier_d_hote_nomme_exactement_les_services_des_trois_compose():
+    """Un service ajouté à un module sans l'être au fichier d'hôte fait rougir ce test :
+    sur le serveur, il ne redémarrerait pas avec les autres."""
+    des_modules = set(lecture_compose.fusion(lu(f) for f in MODULES))
+    assert len(des_modules) == 8
+    assert set(lecture_compose.services(lu(COMPOSE_SERVEUR))) == des_modules
+    ajoute = lu(COMPOSE_13).replace(
+        "\nservices:\n", "\nservices:\n  temoin:\n    image: x:1\n", 1
+    )
+    assert (
+        set(lecture_compose.fusion([lu(COMPOSE_11), lu(COMPOSE_12), ajoute]))
+        != des_modules
+    )
+
+
+#: Une ligne du fichier d'hôte : un service, sa politique, rien d'autre.
+ENTREE_HOTE = r"  [a-z][a-z-]*: +\{ restart: unless-stopped \}"
+
+
+def test_12_le_fichier_d_hote_ne_porte_que_la_politique_de_redemarrage():
+    texte = lu(COMPOSE_SERVEUR)
+    lignes = [
+        x for x in texte.splitlines() if x.strip() and not x.lstrip().startswith("#")
+    ]
+    assert lignes[0] == "services:"
+    for ligne in lignes[1:]:
+        assert re.fullmatch(ENTREE_HOTE, ligne)
+    valeurs = lecture_compose.services(texte).values()
+    assert list(valeurs) and all(v == {"restart": "unless-stopped"} for v in valeurs)

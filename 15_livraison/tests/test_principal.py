@@ -63,3 +63,63 @@ def test_retour(o: Outils, ecran):
 def test_une_cible_inconnue_est_refusee_par_l_analyseur(o: Outils):
     with pytest.raises(SystemExit):
         principal.principal(["deployer", "--cible", "serveur"], o)
+
+
+# --------------------------------------------------------------------------- #
+#  Le profil d'hôte (0.2.0) : résolu une fois, validé par cibles.lire
+# --------------------------------------------------------------------------- #
+
+REFUS_HOTE = "Refus — code 20 (PREREQUIS) : hôte 'nuage' : poste ou serveur seulement"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["deployer", "--cible", "production", "--a-blanc"],
+        ["deployer", "--cible", "production"],
+        ["sante", "--cible", "production"],
+        ["arreter", "--cible", "production"],
+        ["retour", "--cible", "production", "--vers", E3, "--motif", "essai"],
+    ],
+)
+def test_3_un_hote_inconnu_par_l_option_ou_par_la_variable(
+    o: Outils, poste: Poste, ecran, arguments
+):
+    assert principal.principal([*arguments, "--hote", "nuage"], o) == 20
+    assert ecran[-1].startswith(REFUS_HOTE)
+    ecran.clear()
+    o.environ = {"LIVRER_HOTE": "nuage"}
+    assert principal.principal(arguments, o) == 20
+    assert ecran[-1].startswith(REFUS_HOTE)
+    assert not [a for a in poste.argvs() if a[:2] == ("docker", "compose")]
+
+
+def test_3_etat_suit_la_variable_sans_option(o: Outils, ecran):
+    o.environ = {"LIVRER_HOTE": "nuage"}
+    assert principal.principal(["etat"], o) == 20
+    assert ecran[-1].startswith(REFUS_HOTE)
+    with pytest.raises(SystemExit):
+        principal.principal(["etat", "--hote", "serveur"], o)
+
+
+def a_blanc(o: Outils, ecran: list[str], *hote: str) -> str:
+    ecran.clear()
+    arguments = ["deployer", "--cible", "production", "--a-blanc", *hote]
+    assert principal.principal(arguments, o) == 0
+    return "\n".join(ecran)
+
+
+def test_5_l_option_l_emporte_sur_la_variable_la_variable_sur_le_defaut(
+    o: Outils, ecran
+):
+    assert "hôte poste)" in (texte := a_blanc(o, ecran))
+    assert "compose.cpu.yml" not in texte
+    o.environ = {"LIVRER_HOTE": "serveur"}
+    texte = a_blanc(o, ecran)
+    assert "hôte serveur)" in texte
+    assert (
+        "-f 11_api_modele/compose.cpu.yml -f 15_livraison/hotes/serveur.compose.yaml"
+        " up -d --no-build --remove-orphans" in texte
+    )
+    texte = a_blanc(o, ecran, "--hote", "poste")
+    assert "hôte poste)" in texte and "compose.cpu.yml" not in texte

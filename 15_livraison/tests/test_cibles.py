@@ -197,3 +197,79 @@ def test_la_commande_compose_d_une_etiquette_garde_les_chemins_du_depot(
     assert a[a.index("--project-directory") + 1] == str(o.racine / "11_api_modele")
     assert a[a.index("-f") + 1] == str(f[0])
     assert c.env == {}
+
+
+# --------------------------------------------------------------------------- #
+#  Le profil d'hôte (0.2.0) : la cible dit quoi, l'hôte sur quel matériel
+# --------------------------------------------------------------------------- #
+
+
+def fichiers_f(argv: tuple[str, ...]) -> list[str]:
+    a = list(argv)
+    return [a[i + 1] for i, x in enumerate(a) if x == "-f"]
+
+
+@pytest.mark.parametrize("nom", cibles.NOMS)
+def test_1_l_hote_serveur_ajoute_ses_deux_fichiers_en_dernier_dans_l_ordre(
+    o: Outils, nom: str
+):
+    c = cibles.lire(nom, hote="serveur")
+    assert c.hote == "serveur"
+    assert c.compose == (
+        cibles.COMPOSE_11,
+        cibles.COMPOSE_12,
+        cibles.COMPOSE_13,
+        cibles.COMPOSE_CPU,
+        cibles.COMPOSE_SERVEUR,
+    )
+    up = cibles.commande_compose(c, o, "up", "-d")
+    assert fichiers_f(up.argv) == [str(o.racine / f) for f in c.compose]
+    # Les deux fichiers ajoutés existent dans le dépôt.
+    assert all((DEPOT / f).is_file() for f in cibles.HOTES["serveur"])
+
+
+@pytest.mark.parametrize("nom", cibles.NOMS)
+def test_2_l_hote_poste_produit_la_commande_d_avant(o: Outils, nom: str):
+    """Le poste n'ajoute rien : la commande est celle de la 0.1.4, à l'octet près (les
+    essais de la commande, plus haut, ne changent pas)."""
+    o.environ = {"PREPROD_PGPASS_CONTENEUR": "/ailleurs/pgpass"}
+    defaut, poste = cibles.lire(nom), cibles.lire(nom, hote="poste")
+    assert defaut == poste and poste.hote == "poste" and cibles.HOTES["poste"] == ()
+    assert poste.compose == (cibles.COMPOSE_11, cibles.COMPOSE_12, cibles.COMPOSE_13)
+    assert cibles.commande_compose(defaut, o, "up", "-d") == cibles.commande_compose(
+        poste, o, "up", "-d"
+    )
+
+
+def test_3_un_hote_inconnu_est_refuse_et_les_admis_nommes():
+    with pytest.raises(Arret, match="hôte 'nuage' : poste ou serveur seulement") as e:
+        cibles.lire("production", hote="nuage")
+    assert e.value.code == Code.PREREQUIS
+
+
+def test_4_l_hote_serveur_exige_le_monitorage(tmp_path):
+    sans = VALIDE.replace("LIVRER_MONITORAGE=oui", "LIVRER_MONITORAGE=non")
+    dossier = ecrire(tmp_path, "staging", sans)
+    assert cibles.lire("staging", dossier).compose == (
+        cibles.COMPOSE_11,
+        cibles.COMPOSE_12,
+    )
+    with pytest.raises(Arret, match="doit lever le monitorage") as e:
+        cibles.lire("staging", dossier, hote="serveur")
+    assert e.value.code == Code.PREREQUIS
+
+
+@pytest.mark.parametrize(
+    ("option", "environ", "attendu"),
+    [
+        ("serveur", {"LIVRER_HOTE": "poste"}, "serveur"),
+        ("poste", {"LIVRER_HOTE": "serveur"}, "poste"),
+        (None, {"LIVRER_HOTE": "serveur"}, "serveur"),
+        (None, {"LIVRER_HOTE": ""}, "poste"),
+        (None, {}, "poste"),
+    ],
+)
+def test_5_l_option_l_emporte_sur_la_variable_la_variable_sur_le_defaut(
+    option, environ, attendu
+):
+    assert cibles.hote_choisi(option, environ) == attendu

@@ -8,8 +8,9 @@ import pytest
 from conftest import E4, Poste
 from outils_essai import relecture_reelle
 
-from livraison import images, journal, sante
+from livraison import cibles, deployer, images, journal, sante
 from livraison.codes import Arret, Code
+from livraison.depot import Etiquette
 from livraison.outils import Outils
 
 #: Une chaîne d'aspect de clé (préfixe et longueur), factice : jamais une vraie clé.
@@ -137,3 +138,23 @@ def test_un_retour_porte_son_motif(o: Outils):
     texte = journal.rendre(e)
     assert "| Motif | répétition |" in texte and "| Quitté |" in texte
     assert "## Notes" in texte
+
+
+def test_6_le_journal_porte_l_hote_apres_la_cible(o: Outils, tmp_path):
+    """0.2.0 : une ligne « Hôte » dans l'en-tête, juste après « Cible » ; pour le
+    serveur, les fichiers qu'il ajoute, dans leur ordre. Le hook la laisse passer."""
+    poste = journal.rendre(entree(o)).splitlines()
+    i = poste.index("| Cible | `production` |")
+    assert poste[i + 1] == "| Hôte | `poste` |"
+    e = entree(o)
+    e.hote, e.fichiers_hote = "serveur", cibles.HOTES["serveur"]
+    serveur = journal.rendre(e).splitlines()
+    assert serveur[i + 1] == (
+        "| Hôte | `serveur` — compose.cpu.yml, serveur.compose.yaml |"
+    )
+    assert relecture_reelle(tmp_path)("\n".join(serveur)) == []
+    # L'entrée d'un geste prend l'hôte de sa cible.
+    lue = deployer.nouvelle_entree(
+        o, cibles.lire("staging", hote="serveur"), Etiquette(E4, "a" * 40), "x"
+    )
+    assert (lue.hote, lue.fichiers_hote) == ("serveur", cibles.HOTES["serveur"])

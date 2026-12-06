@@ -46,11 +46,27 @@ def pyproject(version: str) -> str:
     return f'[project]\nname = "x"\nversion = "{version}"\n'
 
 
+#: Le mode processeur du 11, dans la forme du vrai fichier (`!reset` compris).
+IMAGE_TEI_CPU = (
+    "ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:" + "c" * 64
+)
+COMPOSE_CPU = (
+    f"services:\n  embedding:\n    image: {IMAGE_TEI_CPU}\n    deploy: !reset {{}}\n"
+)
+#: Le fichier d'hôte du serveur, réduit aux services des doublures.
+COMPOSE_SERVEUR = "services:\n" + "".join(
+    f"  {s}: {{ restart: unless-stopped }}\n"
+    for s in ("embedding", "api", "catalogue", "application")
+)
+
+
 FICHIERS = {
     E4: {
         "11_api_modele/docker-compose.yml": compose_11("1.5.0"),
         "12_application/compose.yaml": compose_12("0.9.1", "0.7.0", True),
         "13_monitorage/compose.yaml": "services: {}\n",
+        "11_api_modele/compose.cpu.yml": COMPOSE_CPU,
+        "15_livraison/hotes/serveur.compose.yaml": COMPOSE_SERVEUR,
         "11_api_modele/pyproject.toml": pyproject("1.5.0"),
         "02_api_manga/pyproject.toml": pyproject("0.7.0"),
         "12_application/pyproject.toml": pyproject("0.9.1"),
@@ -59,6 +75,8 @@ FICHIERS = {
         "11_api_modele/docker-compose.yml": compose_11("1.4.0"),
         "12_application/compose.yaml": compose_12("0.1.0", None, False),
         "13_monitorage/compose.yaml": "services: {}\n",
+        # Le mode processeur existe à chaine-livraison ; le fichier d'hôte, non.
+        "11_api_modele/compose.cpu.yml": COMPOSE_CPU,
         "11_api_modele/pyproject.toml": pyproject("1.4.0"),
         "02_api_manga/pyproject.toml": pyproject("0.4.0"),
         "12_application/pyproject.toml": pyproject("0.1.0"),
