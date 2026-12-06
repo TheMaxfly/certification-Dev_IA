@@ -207,7 +207,12 @@ docker compose down
 - **Mode processeur**, sans carte graphique ou pour préparer un serveur : un réglage du
   `.env`, `COMPOSE_FILE=docker-compose.yml:compose.cpu.yml`. Il remplace l'image du
   service par l'image processeur de la même version, et retire la réservation de
-  carte. Le modèle, la révision et la précision ne changent pas.
+  carte. Le modèle, la révision et la précision ne changent pas. **Ce réglage ne vaut
+  que pour un `docker compose` lancé à la main dans `11_api_modele/`** : quand des
+  fichiers sont nommés par `-f`, Docker ignore `COMPOSE_FILE`. C'est le cas de
+  `livrer` (module 15), par qui le mode processeur passe par l'hôte `serveur`
+  (`make livrer … HOTE=serveur`, README du 15), et des règles `app-compose` et
+  `monitorage` du `Makefile`, qui restent en mode carte graphique.
 - **Une seule instance du service à la fois** sur le poste. Ne pas lever ce Compose
   pendant un encodage ou une équivalence du module 09 : même carte, même mémoire. Les
   gardes de `verify-poste` et de la sauvegarde voient le conteneur `tei-api-modele`.

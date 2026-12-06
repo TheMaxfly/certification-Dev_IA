@@ -10,8 +10,10 @@ la carte graphique, le conteneur `tei-api-modele` (nom fixe) et les sous-réseau
 admis par `pg_hba.conf`. `deployer` refuse si l'autre cible tourne — **et, depuis la
 0.1.3, si elle a encore des conteneurs arrêtés ou des réseaux** : après une extinction
 du poste, les conteneurs restent, arrêtés, avec leurs réseaux, aux mêmes sous-réseaux.
-Le refus nomme le geste, `livrer arreter --cible <autre>`. Sur un serveur, deux hôtes :
-la même commande, un autre `DOCKER_HOST`.
+Le refus nomme le geste, `livrer arreter --cible <autre>`. Sur le serveur, deux
+machines : la même commande, lancée sur chacune avec l'hôte `serveur` — jamais un
+`DOCKER_HOST` distant (la santé interroge `127.0.0.1`, `psql` et `migrate.py` visent
+`localhost`, les montages seraient cherchés sur l'autre machine).
 
 LA COMMANDE NE MIGRE JAMAIS : des migrations en attente sur la base de la cible sont un
 refus (geste de Max, après sa sauvegarde).
