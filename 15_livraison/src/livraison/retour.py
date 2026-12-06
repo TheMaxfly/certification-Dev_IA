@@ -112,10 +112,11 @@ def retour(
     *,
     relire: Relecture | None = None,
     temporaire: DossierTemporaire = dossier_temporaire,
+    hote: str = cibles.HOTE_DEFAUT,
 ) -> Code:
     if not motif.strip():
         raise Arret(Code.PREREQUIS, 'le motif est obligatoire (--motif "…")')
-    cible = cibles.lire(nom)
+    cible = cibles.lire(nom, hote=hote)
     visee = depot.etiquette_connue(o, vers)
     liste = images.images_de(o, visee.nom)
     exiger_autre_arretee(o, cible)

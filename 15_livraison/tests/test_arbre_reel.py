@@ -5,10 +5,16 @@ git est réel (dépôt et HOME jetables, `tmp_path`) ; docker, Compose, psql, uv
 relecture par le hook restent doublés par le poste simulé. Le premier déploiement écrit
 son journal et met `index.md` à jour dans l'arbre ; le second est accepté ; un fichier
 modifié hors des journaux est refusé, nommé.
+
+LE PROFIL D'HÔTE SUR LES VRAIS FICHIERS (0.2.0) : le fichier d'hôte du serveur nomme
+exactement les services des Compose des modules 11, 12 et 13, et ne porte que la
+politique de redémarrage ; les valeurs attendues de la santé (image d'embedding,
+politique de redémarrage) se lisent sur les vrais fichiers, `!reset` compris.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess  # nosec B404 — essai, commandes fixes
 from collections.abc import Iterator
 from dataclasses import replace
@@ -20,14 +26,24 @@ from conftest import (
     CIBLES,
     E4,
     FICHIERS,
+    FICHIERS_SONDE,
     JOBS,
     Bouclage,
     Poste,
     cible_prometheus,
     cibles,
 )
+from outils_essai import DEPOT
 
-from livraison import deployer
+from livraison import deployer, lecture_compose, sante
+from livraison.cibles import (
+    COMPOSE_11,
+    COMPOSE_12,
+    COMPOSE_13,
+    COMPOSE_CPU,
+    COMPOSE_SERVEUR,
+)
+from livraison.cibles import lire as lire_cible
 from livraison.codes import Arret, Code
 from livraison.journal import EN_TETE_INDEX
 from livraison.outils import Commande, Outils, Sortie, lancer_reel
@@ -72,8 +88,12 @@ def depot_reel(tmp_path: Path) -> tuple[Path, Path]:
     for chemin, texte in FICHIERS[E4].items():
         (r / chemin).parent.mkdir(parents=True, exist_ok=True)
         (r / chemin).write_text(texte, encoding="utf-8")
-    (r / ".gitignore").write_text(".env\n", encoding="utf-8")
-    for f in ENV_MODULES:
+    # Hors dépôt, comme au vrai dépôt : les `.env` et les fichiers de la sonde.
+    (r / ".gitignore").write_text(
+        ".env\n09_service_embedding/mesures/\n", encoding="utf-8"
+    )
+    for f in (*ENV_MODULES, *FICHIERS_SONDE):
+        (r / f).parent.mkdir(parents=True, exist_ok=True)
         (r / f).write_text("", encoding="utf-8")
     journal = r / "15_livraison" / "journal"
     journal.mkdir(parents=True)
@@ -179,3 +199,95 @@ def test_un_fichier_hors_journal_est_refuse_et_nomme(
     assert any(
         ligne.startswith("  refuserait : étiquette") and nom in ligne for ligne in ecran
     )
+
+
+# --------------------------------------------------------------------------- #
+#  Le fichier d'hôte du serveur, sur les vrais fichiers du dépôt
+# --------------------------------------------------------------------------- #
+
+MODULES = (COMPOSE_11, COMPOSE_12, COMPOSE_13)
+
+
+def lu(chemin: str) -> str:
+    return (DEPOT / chemin).read_text(encoding="utf-8")
+
+
+def test_11_le_fichier_d_hote_nomme_exactement_les_services_des_trois_compose():
+    """Un service ajouté à un module sans l'être au fichier d'hôte fait rougir ce test :
+    sur le serveur, il ne redémarrerait pas avec les autres."""
+    des_modules = set(lecture_compose.fusion(lu(f) for f in MODULES))
+    assert len(des_modules) == 8
+    assert set(lecture_compose.services(lu(COMPOSE_SERVEUR))) == des_modules
+    ajoute = lu(COMPOSE_13).replace(
+        "\nservices:\n", "\nservices:\n  temoin:\n    image: x:1\n", 1
+    )
+    assert (
+        set(lecture_compose.fusion([lu(COMPOSE_11), lu(COMPOSE_12), ajoute]))
+        != des_modules
+    )
+
+
+#: Une ligne du fichier d'hôte : un service, sa politique, rien d'autre.
+ENTREE_HOTE = r"  [a-z][a-z-]*: +\{ restart: unless-stopped \}"
+
+
+def test_12_le_fichier_d_hote_ne_porte_que_la_politique_de_redemarrage():
+    texte = lu(COMPOSE_SERVEUR)
+    lignes = [
+        x for x in texte.splitlines() if x.strip() and not x.lstrip().startswith("#")
+    ]
+    assert lignes[0] == "services:"
+    for ligne in lignes[1:]:
+        assert re.fullmatch(ENTREE_HOTE, ligne)
+    valeurs = lecture_compose.services(texte).values()
+    assert list(valeurs) and all(v == {"restart": "unless-stopped"} for v in valeurs)
+
+
+def arbre_de_travail(o: Outils) -> Outils:
+    """`git show <réf>:<chemin>` rendu par les vrais fichiers de l'arbre du dépôt."""
+
+    def lanceur(c: Commande) -> Sortie:
+        if c.argv[:2] == ("git", "show"):
+            chemin = DEPOT / c.argv[2].partition(":")[2]
+            if chemin.is_file():
+                return Sortie(0, chemin.read_text(encoding="utf-8"))
+            return Sortie(128)
+        raise AssertionError(f"commande inattendue : {c.argv}")
+
+    return replace(o, lanceur=lanceur)
+
+
+@pytest.mark.parametrize(
+    ("hote", "image", "politique"),
+    [
+        ("poste", ":86-1.9.4@sha256:bee0bdb887096229", "no"),
+        ("serveur", ":cpu-1.9.4@sha256:2538ea1c9640d376", "unless-stopped"),
+    ],
+)
+@pytest.mark.parametrize("nom", ["staging", "production"])
+def test_13_les_valeurs_attendues_lues_sur_les_vrais_fichiers(
+    o: Outils, nom: str, hote: str, image: str, politique: str
+):
+    """`compose.cpu.yml` porte `!reset` : la lecture le tolère ; la dernière valeur
+    l'emporte (l'image processeur, puis la politique du fichier d'hôte)."""
+    at = sante.attendus(arbre_de_travail(o), "HEAD", lire_cible(nom, hote=hote))
+    assert at.image_embedding is not None
+    assert at.image_embedding.startswith(
+        "ghcr.io/huggingface/text-embeddings-inference" + image
+    )
+    assert re.fullmatch(r".+@sha256:[0-9a-f]{64}", at.image_embedding)
+    assert dict(at.redemarrage) == dict.fromkeys(
+        (
+            "embedding",
+            "api",
+            "catalogue",
+            "application",
+            "prometheus",
+            "grafana",
+            "node-exporter",
+            "sonde",
+        ),
+        politique,
+    )
+    cpu = lecture_compose.services(lu(COMPOSE_CPU))
+    assert cpu["embedding"]["deploy"] is None  # `!reset {}` : remis au défaut

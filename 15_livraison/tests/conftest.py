@@ -28,8 +28,25 @@ COMMIT_E4 = "a" * 40
 COMMIT_E3 = "b" * 40
 
 
+#: L'image du service d'embedding : épinglée par empreinte dans le Compose du 11, lue
+#: sans elle par `docker ps` sur le poste (journaux versionnés, 0.1.x).
+IMAGE_TEI = "ghcr.io/huggingface/text-embeddings-inference:86-1.9.4@sha256:" + "e" * 64
+IMAGE_TEI_SERVIE = IMAGE_TEI.split("@")[0]
+
+
 def compose_11(version: str) -> str:
-    return f"name: api-modele\nservices:\n  api:\n    image: api-modele:{version}\n"
+    return (
+        "name: api-modele\n"
+        "services:\n"
+        "  embedding:\n"
+        f"    image: {IMAGE_TEI}\n"
+        "    deploy:\n"
+        "      resources: {}\n"
+        '    restart: "no"\n'
+        "  api:\n"
+        f"    image: api-modele:{version}\n"
+        '    restart: "no"\n'
+    )
 
 
 def compose_12(app: str, catalogue: str | None, comptes: bool) -> str:
@@ -46,11 +63,27 @@ def pyproject(version: str) -> str:
     return f'[project]\nname = "x"\nversion = "{version}"\n'
 
 
+#: Le mode processeur du 11, dans la forme du vrai fichier (`!reset` compris).
+IMAGE_TEI_CPU = (
+    "ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:" + "c" * 64
+)
+COMPOSE_CPU = (
+    f"services:\n  embedding:\n    image: {IMAGE_TEI_CPU}\n    deploy: !reset {{}}\n"
+)
+#: Le fichier d'hôte du serveur, réduit aux services des doublures.
+COMPOSE_SERVEUR = "services:\n" + "".join(
+    f"  {s}: {{ restart: unless-stopped }}\n"
+    for s in ("embedding", "api", "catalogue", "application")
+)
+
+
 FICHIERS = {
     E4: {
         "11_api_modele/docker-compose.yml": compose_11("1.5.0"),
         "12_application/compose.yaml": compose_12("0.9.1", "0.7.0", True),
         "13_monitorage/compose.yaml": "services: {}\n",
+        "11_api_modele/compose.cpu.yml": COMPOSE_CPU,
+        "15_livraison/hotes/serveur.compose.yaml": COMPOSE_SERVEUR,
         "11_api_modele/pyproject.toml": pyproject("1.5.0"),
         "02_api_manga/pyproject.toml": pyproject("0.7.0"),
         "12_application/pyproject.toml": pyproject("0.9.1"),
@@ -59,6 +92,8 @@ FICHIERS = {
         "11_api_modele/docker-compose.yml": compose_11("1.4.0"),
         "12_application/compose.yaml": compose_12("0.1.0", None, False),
         "13_monitorage/compose.yaml": "services: {}\n",
+        # Le mode processeur existe à chaine-livraison ; le fichier d'hôte, non.
+        "11_api_modele/compose.cpu.yml": COMPOSE_CPU,
         "11_api_modele/pyproject.toml": pyproject("1.4.0"),
         "02_api_manga/pyproject.toml": pyproject("0.4.0"),
         "12_application/pyproject.toml": pyproject("0.1.0"),
@@ -69,9 +104,13 @@ SERVIES = {
         "api": "api-modele:1.5.0",
         "catalogue": "api-catalogue:0.7.0",
         "application": "application-conseiller:0.9.1",
-        "embedding": "tei",
+        "embedding": IMAGE_TEI_SERVIE,
     },
-    E3: {"api": "api-modele:1.4.0", "application": "application-conseiller:0.1.0"},
+    E3: {
+        "api": "api-modele:1.4.0",
+        "application": "application-conseiller:0.1.0",
+        "embedding": IMAGE_TEI_SERVIE,
+    },
 }
 PROJETS = {"production": "api-modele", "staging": "senpai-staging"}
 #: Les réseaux d'une pile levée (relevé du poste, 2026-11-13, rapport du lot, spec 02,
@@ -130,6 +169,9 @@ class Poste:
         default_factory=lambda: {"api-modele": reseaux_de("api-modele")}
     )
     apres_up: dict[str, str] | None = None
+    #: Service → politique de redémarrage lue par `docker inspect` ; `no` sinon (la
+    #: forme du poste, où tous les services sont en `restart: "no"`).
+    politiques: dict[str, str] = field(default_factory=dict[str, str])
     compose_code: int = 0
     migrations: tuple[int, int] = (30, 0)
     encodage: str = "3"
@@ -194,6 +236,8 @@ class Poste:
                 noms = [*servies, *(self.arretes.get(projet, []) if "-a" in a else [])]
                 return Sortie(0, "".join(f"{projet}-{s}-1\n" for s in noms))
             return Sortie(0, "".join(f"{s}\t{i}\n" for s, i in servies.items()))
+        if a[:2] == ("docker", "inspect"):
+            return Sortie(0, "".join(self.politique(n) for n in a[4:]))
         if a[:3] == ("docker", "network", "ls"):
             projet = a[a.index("--filter") + 1].rsplit("=", 1)[1]
             return Sortie(0, "".join(f"{r}\n" for r in self.reseaux.get(projet, [])))
@@ -230,6 +274,14 @@ class Poste:
         if c.nom == "hook.mentions":
             return Sortie(1 if self.refus_mention else 0)
         raise AssertionError(f"commande inattendue : {a}")
+
+    def politique(self, nom: str) -> str:
+        """`service<TAB>politique` pour un conteneur `<projet>-<service>-1`."""
+        for projet in [*self.en_marche, *self.arretes]:
+            if nom.startswith(f"{projet}-"):
+                service = nom.removeprefix(f"{projet}-").removesuffix("-1")
+                return f"{service}\t{self.politiques.get(service, 'no')}\n"
+        raise AssertionError(f"conteneur inconnu : {nom}")
 
     def git(self, a: tuple[str, ...]) -> Sortie:
         if a[0] == "status":
@@ -375,11 +427,24 @@ def bouclage_sain(port_app: int = 8020, port_cat: int = 8000) -> Bouclage:
     )
 
 
+#: Les deux fichiers hors dépôt que la sonde du 13 monte (0.2.0 : exigés).
+FICHIERS_SONDE = (
+    "09_service_embedding/mesures/equivalence/encodage_3.json",
+    "09_service_embedding/mesures/equivalence/journal_sonde.jsonl",
+)
+
+
 @pytest.fixture
 def racine(tmp_path: Path) -> Path:
-    """Un dépôt de travail : les fichiers d'environnement des modules (vides)."""
+    """Un dépôt de travail : les fichiers d'environnement des modules (vides), et les
+    deux fichiers de la sonde."""
     r = tmp_path / "depot"
-    for f in ("11_api_modele/.env", "12_application/.env", "02_api_manga/.env"):
+    for f in (
+        "11_api_modele/.env",
+        "12_application/.env",
+        "02_api_manga/.env",
+        *FICHIERS_SONDE,
+    ):
         (r / f).parent.mkdir(parents=True, exist_ok=True)
         (r / f).write_text("", encoding="utf-8")
     return r

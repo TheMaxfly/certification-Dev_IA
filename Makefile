@@ -45,7 +45,9 @@
 #                            référence jugée, sinon l'étiquette du dernier journal de
 #                            la cible), arreter, retour (VERS=… MOTIF="…") ;
 #                            CIBLE=staging ou production ; A_BLANC=1 : ce qui serait
-#                            fait, sans rien lever ; livrer-etat : les deux cibles
+#                            fait, sans rien lever ; livrer-etat : les deux cibles ;
+#                            HOTE=serveur (deployer, sante, retour, arreter) : le profil
+#                            d'hôte, mode processeur et redémarrage (sinon LIVRER_HOTE)
 #   make verify-mutations    les mutations versionnées (verification/mutations/),
 #                            rejouées dans un arbre jetable : chacune doit faire
 #                            rougir son test (poste, avant une demande vers main ;
@@ -69,6 +71,7 @@ CIBLE ?=
 VERS ?=
 RECONSTRUIRE ?=
 ETIQUETTE ?=
+HOTE ?=
 # Les fichiers suivent la base : la préproduction écrit ses échantillons dans le sien.
 EQUIVALENCE_DOSSIER ?= $(CURDIR)/09_service_embedding/mesures/equivalence_preprod
 
@@ -183,7 +186,8 @@ chaine-etat:
 LIVRER = cd 15_livraison && uv run --quiet --locked --no-env-file livrer
 
 livrer:
-	@$(LIVRER) $(ACTION) $(if $(CIBLE),--cible $(CIBLE)) $(if $(VERS),--vers "$(VERS)") \
+	@$(LIVRER) $(ACTION) $(if $(CIBLE),--cible $(CIBLE)) $(if $(HOTE),--hote $(HOTE)) \
+		$(if $(VERS),--vers "$(VERS)") \
 		$(if $(MOTIF),--motif "$(MOTIF)") $(if $(RECONSTRUIRE),--reconstruire) \
 		$(if $(ETIQUETTE),--etiquette "$(ETIQUETTE)") $(if $(A_BLANC),--a-blanc)
 
