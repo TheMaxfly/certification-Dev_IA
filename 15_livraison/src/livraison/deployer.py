@@ -170,7 +170,9 @@ def exiger_autre_arretee(o: Outils, cible: Cible) -> None:
 
 def exiger_fichiers(o: Outils, cible: Cible) -> None:
     """Les fichiers d'environnement existent (jamais ouverts) ; pour le staging, sa clé
-    de session et le fichier de mots de passe de la préproduction."""
+    de session et le fichier de mots de passe de la préproduction ; avec le monitorage
+    (0.2.0), les deux fichiers que la sonde monte, des fichiers — ni absents, ni des
+    dossiers : absent, Docker créerait un dossier à sa place, sans erreur."""
     manquent = [f for f in cibles.ENV_MODULES if not (o.racine / f).is_file()]
     if cible.nom == "staging" and not (o.racine / cible.env_propre).is_file():
         manquent.append(
@@ -187,6 +189,15 @@ def exiger_fichiers(o: Outils, cible: Cible) -> None:
                 f"{cibles.VARIABLE_PGPASS_PREPROD} : le chemin du fichier de mots de"
                 " passe de l'API pour la préproduction (celui de la chaîne) — absente,"
                 " ou le fichier n'existe pas",
+            )
+    for f in cibles.fichiers_sonde(cible, o.racine):
+        if not f.exists() or f.is_dir():
+            nom = f.relative_to(o.racine) if f.is_relative_to(o.racine) else f
+            raise Arret(
+                Code.PREREQUIS,
+                f"fichier de la sonde {'absent' if not f.exists() else 'en dossier'} :"
+                f" {nom} — un fichier est attendu (monté par le Compose du 13 ; absent,"
+                " Docker créerait un dossier à sa place)",
             )
 
 

@@ -7,6 +7,7 @@ import dataclasses
 import json
 import re
 import tempfile
+from pathlib import Path
 
 import pytest
 from conftest import (
@@ -15,6 +16,7 @@ from conftest import (
     DEPUIS,
     E3,
     E4,
+    FICHIERS_SONDE,
     IMAGE_TEI_CPU,
     RELEVE_AVANT,
     SERVIES,
@@ -614,3 +616,57 @@ def test_le_poste_apres_un_essai_du_serveur_est_rouge(o: Outils, poste: Poste):
     """Une pile laissée en `unless-stopped` : la santé du poste le voit."""
     poste.politiques = dict.fromkeys(SERVIES[E4], "unless-stopped")
     assert deployer.verifier_sante(o, "production") == Code.SANTE_ROUGE
+
+
+# --------------------------------------------------------------------------- #
+#  0.2.0 : les deux fichiers de la sonde, exigés avant de lever
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("fichier", FICHIERS_SONDE)
+@pytest.mark.parametrize("forme", ["absent", "en dossier"])
+def test_10_un_fichier_de_la_sonde_absent_ou_dossier_est_refuse(
+    o: Outils, poste: Poste, ecran, fichier, forme
+):
+    (o.racine / fichier).unlink()
+    if forme == "en dossier":
+        (o.racine / fichier).mkdir()
+    with pytest.raises(Arret, match=f"fichier de la sonde {forme} : {fichier}") as e:
+        deployer.deployer(o, "production")
+    assert e.value.code == Code.PREREQUIS
+    assert composes(poste) == [] and journaux(o) == []
+    with pytest.raises(Arret, match=f"fichier de la sonde {forme}"):
+        retour.retour(o, "production", E3, "essai")
+    ecran.clear()
+    assert deployer.deployer(o, "production", a_blanc=True) == Code.OK
+    assert any(
+        x.startswith("  refuserait : fichiers d'environnement — fichier de la sonde")
+        for x in ecran
+    )
+
+
+def test_10_le_journal_de_la_sonde_suit_le_fichier_de_cible(o: Outils, tmp_path):
+    """En staging, `/dev/null` (un fichier spécial, ni absent ni dossier) : admis ; le
+    journal de production n'est pas exigé. Un chemin relatif part du dossier du projet
+    Compose, comme pour Compose ; sans monitorage, rien n'est exigé."""
+    (o.racine / FICHIERS_SONDE[1]).unlink()
+    staging = deployer.cibles.lire("staging")
+    assert deployer.cibles.fichiers_sonde(staging, o.racine) == [
+        o.racine / FICHIERS_SONDE[0],
+        Path("/dev/null"),
+    ]
+    deployer.exiger_fichiers(o, dataclasses.replace(staging, nom="production"))
+    relatif = dataclasses.replace(staging, journal_sonde="../journal/sonde.jsonl")
+    assert (
+        deployer.cibles.fichiers_sonde(relatif, o.racine)[1]
+        == o.racine / "journal/sonde.jsonl"
+    )
+    with pytest.raises(Arret, match="fichier de la sonde absent : journal/sonde.jsonl"):
+        deployer.exiger_fichiers(o, dataclasses.replace(relatif, nom="production"))
+    production = deployer.cibles.lire("production")
+    assert production.journal_sonde is None
+    with pytest.raises(Arret, match=f"absent : {FICHIERS_SONDE[1]}"):
+        deployer.exiger_fichiers(o, production)
+    sans = dataclasses.replace(production, avec_monitorage=False)
+    assert deployer.cibles.fichiers_sonde(sans, o.racine) == []
+    deployer.exiger_fichiers(o, sans)

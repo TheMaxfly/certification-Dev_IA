@@ -28,6 +28,7 @@ fichier l'emporte. L'hôte vient de `--hote`, sinon de `LIVRER_HOTE`, sinon `pos
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,6 +53,14 @@ VARIABLE_HOTE = "LIVRER_HOTE"
 ENV_MODULES = ("11_api_modele/.env", "12_application/.env", "02_api_manga/.env")
 ENV_13 = "13_monitorage/.env"
 VARIABLE_PGPASS_PREPROD = "PREPROD_PGPASS_CONTENEUR"
+#: Le dossier du projet Compose (celui du premier fichier) : les chemins relatifs des
+#: Compose en partent.
+DOSSIER_PROJET = "11_api_modele"
+#: Les deux fichiers hors dépôt que la sonde du 13 monte : l'échantillon exporté, et
+#: son journal (le défaut du Compose du 13, sauf `MONITORAGE_JOURNAL_SONDE` posée par
+#: le fichier de cible). Absent, Docker créerait un dossier à sa place, sans erreur.
+ECHANTILLON_SONDE = "09_service_embedding/mesures/equivalence/encodage_3.json"
+JOURNAL_SONDE_DEFAUT = "09_service_embedding/mesures/equivalence/journal_sonde.jsonl"
 #: L'environnement de l'application → la seule base qu'il admet (la garde du 12).
 BASES = {"preproduction": "apimanga_preprod", "production": "apimanga"}
 #: Les seules variables admises dans un fichier de cible (décision 2 du cadre).
@@ -95,6 +104,8 @@ class Cible:
     avec_monitorage: bool
     compose: tuple[str, ...]
     hote: str
+    #: `MONITORAGE_JOURNAL_SONDE` du fichier de cible ; `None` : le défaut du 13.
+    journal_sonde: str | None
 
     @property
     def autre(self) -> str:
@@ -199,6 +210,7 @@ def lire(nom: str, dossier: Path | None = None, hote: str = HOTE_DEFAUT) -> Cibl
             *HOTES[hote],
         ),
         hote=hote,
+        journal_sonde=v.get("MONITORAGE_JOURNAL_SONDE") or None,
     )
 
 
@@ -211,6 +223,21 @@ def fichiers_env(cible: Cible, racine: Path) -> list[Path]:
     if (racine / cible.env_propre).is_file():
         fichiers.append(racine / cible.env_propre)
     return [*fichiers, cible.fichier_env]
+
+
+def fichiers_sonde(cible: Cible, racine: Path) -> list[Path]:
+    """Les deux fichiers que la sonde monte, pour une cible avec monitorage (aucun
+    sinon) : l'échantillon, puis le journal — le chemin du fichier de cible, relatif au
+    dossier du projet Compose s'il n'est pas absolu (`/dev/null` en staging), sinon le
+    défaut du Compose du 13. Aucun n'est ouvert, et aucun `.env` de module n'est lu."""
+    if not cible.avec_monitorage:
+        return []
+    journal = (
+        racine / DOSSIER_PROJET / cible.journal_sonde
+        if cible.journal_sonde
+        else racine / JOURNAL_SONDE_DEFAUT
+    )
+    return [racine / ECHANTILLON_SONDE, Path(os.path.normpath(journal))]
 
 
 def env_processus(cible: Cible, o: Outils) -> dict[str, str]:

@@ -26,6 +26,7 @@ from conftest import (
     CIBLES,
     E4,
     FICHIERS,
+    FICHIERS_SONDE,
     JOBS,
     Bouclage,
     Poste,
@@ -87,8 +88,12 @@ def depot_reel(tmp_path: Path) -> tuple[Path, Path]:
     for chemin, texte in FICHIERS[E4].items():
         (r / chemin).parent.mkdir(parents=True, exist_ok=True)
         (r / chemin).write_text(texte, encoding="utf-8")
-    (r / ".gitignore").write_text(".env\n", encoding="utf-8")
-    for f in ENV_MODULES:
+    # Hors dépôt, comme au vrai dépôt : les `.env` et les fichiers de la sonde.
+    (r / ".gitignore").write_text(
+        ".env\n09_service_embedding/mesures/\n", encoding="utf-8"
+    )
+    for f in (*ENV_MODULES, *FICHIERS_SONDE):
+        (r / f).parent.mkdir(parents=True, exist_ok=True)
         (r / f).write_text("", encoding="utf-8")
     journal = r / "15_livraison" / "journal"
     journal.mkdir(parents=True)
