@@ -873,3 +873,10 @@ diff non vide signifie que `openapi.json` n'a pas été régénéré après un
 changement de route — ce que `tests/test_openapi.py` refuse déjà, mais que ce
 contrôle permet de constater contre un serveur **réellement en marche**, sans
 passer par la suite de tests.
+
+## Archive
+
+`archive/demo_soutenance/` conserve la démonstration d'oral du 9 septembre 2026.
+Elle n'est plus maintenue et ne sert ni à la base ni à l'API en service.
+L'inventaire et l'état de chaque fichier au moment de l'archivage sont dans
+`archive/README.md`.
