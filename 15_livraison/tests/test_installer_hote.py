@@ -235,3 +235,60 @@ def test_12_le_cluster_est_cree_ou_laisse_dans_la_locale_du_poste(
     )
     assert r.returncode == 0, r.stderr
     assert appels == attendus
+
+
+def jouer_ecoute(
+    tmp_path: Path, localhost: list[str], ecoute: list[str]
+) -> subprocess.CompletedProcess[str]:
+    """`ecouter_seulement_ici` du vrai script, `getent` et `ss` doublés : `localhost`
+    rend `localhost`, PostgreSQL écoute sur `ecoute` (forme de `ss`, `[::1]` pour
+    IPv6)."""
+    rendu = "".join(
+        f"{a}       STREAM localhost\\n{a}       DGRAM\\n" for a in localhost
+    )
+    lues = "".join(f"LISTEN 0 200 {a}:5432 0.0.0.0:*\\n" for a in ecoute)
+    programme = f"""
+source "{SCRIPT}"
+getent() {{ printf '{rendu}'; }}
+ss() {{ printf '{lues}'; }}
+ecouter_seulement_ici
+"""
+    return subprocess.run(  # nosec B603 B607 — bash, programme fixe de l'essai
+        ["bash", "-c", programme],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+@pytest.mark.parametrize(
+    ("localhost", "ecoute", "tenu"),
+    [
+        (["127.0.0.1"], ["127.0.0.1", "172.17.0.1"], True),
+        (["127.0.0.1", "::1"], ["127.0.0.1", "[::1]", "172.17.0.1"], True),
+        (["127.0.0.1"], ["127.0.0.1", "172.17.0.1", "0.0.0.0"], False),
+        (["127.0.0.1"], ["0.0.0.0"], False),
+        (["127.0.0.1"], ["127.0.0.1"], False),
+        (["127.0.0.1"], ["127.0.0.1", "[::1]", "172.17.0.1"], False),
+    ],
+    ids=[
+        "bouclage-ipv4-et-docker0",
+        "bouclage-ipv4-ipv6-et-docker0",
+        "une-adresse-de-trop",
+        "ecoute-generale",
+        "sans-docker0",
+        "ipv6-que-localhost-ne-rend-pas",
+    ],
+)
+def test_13_l_ecoute_est_le_bouclage_de_localhost_plus_docker0_rien_d_autre(
+    tmp_path: Path, localhost: list[str], ecoute: list[str], tenu: bool
+):
+    r = jouer_ecoute(tmp_path, localhost, ecoute)
+    assert (r.returncode == 0) is tenu, r.stdout + r.stderr
+
+
+def test_14_une_adresse_de_localhost_hors_du_bouclage_est_un_refus(tmp_path: Path):
+    r = jouer_ecoute(tmp_path, ["10.200.0.2"], ["10.200.0.2", "172.17.0.1"])
+    assert r.returncode == 1
+    assert "hors du bouclage" in r.stderr

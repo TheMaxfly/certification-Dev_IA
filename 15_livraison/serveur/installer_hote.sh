@@ -375,12 +375,31 @@ preparer_cluster() {
   change "cluster $PG_MAJEURE/$PG_CLUSTER vide, en $locale, recréé en $PG_LOCALE"
 }
 
+est_bouclage() {
+  [[ $1 =~ ^127\.[0-9]+\.[0-9]+\.[0-9]+$ || $1 == "::1" ]]
+}
+
+# L'écoute attendue : les adresses que rend `localhost` (la résolution que fait
+# PostgreSQL pour `listen_addresses`), toutes du bouclage (127.0.0.0/8, ::1), plus
+# docker0 ; rien d'autre. Une adresse de `localhost` hors du bouclage est un refus.
 ecouter_seulement_ici() {
-  local lues attendues
-  lues=$(ss -ltnH 'sport = :5432' | awk '{ print $4 }' | sed 's/:5432$//' | sort | tr '\n' ' ')
-  attendues=$(printf '%s\n' 127.0.0.1 '[::1]' "$ADRESSE_DOCKER0" | sort | tr '\n' ' ')
-  [[ $lues == "$attendues" ]] ||
-    echec "PostgreSQL écoute sur « $lues », attendu « $attendues »"
+  local lues attendu adresse attendues=()
+  while read -r adresse; do
+    [[ -n $adresse ]] || continue
+    est_bouclage "$adresse" ||
+      echec "localhost rend $adresse, hors du bouclage (127.0.0.0/8, ::1)"
+    if [[ $adresse == *:* ]]; then
+      attendues+=("[$adresse]")
+    else
+      attendues+=("$adresse")
+    fi
+  done <<<"$(getent ahosts localhost | awk '{ print $1 }' | sort -u)"
+  ((${#attendues[@]} > 0)) || echec "localhost ne rend aucune adresse"
+  attendues+=("$ADRESSE_DOCKER0")
+  lues=$(ss -ltnH 'sport = :5432' | awk '{ print $4 }' | sed 's/:5432$//' | sort -u | tr '\n' ' ')
+  attendu=$(printf '%s\n' "${attendues[@]}" | sort -u | tr '\n' ' ')
+  [[ $lues == "$attendu" ]] ||
+    echec "PostgreSQL écoute sur « $lues », attendu « $attendu »"
   deja "PostgreSQL écoute sur $lues"
 }
 
