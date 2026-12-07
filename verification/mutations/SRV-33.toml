@@ -1,0 +1,9 @@
+id = "SRV-33"
+origine = "Serveur, spec 07 (2026-12-07) — l'identifiant et le mot de passe ne gardent plus le proxy : l'application serait ouverte à tous"
+fichier = "15_livraison/serveur/Caddyfile"
+avant = '''	import /etc/caddy/senpai_acces.caddy
+'''
+apres = '''	# accès sans identifiant
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_acces_serveur.py"]

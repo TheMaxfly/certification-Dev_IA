@@ -467,8 +467,9 @@ Ce qui change par rapport au poste :
    fichiers de mots de passe des conteneurs visent le PostgreSQL du serveur ;
    `pg_hba.conf` y admet les sous-réseaux fixes, rôle par rôle et base par base.
 2. **Les ports** restent publiés sur `127.0.0.1` : aucun n'est joignable de l'extérieur.
-   Un proxy inverse TLS publiera l'application seule en HTTPS, et Grafana derrière une
-   authentification ; ce n'est pas encore fait.
+   Depuis la 0.5.0, un proxy inverse, hors de la pile, publie l'application seule en
+   HTTPS, derrière un identifiant et un mot de passe (« L'accès des testeurs ») ; Grafana
+   reste sur l'adresse locale, joint par un tunnel SSH.
 3. **Deux machines** : le staging reste sur le poste, la production est sur le serveur ;
    la limite « une cible à la fois » ne vaut plus entre elles.
 4. **Le mode processeur et le redémarrage** : l'hôte `serveur` (« Le profil d'hôte »).
@@ -497,6 +498,55 @@ ses deux écarts — le journal non suivi, `index.md` modifié —, que `livrer`
 
 L'hébergeur (une machine virtuelle louée, Ubuntu 24.04, 4 processeurs virtuels et 8 Go)
 est hors de ce module.
+
+## L'accès des testeurs (0.5.0)
+
+L'application est publiée **en HTTPS, derrière un identifiant et un mot de passe
+communs**, par un proxy inverse installé sur la machine, hors de la pile Compose :
+Caddy 2.11.9 (dépôt officiel, clé vérifiée, paquet retenu), configuré par
+[`serveur/Caddyfile`](serveur/Caddyfile) et installé par
+[`serveur/installer_proxy.sh`](serveur/installer_proxy.sh). Grafana, Prometheus, les API
+et PostgreSQL restent sur `127.0.0.1` ; rien d'autre n'est joignable que 22, 80 et 443.
+
+| Adresse | Certificat | Pour qui |
+|---|---|---|
+| `https://34-1-15-62.sslip.io` | Let's Encrypt, 90 jours, renouvelé seul | les testeurs et les correcteurs |
+| `https://34.1.15.62` | Let's Encrypt, adresse IP, profil `shortlived` (160 h), renouvelé seul | le repli, si le premier n'a pas de certificat (le domaine `sslip.io` partage ses limites d'émission entre tous ses utilisateurs) |
+
+- **Avant toute réponse**, l'identifiant et le mot de passe (401 sinon, statiques, `/sante`
+  et `/metrics` compris) ; la paire vit dans `/etc/caddy/senpai_acces.caddy` (600,
+  `caddy:caddy`), hors dépôt, posée par le mainteneur : l'identifiant et l'**empreinte
+  bcrypt** du mot de passe (`caddy hash-password`), jamais le mot de passe. Fichier
+  absent : Caddy refuse de démarrer, rien n'est servi.
+- Seule l'application (`127.0.0.1:8020`) est derrière le proxy ; son `/metrics` y rend 404.
+  HTTP redirige vers HTTPS ; pas de HTTP/3 (443/udp fermé). Toutes les réponses portent
+  `X-Robots-Tag: noindex, nofollow, noarchive`.
+- **Le journal d'accès** (`/var/log/caddy/senpai_acces.log`) garde l'adresse IP, l'heure,
+  la méthode, le chemin, le statut et l'identifiant commun ; **ni la requête** (ce qui suit
+  « ? » : le texte d'une recherche du catalogue, ou le morceau de question que porte le
+  lien vers le catalogue), **ni aucun en-tête**, ni corps. 10 Mio × 5 fichiers, 30 jours.
+- **Au démarrage de la machine**, Caddy relit ses certificats et redemande seul, en tâche
+  de fond, celui qui a expiré pendant l'arrêt (le certificat de l'adresse IP ne dure que
+  160 h) : aucun geste.
+
+**Installer**, depuis le clone du serveur à l'étiquette, en deux phases :
+
+```bash
+sudo bash 15_livraison/serveur/installer_proxy.sh paquet   # Caddy installé, service masqué : rien n'écoute
+# le mainteneur pose l'identifiant et l'empreinte (ci-dessous), et ouvre 80 et 443 au pare-feu de l'hébergeur
+sudo bash 15_livraison/serveur/installer_proxy.sh acces    # Caddyfile, caddy validate, ufw 80/tcp et 443/tcp, démarrage
+```
+
+Le fichier de l'accès, posé par le mainteneur sur le serveur (le mot de passe est demandé
+deux fois, sans écho ; seule son empreinte est écrite) :
+
+```bash
+read -r -p 'Identifiant : ' u; h=$(caddy hash-password) && printf 'basic_auth {\n\t%s %s\n}\n' "$u" "$h" | sudo sh -c 'umask 077; cat > /etc/caddy/senpai_acces.caddy && chown caddy:caddy /etc/caddy/senpai_acces.caddy'; unset h
+```
+
+Les deux phases sont idempotentes (« changements : 0 » au second passage) ; `acces`
+refuse si le fichier de l'accès manque, n'est pas en 600 ou pas à `caddy:caddy`, et ne
+démarre rien si `caddy validate` refuse le Caddyfile.
 
 ## Le journal
 

@@ -1,0 +1,65 @@
+# Le proxy de l'accès des testeurs et des correcteurs (module 15, 0.5.0) : Caddy, hors
+# de la pile Compose, installé par `installer_proxy.sh` (phase `acces`), qui copie ce
+# fichier en /etc/caddy/Caddyfile.
+#
+# - HTTPS seul : Caddy obtient et renouvelle les certificats d'une autorité publique
+#   (Let's Encrypt) et redirige HTTP vers HTTPS. Deux adresses, la même application :
+#   le nom construit sur l'adresse (celle que reçoivent les testeurs) et, en repli,
+#   l'adresse elle-même (certificat d'adresse IP, profil `shortlived`, 160 h, renouvelé
+#   seul, et redemandé au démarrage s'il a expiré pendant un arrêt).
+# - Un identifiant et un mot de passe communs avant TOUTE réponse, 404 compris : la
+#   paire vit dans /etc/caddy/senpai_acces.caddy (mode 600, caddy:caddy), posée par Max,
+#   hors dépôt, et seule l'empreinte bcrypt du mot de passe y est. Fichier absent :
+#   Caddy refuse de démarrer, rien n'est servi.
+# - Seule l'application est publiée (127.0.0.1:8020) ; son `/metrics` rend 404. Grafana,
+#   Prometheus, les API et PostgreSQL restent sur l'adresse locale.
+# - Le journal d'accès garde l'adresse IP, l'heure, la méthode, le chemin et le statut ;
+#   ni la requête (ce qui suit « ? » : le texte d'une recherche, un morceau de
+#   question), ni aucun en-tête, ni corps. 10 Mio × 5 fichiers, 30 jours au plus.
+
+{
+	# HTTP/1.1 et HTTP/2 : pas de HTTP/3, 443/udp reste fermé.
+	servers {
+		protocols h1 h2
+	}
+	# Un client qui joint l'adresse IP n'envoie pas de nom (SNI) : ce certificat-là.
+	default_sni 34.1.15.62
+}
+
+(senpai_acces) {
+	# Immédiat (ni suppression ni `defer`) : posé avant `basic_auth`, il reste sur le 401.
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	log {
+		output file /var/log/caddy/senpai_acces.log {
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 720h
+		}
+		format filter {
+			wrap json
+			request>uri regexp "[?].*" ""
+			request>headers delete
+			resp_headers delete
+		}
+	}
+	import /etc/caddy/senpai_acces.caddy
+	handle /metrics* {
+		respond 404
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8020
+	}
+}
+
+34-1-15-62.sslip.io {
+	import senpai_acces
+}
+
+34.1.15.62 {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	import senpai_acces
+}

@@ -1,0 +1,9 @@
+id = "SRV-34"
+origine = "Serveur, spec 07 (2026-12-07) — le journal d'accès garde la requête : le texte des recherches et des morceaux de questions resteraient 30 jours"
+fichier = "15_livraison/serveur/Caddyfile"
+avant = '''			request>uri regexp "[?].*" ""
+'''
+apres = '''			wrap json
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_acces_serveur.py"]
