@@ -79,20 +79,21 @@ Sorties principales :
 
 - `data/enriched/manganews_series.jsonl`
 - `data/enriched/populaires.jsonl`
-- versions backfilled utilisees pour validation et import PostgreSQL
 
 La chaine Manga-News contient :
 
 - nettoyage et enrichissement des champs ;
 - construction de `rag_text` ;
 - flags de qualite pour Great Expectations ;
-- validation critique / warning ;
-- staging PostgreSQL ;
-- upsert final ;
-- audit des imports.
+- validation critique / warning.
 
-Le snapshot courant contient **11 717 series** et **50 entrees populaires**. Le
-snapshot du 31 decembre 2025 reste archive localement avec son manifeste SHA-256.
+Les donnees Manga-News n'entrent pas dans la base `apimanga`. L'ancienne chaine
+d'import vers la base distincte `manganews` (backfill, staging, upsert, audit),
+utilisee en janvier 2026, est conservee dans `01_scraping_manganews/archive/`.
+
+Le snapshot courant, promu le 2026-09-07, contient **11 781 series** et **50 entrees
+populaires**. Le snapshot du 31 decembre 2025 reste archive localement avec son
+manifeste SHA-256.
 
 ### Kitsu
 
@@ -186,16 +187,15 @@ Pipeline le plus complet :
 - version de schema et version d'enrichissement ;
 - timestamp `scraped_at` ;
 - construction et controle du texte RAG ;
-- validation Great Expectations ;
-- import bloque si la validation critique echoue.
+- validation Great Expectations.
 
 Commandes utiles :
 
 ```bash
 cd 01_scraping_manganews
-uv run python scripts/run_all_validations_gx110.py --do-backfill
-uv run python scripts/run_prod_import.py --dataset series
-uv run python scripts/run_prod_import.py --dataset populaires
+uv run python scripts/run_scrape.py --dataset series
+uv run python scripts/run_scrape.py --dataset populaires
+uv run python scripts/run_all_validations_gx110.py
 ```
 
 ### `05_nettoyage_agregation_bdd`

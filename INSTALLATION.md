@@ -240,7 +240,7 @@ nécessaires, avant d'exécuter les chargeurs documentés :
 
 | Source | Collecte | Chargement |
 |---|---|---|
-| Manga-News | `01_scraping_manganews/README.md` | `scripts/run_prod_import.py` dans le même module |
+| Manga-News | `01_scraping_manganews/README.md` | aucun dans `apimanga` ; ancienne chaîne vers la base `manganews` archivée dans `01_scraping_manganews/archive/import_manganews/` |
 | Kitsu | `03_kitsu_api_exports/README.md` | `identity.charger_kitsu` et `identity.charger_kitsu_staff` |
 | Manga Sanctuary | `04_scraping_manga_sanctuary/README.md` | `identity.charger_ms` |
 | Wikidata | aide de `src/identity/wikidata_dump.py` | `identity.charger_wikidata` |
