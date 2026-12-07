@@ -72,6 +72,48 @@ def test_la_commande_de_construction(o: Outils):
     assert "--target" not in images.commande_construction(cat, o.racine).argv
 
 
+# --------------------------------------------------------------------------- #
+#  L'image de la sonde (0.5.0) : construite à sa version ; son historique, hors
+# --------------------------------------------------------------------------- #
+
+COMPOSE_13_SONDE = "services:\n  sonde:\n    image: monitorage-sonde:{}\n"
+
+
+def sonde_a(poste: Poste, compose: str, version: str) -> None:
+    poste.fichiers[E4]["13_monitorage/compose.yaml"] = COMPOSE_13_SONDE.format(compose)
+    poste.fichiers[E4]["13_monitorage/pyproject.toml"] = pyproject(version)
+
+
+def test_la_sonde_est_construite_a_la_version_de_son_module(o: Outils, poste: Poste):
+    sonde_a(poste, "0.5.0", "0.5.0")
+    liste = images.images_de(o, E4)
+    assert refs(liste)[-1] == "monitorage-sonde:0.5.0"
+    argv = images.commande_construction(liste[-1], o.racine).argv
+    assert argv == (
+        "docker",
+        "build",
+        "-f",
+        str(o.racine / "13_monitorage/Dockerfile"),
+        "-t",
+        "monitorage-sonde:0.5.0-candidat",
+        str(o.racine / "."),
+    )
+
+
+def test_l_image_historique_de_la_sonde_reste_hors_de_livrer(o: Outils, poste: Poste):
+    """Aux étiquettes d'avant 0.5.0, le Compose désigne 0.1.0, le module 0.2.0 à
+    0.4.0 : aucun refus, l'image n'est pas construite (`revenir` reste possible)."""
+    sonde_a(poste, "0.1.0", "0.4.0")
+    assert "monitorage-sonde:0.1.0" not in refs(images.images_de(o, E4))
+    assert len(images.images_de(o, E4)) == 3
+
+
+def test_une_sonde_en_desaccord_hors_historique_est_refusee(o: Outils, poste: Poste):
+    sonde_a(poste, "0.4.0", "0.5.0")
+    with pytest.raises(Arret, match="le Compose désigne 0.4.0, le pyproject 0.5.0"):
+        images.images_de(o, E4)
+
+
 def rm(poste: Poste) -> list[str]:
     return [a[3] for a in poste.argvs() if a[:3] == ("docker", "image", "rm")]
 

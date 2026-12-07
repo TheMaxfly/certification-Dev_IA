@@ -39,7 +39,10 @@ sont ce que la commande écrit** — `git status --porcelain` est jugé hors de
 seulement) ; tout autre écart refuse, et le refus nomme le premier fichier en cause. Les
 journaux ne participent à aucune image ni à aucun Compose : ce que l'étiquette décrit
 reste ce qui tourne. Les versions viennent des `pyproject.toml` de l'étiquette
-(02, 11, 12), et le Compose de l'étiquette doit désigner les mêmes. **Une étiquette = une
+(02, 11, 12 et, depuis la 0.5.0, 13 pour l'image de la sonde), et le Compose de
+l'étiquette doit désigner les mêmes. Seule exception : aux étiquettes d'avant, le Compose
+du 13 désignait `monitorage-sonde:0.1.0` (son `historique`) ; l'image y reste hors de
+`livrer`, levée telle qu'elle est sur l'hôte, pour que `revenir` vers elles ne refuse pas. **Une étiquette = une
 construction** : chaque image est construite sous une étiquette provisoire
 (`<version>-candidat`), puis son empreinte est comparée à celle de l'étiquette d'image
 existante. Si elles sont égales, rien ne change ; si elle est absente, l'image est
@@ -219,7 +222,7 @@ tourne.
 | Hôte | Fichiers ajoutés, après les Compose des modules 11, 12 et 13 | Ce qui change |
 |---|---|---|
 | `poste` (défaut) | aucun | rien : la commande Compose est celle d'avant le profil d'hôte, à l'octet près |
-| `serveur` | `11_api_modele/compose.cpu.yml`, puis `15_livraison/hotes/serveur.compose.yaml` | le service d'embedding en image processeur, sans réservation de carte (README du 11) ; les 8 services de la pile en `restart: unless-stopped` |
+| `serveur` | `11_api_modele/compose.cpu.yml`, puis `15_livraison/hotes/serveur.compose.yaml` | le service d'embedding en image processeur, sans réservation de carte (README du 11) ; les 8 services de la pile en `restart: unless-stopped` ; la sonde d'équivalence toutes les 24 h, reprise à 5 min (0.5.0) |
 
 Avec l'hôte `serveur`, la commande porte **cinq fichiers `-f`, dans cet ordre** — pour
 Compose, le dernier l'emporte :
@@ -232,7 +235,13 @@ Compose, le dernier l'emporte :
 
 Les fichiers d'hôte viennent **après** ceux du 12 et du 13 : placée avant, une surcharge
 de leurs services n'aurait aucun effet. Le fichier du serveur ne porte que la politique
-de redémarrage — ni image, ni variable, ni port, ni volume.
+de redémarrage — ni image, ni port, ni volume — et, depuis la 0.5.0, une exception : la
+cadence de la sonde d'équivalence (`SONDE_PERIODE_S: "86400"`, `SONDE_REPRISE_S: "300"`).
+Sur le serveur, un passage dure ≈ 3 min 10 s et rend une recherche sur deux lente ou en
+503 (spec 06) : la sonde y passe au démarrage, à chaque déploiement qui recrée le service
+d'embedding, puis une fois par 24 heures ; un passage bas est confirmé 5 minutes plus tard
+(une confirmation, trois reprises au plus après un échec : README du 13). Le poste garde
+900 s, sans reprise. Le test du fichier d'hôte refuse toute autre clé ou variable.
 
 - **Le choix de l'hôte** : `HOTE=serveur` (`--hote serveur`) sur `deployer`, `sante`,
   `retour`, `arreter` et `etat` (`make livrer-etat HOTE=serveur` aussi, depuis la 0.2.1) ;
@@ -423,8 +432,8 @@ différent :
 
 Sur le serveur, `make livrer ACTION=deployer CIBLE=production HOTE=serveur A_BLANC=1`
 tient ses cinq préalables. Le script ne lève rien : le premier déploiement est un autre
-geste (« La cible serveur »). `livrer` ne contrôle pas encore l'image de la sonde : le
-script la transfère avec les trois autres.
+geste (« La cible serveur »). Le script transfère l'image de la sonde avec les trois
+autres ; `livrer` la construit et la contrôle depuis la 0.5.0 (« Le chemin d'un commit »).
 
 ## La cible serveur — jouée le 7 décembre 2026
 

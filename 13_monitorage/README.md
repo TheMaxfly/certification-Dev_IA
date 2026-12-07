@@ -31,9 +31,11 @@ make monitorage-arret  # tout s'arrête ; les données de Prometheus restent sur
   posés par le fichier de cible ; défauts inchangés ici).
 - **L'image de la sonde est `monitorage-sonde:0.5.0`** : son code change en 0.5.0 (la cadence).
   De 0.2.0 à 0.4.0, elle était restée `monitorage-sonde:0.1.0`, son code n'ayant pas changé —
-  les tableaux et les règles sont des fichiers montés, pas dans l'image. Limite : `make
-  monitorage` (`--build`) la reconstruit sous la même étiquette depuis l'arbre courant, chaîne
-  de version du module comprise.
+  les tableaux et les règles sont des fichiers montés, pas dans l'image. **Depuis le module 15 en
+  0.5.0, `livrer construire` la construit à l'étiquette**, à la version de ce module, comme les
+  images de l'API et de l'application ; aux étiquettes d'avant, l'image `0.1.0` reste hors de
+  `livrer`. Limite : `make monitorage` (`--build`) la reconstruit sous la même étiquette depuis
+  l'arbre courant, chaîne de version du module comprise.
 
 ## Les cibles
 
