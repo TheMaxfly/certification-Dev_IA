@@ -1,0 +1,7 @@
+id = "SRV-39"
+origine = "Serveur, spec 07 (2026-12-07) — plus de pause à l'arrêt propre : chaque arrêt voulu de la VM enverrait une alerte"
+fichier = "15_livraison/serveur/systemd/senpai-signal-arret.service"
+avant = '''ExecStop=/usr/local/lib/senpai/signal_vie.sh pause'''
+apres = '''ExecStop=/bin/true'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_signal_vie.py"]

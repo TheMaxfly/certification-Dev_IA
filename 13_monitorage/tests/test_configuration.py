@@ -17,6 +17,7 @@ def test_les_valeurs_par_defaut():
     c = charger({})
     assert (c.hote, c.port) == ("127.0.0.1", 9108)
     assert (c.periode_s, c.delai_initial_s, c.periode_base_s) == (900.0, 60.0, 300.0)
+    assert c.reprise_s == 0.0  # le poste : aucune reprise
     assert (c.encodage, c.hote_service) == (3, "embedding")
     assert c.lecture_base is False
     assert c.dsn is None
@@ -29,6 +30,7 @@ def test_les_valeurs_lues():
         {
             "SONDE_ECOUTE": "0.0.0.0:9200",
             "SONDE_PERIODE_S": "60",
+            "SONDE_REPRISE_S": "300",
             "SONDE_ENCODAGE": "2",
             "SONDE_JOURNAL": "/tmp/j",
             "SONDE_ECHANTILLON": "/tmp/e",
@@ -37,6 +39,7 @@ def test_les_valeurs_lues():
         }
     )
     assert (c.hote, c.port, c.periode_s, c.encodage) == ("0.0.0.0", 9200, 60.0, 2)
+    assert c.reprise_s == 300.0
     assert (c.journal, c.echantillon) == (Path("/tmp/j"), Path("/tmp/e"))
     assert c.lecture_base is True
     assert c.dsn == SANS_MOT_DE_PASSE
@@ -74,6 +77,8 @@ def test_le_repr_ne_montre_pas_le_dsn():
         ("SONDE_ENCODAGE", "trois"),
         ("SONDE_PERIODE_S", "souvent"),
         ("SONDE_PERIODE_S", "-1"),
+        ("SONDE_REPRISE_S", "bientot"),
+        ("SONDE_REPRISE_S", "-5"),
         ("MONITORAGE_LECTURE_BASE", "oui"),
     ],
 )

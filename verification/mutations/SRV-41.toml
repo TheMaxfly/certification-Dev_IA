@@ -1,0 +1,7 @@
+id = "SRV-41"
+origine = "Serveur, spec 07 (2026-12-07) — au démarrage, un /start seul : le contrôle resterait en pause, et une application qui ne revient pas ne préviendrait personne"
+fichier = "15_livraison/serveur/signal_vie.sh"
+avant = '''  if envoyer "$HC_PING_APPLICATION" && envoyer "$HC_PING_APPLICATION/start"; then'''
+apres = '''  if envoyer "$HC_PING_APPLICATION/start"; then'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_signal_vie.py"]

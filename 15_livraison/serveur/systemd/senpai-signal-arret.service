@@ -1,0 +1,26 @@
+# Le signal de vie (module 15, 0.5.0) : au démarrage, « application » sort de la pause
+# et doit être saine dans le délai de grâce ; à l'arrêt PROPRE de la machine, les deux
+# contrôles sont mis en pause. Un arrêt brutal n'exécute pas ExecStop : l'alerte part.
+#
+# À l'arrêt, systemd arrête les unités dans l'ordre inverse du démarrage : les
+# minuteries et les signaux (After= cette unité) s'arrêtent d'abord, puis la pause part,
+# avant le réseau (After=network-online.target) et avant Docker (After=docker.service).
+[Unit]
+Description=Signal de vie : application attendue au démarrage, pause à l'arrêt propre
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# « - » : un signal non remis au démarrage n'empêche pas la pause à l'arrêt.
+ExecStart=-/usr/local/lib/senpai/signal_vie.sh demarrage
+ExecStop=/usr/local/lib/senpai/signal_vie.sh pause
+TimeoutStopSec=60
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

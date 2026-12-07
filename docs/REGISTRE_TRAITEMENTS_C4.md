@@ -4,7 +4,7 @@
 Bloc 1. Traitement à finalité pédagogique et de démonstration technique.
 **Base concernée** : PostgreSQL `apimanga`, schémas `manga` et `staging`, et
 les instantanés bruts qui l'alimentent.
-**Version** : 1.2 — 2026-09-29.
+**Version** : 1.3 — 2026-12-07 (T8 : le serveur des testeurs et des correcteurs).
 **Périmètre** : ce document couvre le **RGPD**. Il ne traite ni du droit
 d'auteur ni du droit du producteur de base de données, qui relèvent d'un autre
 régime et font l'objet de la section 7.
@@ -126,6 +126,22 @@ Même finalité, même base légale, même catégorie de données : le traitemen
 | **Base de données** | `manga_app`, **séparée** de `apimanga` — voir §5 |
 | **Profilage** | Des recommandations rattachées à un compte pour favoriser les ventes constituent du **profilage à des fins de prospection commerciale** : information de la personne et droit d'opposition requis, le conseil devant rester utilisable sans profil |
 | **Sensibilité propre au domaine** | Un profil de goûts manga peut révéler des catégories particulières — les genres de l'axe LGBT du référentiel en sont l'exemple direct. À calibrer par la durée de conservation |
+| **Mise en œuvre (v1.3)** | Les comptes et les listes ont été mis en œuvre à l'épreuve E4 dans le schéma `application` de la base `apimanga` (migration 027), et non dans une base séparée ; aucun historique des conseils n'est gardé. Leur mise à disposition sur le serveur des testeurs est le **T8** |
+
+### T8 — Mise à disposition des testeurs et des correcteurs *(serveur, décembre 2026 – février 2027)*
+
+| | |
+|---|---|
+| **Finalité** | Permettre aux testeurs invités et aux correcteurs de la certification d'essayer l'application de conseil : se connecter, tenir des listes, lire les critiques des libraires, poser des questions au conseiller |
+| **Base légale** | Intérêt légitime — démonstration et évaluation du projet ; participation volontaire, sur invitation |
+| **Personnes concernées** | les testeurs et les correcteurs invités ; les libraires et administrateurs du réseau fictif |
+| **Données** | le compte (pseudo, nom affiché, empreinte Argon2id du mot de passe, rôle, dates, compteur d'échecs) ; les listes (identifiant de série, état, date) ; les critiques signées des libraires ; le nombre de questions par compte et par jour ; le journal d'accès du proxy (adresse IP, heure, méthode, chemin sans la requête, statut, identifiant commun). **Les questions ne sont pas gardées par l'application** : ni dans la base, ni dans les journaux des conteneurs, ni dans les métriques, ni dans des traces — vérifié au serveur le 7 décembre 2026 avec un marqueur |
+| **Lieu** | un serveur loué chez Google Cloud, région europe-west9 (Paris) ; base `apimanga`, schéma `application` |
+| **Destinataires et sous-traitants** | Google Cloud (hébergement) ; le fournisseur du modèle de langage du profil utilisé (il reçoit la question, les échanges précédents de la conversation et les passages retrouvés, pour la réponse) ; Healthchecks.io (un signal de vie du serveur et son adresse, aucune donnée personnelle) |
+| **Durée** | jusqu'à la suppression du compte (immédiate, par la personne), au plus tard la fin de l'essai : le serveur et sa base sont effacés au plus tard le 7 avril 2027 ; journal d'accès du proxy : 30 jours ; journaux des conteneurs : 3 × 10 Mo, effacés à leur recréation |
+| **Mesures** | HTTPS seul (certificats Let's Encrypt, renouvelés seuls) ; un identifiant et un mot de passe communs avant toute page (empreinte bcrypt hors dépôt, mode 600) ; seule l'application publiée, le reste sur l'adresse locale ; en-tête de non-référencement ; pare-feu limité à 22, 80 et 443 ; journal d'accès sans requête ni en-tête ; signal de vie (une panne prévient le responsable) |
+| **Information** | la page « À propos et données » de l'application (« Où et par qui vos données sont traitées », « À qui s'adresser ») ; contact : le responsable du projet, par le canal qui a donné l'accès |
+| **Statut** | **Version courte, décision du 7 décembre 2026**, avant d'inviter les testeurs. Le registre complet, sa relecture et la rétention outillée restent à faire avant toute mise en service publique |
 
 ---
 
@@ -190,6 +206,7 @@ effective des mesures de §4 et §6 — sans lesquelles la balance ne tient pas.
 | Sauvegardes PostgreSQL | 30 jours, minimum 2 sauvegardes valides conservées | quotidienne |
 | Journaux techniques de collecte | 30 jours | rotation quotidienne |
 | Journaux d'accès et d'autorisation API | 90 jours | rotation quotidienne |
+| Journal d'accès du proxy du serveur des testeurs (T8) | 30 jours, 10 Mio × 5 fichiers au plus | rotation par le proxy (`roll_keep_for 720h`) — **appliquée**, contrairement au reste de ce tableau |
 | Exécutions réussies, points de reprise devenus inutiles | 7 jours | quotidienne |
 | Exécutions échouées ou interrompues | 30 jours | quotidienne |
 | Rapports contenant noms, décisions ou exemples | 24 mois | mensuelle |

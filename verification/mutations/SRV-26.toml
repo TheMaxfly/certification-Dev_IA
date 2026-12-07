@@ -1,0 +1,7 @@
+id = "SRV-26"
+origine = "Serveur, spec 07 (2026-12-07) — la confirmation ne clôt plus la reprise : des passages bas se reprendraient en boucle au lieu de rendre la main à la règle D"
+fichier = "13_monitorage/src/monitorage/__main__.py"
+avant = '''    if configuration.reprise_s <= 0 or prevue.origine == "confirmation":'''
+apres = '''    if configuration.reprise_s <= 0:'''
+dossier = "13_monitorage"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_principal.py"]

@@ -1,0 +1,7 @@
+id = "SRV-32"
+origine = "Serveur, spec 07 (2026-12-07) — le proxy renvoie vers Grafana : un autre service que l'application serait publié"
+fichier = "15_livraison/serveur/Caddyfile"
+avant = '''		reverse_proxy 127.0.0.1:8020'''
+apres = '''		reverse_proxy 127.0.0.1:3000'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_acces_serveur.py"]

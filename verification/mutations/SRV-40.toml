@@ -1,0 +1,7 @@
+id = "SRV-40"
+origine = "Serveur, spec 07 (2026-12-07) — la minuterie « application » n'est plus arrêtée avant la pause : un signal après la pause l'annulerait, et l'arrêt voulu alerterait"
+fichier = "15_livraison/serveur/systemd/senpai-signal-application.timer"
+avant = '''After=senpai-signal-arret.service'''
+apres = '''After=network-online.target'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_signal_vie.py"]

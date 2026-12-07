@@ -1,0 +1,10 @@
+id = "SRV-29"
+origine = "Serveur, spec 07 (2026-12-07) — une variable de plus dans le fichier d'hôte : le serveur ne tournerait plus ce que l'étiquette décrit"
+fichier = "15_livraison/hotes/serveur.compose.yaml"
+avant = '''      SONDE_REPRISE_S: "300"
+'''
+apres = '''      SONDE_REPRISE_S: "300"
+      SONDE_DELAI_INITIAL_S: "0"
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_arbre_reel.py", "-k", "test_12_"]

@@ -449,6 +449,33 @@ def test_cl5_a_propos_dit_ou_comment_quoi_et_le_delai(client):
         assert attendu in texte, attendu
 
 
+def test_cl6_a_propos_dit_ou_par_qui_et_a_qui_s_adresser(client):
+    """La version courte du RGPD (serveur, spec 07) : le lieu, la période, ce qui est
+    gardé et ce qui ne l'est pas, la durée, les sous-traitants, le contact ; le
+    traitement inscrit au registre."""
+    page = soupe(client.get("/a-propos"))
+    ou = page.select_one("section#ou")
+    assert ou.select_one("h2").get_text() == "Où et par qui vos données sont traitées"
+    texte = ou.get_text()
+    for attendu in (
+        "de décembre 2026 à février 2027",
+        "Google Cloud, à Paris",
+        "critiques signées des libraires",
+        "ne sont pas gardées par l'application",
+        "au plus tard le 7 avril 2027",
+        "sans le texte des recherches, 30 jours au plus",
+        "Healthchecks.io",
+        "aucune donnée personnelle",
+    ):
+        assert attendu in texte, attendu
+    contact = page.select_one("section#contact").get_text()
+    assert "Maxime, par le canal qui vous a donné l'accès" in contact
+    assert "@" not in contact  # aucune adresse publiée dans un dépôt public
+    tout = page.get_text()
+    assert "Ce traitement est inscrit au registre des traitements du projet." in tout
+    assert "sera inscrit" not in tout
+
+
 # --------------------------------------------------------------------------- #
 #  Le balisage des pages neuves
 # --------------------------------------------------------------------------- #

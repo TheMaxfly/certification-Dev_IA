@@ -1,0 +1,13 @@
+# Le signal de vie « application » : seulement si /sante dit l'application, l'API, la base et le catalogue sains (module 15, 0.5.0).
+[Unit]
+Description=Signal de vie « application »
+Wants=network-online.target
+After=network-online.target senpai-signal-arret.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/senpai/signal_vie.sh application
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

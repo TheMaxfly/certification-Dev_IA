@@ -1,0 +1,7 @@
+id = "SRV-27"
+origine = "Serveur, spec 07 (2026-12-07) — SONDE_REPRISE_S ignorée : un passage bas attendrait 24 heures et la règle D notifierait sur un seul passage"
+fichier = "13_monitorage/src/monitorage/configuration.py"
+avant = '''        reprise_s=_nombre(environ, "SONDE_REPRISE_S", 0.0),'''
+apres = '''        reprise_s=0.0,'''
+dossier = "13_monitorage"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_configuration.py"]

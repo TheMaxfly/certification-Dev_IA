@@ -1,0 +1,7 @@
+id = "SRV-31"
+origine = "Serveur, spec 07 (2026-12-07) — la recette de la sonde ne désigne plus son image : livrer ne la construirait ni ne la contrôlerait (dette 3 de la spec 05 rouverte)"
+fichier = "15_livraison/src/livraison/images.py"
+avant = '''        "monitorage-sonde",'''
+apres = '''        "monitorage-sondes",'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_images.py"]

@@ -39,7 +39,10 @@ sont ce que la commande écrit** — `git status --porcelain` est jugé hors de
 seulement) ; tout autre écart refuse, et le refus nomme le premier fichier en cause. Les
 journaux ne participent à aucune image ni à aucun Compose : ce que l'étiquette décrit
 reste ce qui tourne. Les versions viennent des `pyproject.toml` de l'étiquette
-(02, 11, 12), et le Compose de l'étiquette doit désigner les mêmes. **Une étiquette = une
+(02, 11, 12 et, depuis la 0.5.0, 13 pour l'image de la sonde), et le Compose de
+l'étiquette doit désigner les mêmes. Seule exception : aux étiquettes d'avant, le Compose
+du 13 désignait `monitorage-sonde:0.1.0` (son `historique`) ; l'image y reste hors de
+`livrer`, levée telle qu'elle est sur l'hôte, pour que `revenir` vers elles ne refuse pas. **Une étiquette = une
 construction** : chaque image est construite sous une étiquette provisoire
 (`<version>-candidat`), puis son empreinte est comparée à celle de l'étiquette d'image
 existante. Si elles sont égales, rien ne change ; si elle est absente, l'image est
@@ -219,7 +222,7 @@ tourne.
 | Hôte | Fichiers ajoutés, après les Compose des modules 11, 12 et 13 | Ce qui change |
 |---|---|---|
 | `poste` (défaut) | aucun | rien : la commande Compose est celle d'avant le profil d'hôte, à l'octet près |
-| `serveur` | `11_api_modele/compose.cpu.yml`, puis `15_livraison/hotes/serveur.compose.yaml` | le service d'embedding en image processeur, sans réservation de carte (README du 11) ; les 8 services de la pile en `restart: unless-stopped` |
+| `serveur` | `11_api_modele/compose.cpu.yml`, puis `15_livraison/hotes/serveur.compose.yaml` | le service d'embedding en image processeur, sans réservation de carte (README du 11) ; les 8 services de la pile en `restart: unless-stopped` ; la sonde d'équivalence toutes les 24 h, reprise à 5 min (0.5.0) |
 
 Avec l'hôte `serveur`, la commande porte **cinq fichiers `-f`, dans cet ordre** — pour
 Compose, le dernier l'emporte :
@@ -232,7 +235,13 @@ Compose, le dernier l'emporte :
 
 Les fichiers d'hôte viennent **après** ceux du 12 et du 13 : placée avant, une surcharge
 de leurs services n'aurait aucun effet. Le fichier du serveur ne porte que la politique
-de redémarrage — ni image, ni variable, ni port, ni volume.
+de redémarrage — ni image, ni port, ni volume — et, depuis la 0.5.0, une exception : la
+cadence de la sonde d'équivalence (`SONDE_PERIODE_S: "86400"`, `SONDE_REPRISE_S: "300"`).
+Sur le serveur, un passage dure ≈ 3 min 10 s et rend une recherche sur deux lente ou en
+503 (spec 06) : la sonde y passe au démarrage, à chaque déploiement qui recrée le service
+d'embedding, puis une fois par 24 heures ; un passage bas est confirmé 5 minutes plus tard
+(une confirmation, trois reprises au plus après un échec : README du 13). Le poste garde
+900 s, sans reprise. Le test du fichier d'hôte refuse toute autre clé ou variable.
 
 - **Le choix de l'hôte** : `HOTE=serveur` (`--hote serveur`) sur `deployer`, `sante`,
   `retour`, `arreter` et `etat` (`make livrer-etat HOTE=serveur` aussi, depuis la 0.2.1) ;
@@ -423,8 +432,8 @@ différent :
 
 Sur le serveur, `make livrer ACTION=deployer CIBLE=production HOTE=serveur A_BLANC=1`
 tient ses cinq préalables. Le script ne lève rien : le premier déploiement est un autre
-geste (« La cible serveur »). `livrer` ne contrôle pas encore l'image de la sonde : le
-script la transfère avec les trois autres.
+geste (« La cible serveur »). Le script transfère l'image de la sonde avec les trois
+autres ; `livrer` la construit et la contrôle depuis la 0.5.0 (« Le chemin d'un commit »).
 
 ## La cible serveur — jouée le 7 décembre 2026
 
@@ -458,8 +467,10 @@ Ce qui change par rapport au poste :
    fichiers de mots de passe des conteneurs visent le PostgreSQL du serveur ;
    `pg_hba.conf` y admet les sous-réseaux fixes, rôle par rôle et base par base.
 2. **Les ports** restent publiés sur `127.0.0.1` : aucun n'est joignable de l'extérieur.
-   Un proxy inverse TLS publiera l'application seule en HTTPS, et Grafana derrière une
-   authentification ; ce n'est pas encore fait.
+   Depuis la 0.5.0, un proxy inverse, hors de la pile, publie l'application seule en
+   HTTPS, derrière un identifiant et un mot de passe (« L'accès des testeurs ») ; Grafana
+   reste sur l'adresse locale, joint par un tunnel SSH. Un signal de vie prévient le
+   mainteneur si la machine ou l'application tombe (« Le signal de vie »).
 3. **Deux machines** : le staging reste sur le poste, la production est sur le serveur ;
    la limite « une cible à la fois » ne vaut plus entre elles.
 4. **Le mode processeur et le redémarrage** : l'hôte `serveur` (« Le profil d'hôte »).
@@ -488,6 +499,101 @@ ses deux écarts — le journal non suivi, `index.md` modifié —, que `livrer`
 
 L'hébergeur (une machine virtuelle louée, Ubuntu 24.04, 4 processeurs virtuels et 8 Go)
 est hors de ce module.
+
+## L'accès des testeurs (0.5.0)
+
+L'application est publiée **en HTTPS, derrière un identifiant et un mot de passe
+communs**, par un proxy inverse installé sur la machine, hors de la pile Compose :
+Caddy 2.11.9 (dépôt officiel, clé vérifiée, paquet retenu), configuré par
+[`serveur/Caddyfile`](serveur/Caddyfile) et installé par
+[`serveur/installer_proxy.sh`](serveur/installer_proxy.sh). Grafana, Prometheus, les API
+et PostgreSQL restent sur `127.0.0.1` ; rien d'autre n'est joignable que 22, 80 et 443.
+
+| Adresse | Certificat | Pour qui |
+|---|---|---|
+| `https://34-1-15-62.sslip.io` | Let's Encrypt, 90 jours, renouvelé seul | les testeurs et les correcteurs |
+| `https://34.1.15.62` | Let's Encrypt, adresse IP, profil `shortlived` (160 h), renouvelé seul | le repli, si le premier n'a pas de certificat (le domaine `sslip.io` partage ses limites d'émission entre tous ses utilisateurs) |
+
+- **Avant toute réponse**, l'identifiant et le mot de passe (401 sinon, statiques, `/sante`
+  et `/metrics` compris) ; la paire vit dans `/etc/caddy/senpai_acces.caddy` (600,
+  `caddy:caddy`), hors dépôt, posée par le mainteneur : l'identifiant et l'**empreinte
+  bcrypt** du mot de passe (`caddy hash-password`), jamais le mot de passe. Fichier
+  absent : Caddy refuse de démarrer, rien n'est servi.
+- Seule l'application (`127.0.0.1:8020`) est derrière le proxy ; son `/metrics` y rend 404.
+  HTTP redirige vers HTTPS ; pas de HTTP/3 (443/udp fermé). Toutes les réponses portent
+  `X-Robots-Tag: noindex, nofollow, noarchive`.
+- **Le journal d'accès** (`/var/log/caddy/senpai_acces.log`) garde l'adresse IP, l'heure,
+  la méthode, le chemin, le statut et l'identifiant commun ; **ni la requête** (ce qui suit
+  « ? » : le texte d'une recherche du catalogue, ou le morceau de question que porte le
+  lien vers le catalogue), **ni aucun en-tête**, ni corps. 10 Mio × 5 fichiers, 30 jours.
+- **Au démarrage de la machine**, Caddy relit ses certificats et redemande seul, en tâche
+  de fond, celui qui a expiré pendant l'arrêt (le certificat de l'adresse IP ne dure que
+  160 h) : aucun geste.
+
+**Installer**, depuis le clone du serveur à l'étiquette, en deux phases :
+
+```bash
+sudo bash 15_livraison/serveur/installer_proxy.sh paquet   # Caddy installé, service masqué : rien n'écoute
+# le mainteneur pose l'identifiant et l'empreinte (ci-dessous), et ouvre 80 et 443 au pare-feu de l'hébergeur
+sudo bash 15_livraison/serveur/installer_proxy.sh acces    # Caddyfile, caddy validate, ufw 80/tcp et 443/tcp, démarrage
+```
+
+Le fichier de l'accès, posé par le mainteneur sur le serveur (le mot de passe est demandé
+deux fois, sans écho ; seule son empreinte est écrite) :
+
+```bash
+read -r -p 'Identifiant : ' u; h=$(caddy hash-password) && printf 'basic_auth {\n\t%s %s\n}\n' "$u" "$h" | sudo sh -c 'umask 077; cat > /etc/caddy/senpai_acces.caddy && chown caddy:caddy /etc/caddy/senpai_acces.caddy'; unset h
+```
+
+Les deux phases sont idempotentes (« changements : 0 » au second passage) ; `acces`
+refuse si le fichier de l'accès manque, n'est pas en 600 ou pas à `caddy:caddy`, et ne
+démarre rien si `caddy validate` refuse le Caddyfile.
+
+## Le signal de vie (0.5.0)
+
+Si le serveur ou l'application tombe, **Healthchecks.io prévient le mainteneur par
+courriel** ; un arrêt voulu de la machine ne prévient personne.
+[`serveur/signal_vie.sh`](serveur/signal_vie.sh) et cinq unités systemd
+([`serveur/systemd/`](serveur/systemd/)), installés par
+[`serveur/installer_signal_vie.sh`](serveur/installer_signal_vie.sh), hors de la pile.
+
+| Contrôle | Signal | Période / grâce (réglées chez Healthchecks.io) |
+|---|---|---|
+| `senpai-machine` | toutes les 5 min, tant que la machine tourne | 5 min / 5 min |
+| `senpai-application` | chaque minute, **seulement si** `/sante` (`127.0.0.1:8020`) dit l'application, l'API, la base et le catalogue `ok` | 1 min / 5 min |
+
+- **À l'arrêt propre** de la machine (arrêt dans la console de l'hébergeur, `shutdown`),
+  `senpai-signal-arret.service` met les deux contrôles en pause, après l'arrêt des
+  minuteries et avant celui du réseau : aucun courriel. **Un arrêt brutal ou un blocage
+  n'exécute rien** : les signaux cessent, Healthchecks.io prévient après la grâce.
+- **Au démarrage**, la même unité envoie un signal à `senpai-application` (il sort de la
+  pause : un `/start` seul ne le ferait pas) puis `/start` : sans application saine dans
+  les 5 minutes de grâce, le contrôle tombe et le courriel part. La minuterie de
+  `senpai-machine` le sort de la pause à son premier signal.
+- **Les secrets** — les deux adresses de signal et une clé d'API lecture-écriture du
+  projet Healthchecks.io (pour la pause) — vivent dans `/etc/senpai/signal_vie.env`
+  (dossier 700, fichier 600, `root`), posés par le mainteneur ; le script les passe à
+  `curl` par son entrée standard, jamais en argument (visible par `ps`) ni au journal.
+- **Un `livrer arreter` voulu, la machine allumée, déclenche l'alerte « application »**
+  après la grâce (≈ 6 min) : l'application ne répond plus, la minuterie n'envoie plus
+  rien. Le mettre en pause **avant** :
+
+  ```bash
+  sudo /usr/local/lib/senpai/signal_vie.sh pause application   # ou « Pause » dans l'interface
+  ```
+
+  Au `livrer deployer` suivant, le premier signal de l'application saine le sort seul de
+  la pause.
+
+**Installer**, après que le mainteneur a posé les secrets :
+
+```bash
+read -rs -p 'Signal machine : ' a; echo; read -rs -p 'Signal application : ' b; echo; read -rs -p 'Clé API : ' k; echo; printf 'HC_PING_MACHINE=%s\nHC_PING_APPLICATION=%s\nHC_CLE_API=%s\n' "$a" "$b" "$k" | sudo sh -c 'umask 077; install -d -m 700 /etc/senpai; cat > /etc/senpai/signal_vie.env'; unset a b k
+sudo bash 15_livraison/serveur/installer_signal_vie.sh
+```
+
+**Limite** : rien ne contrôle l'adresse publique depuis l'extérieur (un certificat expiré,
+un proxy arrêté alors que l'application répond sur `127.0.0.1` ne préviennent pas).
 
 ## Le journal
 
