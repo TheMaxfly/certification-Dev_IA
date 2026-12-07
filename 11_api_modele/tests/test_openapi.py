@@ -160,7 +160,7 @@ def test_depuis_la_1_0_0_le_contrat_ne_recoit_que_des_ajouts():
     avant = json.loads(REFERENCE_1_0_0.read_text(encoding="utf-8"))
     apres = contrat()
 
-    assert (avant["info"]["version"], apres["info"]["version"]) == ("1.0.0", "1.5.0")
+    assert (avant["info"]["version"], apres["info"]["version"]) == ("1.0.0", "1.5.1")
     assert apres["info"]["title"] == avant["info"]["title"]
     assert apres["info"]["description"].startswith(avant["info"]["description"])
     assert (
@@ -330,7 +330,7 @@ def test_depuis_la_1_4_0_la_verification_n_ajoute_qu_une_route_et_deux_schemas()
     avant = json.loads(REFERENCE_1_4_0.read_text(encoding="utf-8"))
     apres = contrat()
 
-    assert (avant["info"]["version"], apres["info"]["version"]) == ("1.4.0", "1.5.0")
+    assert (avant["info"]["version"], apres["info"]["version"]) == ("1.4.0", "1.5.1")
     assert apres["info"]["description"].startswith(avant["info"]["description"])
     assert set(apres["paths"]) - set(avant["paths"]) == {"/v1/verification"}
     for chemin, operations in avant["paths"].items():
