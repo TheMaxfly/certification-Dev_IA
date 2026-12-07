@@ -185,7 +185,9 @@ recherche, les passages retrouvés, l'invite, la sortie du modèle et le verdict
 ce qu'un compteur de Prometheus ne dit pas. **Langfuse**, auto-hébergé, dans un projet Compose
 à lui (`traces`, dossier `traces/`), jamais fusionné avec la pile de l'API : `APP_COMPOSE`,
 `DEMO_COMPOSE`, `MONITORAGE_COMPOSE` et le module 15 ne le lisent pas. Aucune cible
-(production, staging) ne trace.
+(production, staging) ne trace. Le dossier `traces/` et les quatre cibles `traces`,
+`traces-etat`, `traces-arret` et `traces-effacer` du `Makefile` sont arrivés sous la 0.3.0 ;
+la 0.4.0 en porte la version, sans autre changement.
 
 ```bash
 make traces          # secrets générés au premier lancement ; lève Langfuse ; attend l'interface
