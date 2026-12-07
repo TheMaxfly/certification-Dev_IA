@@ -1,0 +1,9 @@
+id = "SRV-24"
+origine = "Serveur, spec 05 (2026-12-07) — une session du poste pourrait écrire dans sa base"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''  PGOPTIONS='-c default_transaction_read_only=on' \
+'''
+apres = '''  PGOPTIONS='' \
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_16_"]
