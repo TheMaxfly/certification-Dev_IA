@@ -1,0 +1,10 @@
+id = "SRV-22"
+origine = "Serveur, spec 05 (2026-12-07) — le script lèverait la production au serveur"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''  fait "dump supprimé du serveur ; ~/$DOSSIER_DUMP retiré"
+'''
+apres = '''  serveur "cd $CLONE_SERVEUR && make livrer ACTION=deployer CIBLE=production HOTE=serveur"
+  fait "dump supprimé du serveur ; ~/$DOSSIER_DUMP retiré"
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_04_"]

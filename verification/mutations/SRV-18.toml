@@ -1,0 +1,9 @@
+id = "SRV-18"
+origine = "Serveur, spec 05 (2026-12-07) — le filtre des rôles recréerait postgres"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''    $1 == "CREATE" && $2 == "ROLE" { nom = $3; sub(/;$/, "", nom); if (nom ~ r && nom != "postgres") print; next }
+'''
+apres = '''    $1 == "CREATE" && $2 == "ROLE" { nom = $3; sub(/;$/, "", nom); if (nom ~ r) print; next }
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_08_"]
