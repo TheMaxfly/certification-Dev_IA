@@ -1,6 +1,6 @@
 # 13_monitorage
 
-Le monitorage du modèle et de l'application (0.3.0) : **Prometheus collecte, Grafana restitue
+Le monitorage du modèle et de l'application (0.4.0) : **Prometheus collecte, Grafana restitue
 et alerte, MLflow garde la qualité**. Une sonde d'équivalence et un exporteur de qualité publient un indicateur du
 modèle comme métrique, pour qu'une alerte puisse porter sur le modèle et pas seulement sur
 la machine. Les traces par requête du modèle de langage vivent à part, dans Langfuse
@@ -29,8 +29,8 @@ make monitorage-arret  # tout s'arrête ; les données de Prometheus restent sur
   — elles ne tournent jamais ensemble. En staging, la sonde ne lit pas la base et n'écrit pas dans
   le journal de la production (`MONITORAGE_LECTURE_BASE=0`, `MONITORAGE_JOURNAL_SONDE=/dev/null`,
   posés par le fichier de cible ; défauts inchangés ici).
-- **L'image de la sonde reste `monitorage-sonde:0.1.0`** : son code n'a pas changé en 0.2.0 ni en
-  0.3.0 — les
+- **L'image de la sonde reste `monitorage-sonde:0.1.0`** : son code n'a pas changé en 0.2.0, en
+  0.3.0 ni en 0.4.0 — les
   tableaux et les règles sont des fichiers montés, pas dans l'image ; `livrer construire` ne la
   construit pas et `livrer deployer` lève l'image du poste, sans construction. Limite :
   `make monitorage` (`--build`) la reconstruirait sous la même étiquette depuis l'arbre courant,
