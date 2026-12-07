@@ -675,7 +675,7 @@ série sous `modele_api`, qui ne lit pas ces tables.
 `GET /v1/info` (avec la clé) — le modèle d'embedding servi, et le modèle de langage :
 
 ```json
-{"version_api": "1.5.0", "modele": "google/embeddinggemma-300m",
+{"version_api": "1.5.1", "modele": "google/embeddinggemma-300m",
  "revision": "57c266a740f537b4dc058e1b0cda161fd15afa75", "precision": "float32", "dimension": 768,
  "outil": "text-embeddings-inference", "outil_version": "1.9.4",
  "corpus_id": "v2", "encodage_id": 3, "nb_fragments": 77006,
@@ -1419,16 +1419,21 @@ qui est conservé par le projet », « rien, sauf lors d'une mesure tracée, hor
   redémarrage ; un pseudonyme nouveau n'est connu qu'au redémarrage.
 - **Mémoire** : 1,5 à 1,8 Go au chargement, 0,5 Go ensuite. Avec le service, 6,9 Go
   disponibles sont exigés par `verify-poste`.
-- **Dette — la version de l'image, à `e3-traces`.** À `e3-traces`, le contenu de l'image
-  de l'API a changé sous la version 1.5.0. `livrer construire` le refuse (code 20). Passer
-  en 1.5.1 avant tout `construire`. Ne jamais employer `RECONSTRUIRE=1` sur
-  `api-modele:1.5.0` : il réécrirait l'image que sert `e5-incident`.
-  - Ne pas déployer `e3-traces` avant le passage en 1.5.1. `deployer` vérifie seulement
-    qu'une image `api-modele:1.5.0` existe : il lèverait l'ancienne image sous le nom
-    `e3-traces`, sans le signaler.
-  - Le passage en 1.5.1 ne suffira peut-être pas : `construire` compare aussi les images du
-    catalogue et de l'application. Non essayé. À traiter dans la spec qui montera la
-    version, sans `RECONSTRUIRE=1`, ces images étant servies par `e5-incident`.
+- **Dette — la version de l'image, à `e3-traces` : close (1.5.1).** À `e3-traces`, le
+  contenu de l'image de l'API avait changé sous la version 1.5.0, et `livrer construire`
+  le refusait (code 20). Elle est close par **trois noms d'image neufs** : l'API en 1.5.1,
+  le catalogue en 0.7.3 et l'application en 0.9.3, numéros seuls, sans changement de
+  comportement ni `RECONSTRUIRE=1`. `construire` ne rencontre plus une image de même nom
+  et de contenu différent, et les images que sert `e5-incident` (`api-modele:1.5.0`,
+  `api-catalogue:0.7.2`, `application-conseiller:0.9.2`) restent intactes : le retour
+  arrière vers elle reste possible. La première construction à ces noms sera celle de la
+  prochaine livraison. Ce qui reste vrai :
+  - **ne jamais déployer `e3-traces`** : `deployer` vérifie seulement qu'une image
+    `api-modele:1.5.0` existe ; il lèverait l'image d'`e5-incident` sous le nom
+    `e3-traces`, sans le signaler ;
+  - **ne jamais employer `RECONSTRUIRE=1` sur une image que sert une étiquette** : il la
+    réécrirait, et un retour arrière vers cette étiquette lèverait autre chose que ce
+    qu'elle décrit.
 - **`/metrics` dans le Compose** : vu de l'hôte, le client n'est pas le bouclage du
   conteneur. Admettre le réseau de Prometheus par `API_MODELE_METRIQUES_RESEAUX`.
 - **La documentation interactive** sert Swagger UI 5.33.1 depuis l'API : les deux
