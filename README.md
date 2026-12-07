@@ -52,7 +52,7 @@ Le depot est organise par etapes numerotees.
 | Dossier | Role | Etat |
 | --- | --- | --- |
 | `01_scraping_manganews/` | Scraping Manga-News avec Scrapy, validation Great Expectations et import PostgreSQL. | Collecte 2026-07 terminee : 11 717 series et 50 populaires. |
-| `02_api_manga/` | API FastAPI en lecture seule sur PostgreSQL : metadonnees, corpus RAG et recherche plein texte. | Version 0.7.2 : MVP teste, avec Compose d'integration ; depuis E5 (0.7.1, 0.7.2), le journal en JSON, une ligne par evenement, sans le texte des recherches ni l'adresse de l'appelant ; 163 tests, couverture 94 %. |
+| `02_api_manga/` | API FastAPI en lecture seule sur PostgreSQL : metadonnees, corpus RAG et recherche plein texte. | Version 0.7.3 : MVP teste, avec Compose d'integration ; depuis E5 (0.7.1, 0.7.2), le journal en JSON, une ligne par evenement, sans le texte des recherches ni l'adresse de l'appelant ; 163 tests, couverture 94 %. |
 | `03_kitsu_api_exports/` | Client Kitsu et collecteur exhaustif reprenable. | Catalogue, mappings et staff termines ; characters hors perimetre actuel. |
 | `04_scraping_manga_sanctuary/` | Scraping Manga Sanctuary : series, tomes et critiques staff. | Snapshot 2026-07 promu : 103 811 volumes et 11 052 critiques. |
 | `05_nettoyage_agregation_bdd/` | Nettoyage, normalisation, identite multi-source, corpus de recherche et jeu d'evaluation. | Package `identity` : cascade complete (etages 0 a R) et promotion decisionnelle (run 2). Package `corpus` : deux corpus clos dans `bench`, `v1` (48 090 documents, 66 290 fragments) et `v2` (56 775 documents, 77 006 fragments). Package `evaluation` : jeu d'evaluation `v2` gele (69 questions, 11 familles). 570 tests. |
