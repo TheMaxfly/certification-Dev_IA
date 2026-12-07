@@ -1,0 +1,9 @@
+id = "SRV-13"
+origine = "Serveur, spec 04 (2026-12-07) — un cluster dans une autre locale est recréé alors qu'il porte une base : la base serait supprimée"
+fichier = "15_livraison/serveur/installer_hote.sh"
+avant = '''  if [[ $autres != 0 ]]; then
+'''
+apres = '''  if [[ $autres == -1 ]]; then
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_installer_hote.py", "-k", "test_11_"]

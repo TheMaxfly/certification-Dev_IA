@@ -1,0 +1,10 @@
+id = "SRV-07"
+origine = "Serveur, spec 04 (2026-12-07) — le script d'installation ouvre 443 au pare-feu de la machine avant la spec d'ouverture"
+fichier = "15_livraison/serveur/installer_hote.sh"
+avant = '''  regle_ufw limit 22/tcp
+'''
+apres = '''  regle_ufw limit 22/tcp
+  regle_ufw allow 443/tcp
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_installer_hote.py", "-k", "test_03_"]

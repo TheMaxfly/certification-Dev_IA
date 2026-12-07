@@ -1,0 +1,9 @@
+id = "SRV-11"
+origine = "Serveur, spec 04 (2026-12-07) — le clone du serveur garde l'adresse d'envoi : il pourrait pousser"
+fichier = "15_livraison/serveur/installer_hote.sh"
+avant = '''    comme_utilisateur git -C "$clone" remote set-url --push origin "$ENVOI_INTERDIT"
+'''
+apres = '''    :
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_installer_hote.py", "-k", "test_07_"]

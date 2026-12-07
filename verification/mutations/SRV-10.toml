@@ -1,0 +1,7 @@
+id = "SRV-10"
+origine = "Serveur, spec 04 (2026-12-07) — pg_hba.conf admet toute adresse, pour toute base et tout rôle"
+fichier = "15_livraison/serveur/installer_hote.sh"
+avant = '''host    apimanga        modele_api      172.30.11.0/24          scram-sha-256'''
+apres = '''host    all             all             0.0.0.0/0               scram-sha-256'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_installer_hote.py", "-k", "test_06_"]
