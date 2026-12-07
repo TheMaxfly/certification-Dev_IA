@@ -426,29 +426,68 @@ tient ses cinq préalables. Le script ne lève rien : le premier déploiement es
 geste (« La cible serveur »). `livrer` ne contrôle pas encore l'image de la sonde : le
 script la transfère avec les trois autres.
 
-## La cible serveur — procédure écrite, non jouée
+## La cible serveur — jouée le 7 décembre 2026
 
-La même commande, **lancée sur le serveur**, depuis un clone du dépôt à l'étiquette,
+La même commande, **lancée sur le serveur**, depuis son clone du dépôt à l'étiquette,
 avec l'hôte `serveur` (`HOTE=serveur`, ou `LIVRER_HOTE=serveur` dans l'environnement de
 la session). Jamais depuis le poste vers un démon distant : la santé interroge
 `127.0.0.1`, `psql` et `migrate.py` visent `localhost`, et les montages des Compose
-seraient cherchés sur la machine distante. Ce qui change :
+seraient cherchés sur la machine distante.
 
-1. **Les fichiers d'environnement** des modules sont ceux du serveur, créés sur lui à
-   partir des fichiers d'exemple, avec ses propres clés. Rien ne passe par le dépôt.
-2. **Les fichiers de mots de passe** des conteneurs (API, catalogue, application) visent
-   le PostgreSQL du serveur. `pg_hba.conf` y admet les trois sous-réseaux fixes, rôle par
-   rôle et base par base.
-3. **Les ports** restent publiés sur `127.0.0.1` ; un proxy inverse TLS (Caddy ou nginx)
-   publie l'application seule en HTTPS, et Grafana derrière une authentification.
-4. **Deux machines** (physiques ou virtuelles) pour staging et production : la limite
-   « une cible à la fois » disparaît, chaque fichier de cible garde ses ports.
-5. **Le mode processeur et le redémarrage** : l'hôte `serveur` (« Le profil d'hôte »).
+**Jouée le 7 décembre 2026**, à l'étiquette `serveur-profil-hote` : santé verte au
+premier jugement, pile prête en 82 s
+([journal](journal/20261207T155151Z_production_serveur-profil-hote.md)). Après un arrêt
+puis un démarrage de la machine, les huit services sont revenus seuls et `livrer sante`
+a été verte au premier appel.
+
+**Depuis le poste, par un shell de connexion.** Sur le serveur, `uv` n'est sur le `PATH`
+que des shells de connexion : chaque commande passe par `bash -lc` et porte
+`HOTE=serveur`.
+
+```bash
+ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer-etat HOTE=serveur'"
+ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=deployer CIBLE=production HOTE=serveur A_BLANC=1'"
+ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=deployer CIBLE=production HOTE=serveur'"
+ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=sante CIBLE=production HOTE=serveur'"
+```
+
+Ce qui change par rapport au poste :
+
+1. **Les fichiers d'environnement et de mots de passe** sont posés sur le serveur par
+   `transferer.sh` (« Transférer vers le serveur ») ; rien ne passe par le dépôt. Les
+   fichiers de mots de passe des conteneurs visent le PostgreSQL du serveur ;
+   `pg_hba.conf` y admet les sous-réseaux fixes, rôle par rôle et base par base.
+2. **Les ports** restent publiés sur `127.0.0.1` : aucun n'est joignable de l'extérieur.
+   Un proxy inverse TLS publiera l'application seule en HTTPS, et Grafana derrière une
+   authentification ; ce n'est pas encore fait.
+3. **Deux machines** : le staging reste sur le poste, la production est sur le serveur ;
+   la limite « une cible à la fois » ne vaut plus entre elles.
+4. **Le mode processeur et le redémarrage** : l'hôte `serveur` (« Le profil d'hôte »).
    Le réglage `COMPOSE_FILE` du module 11 ne vaut pas pour `livrer`, qui nomme ses
-   fichiers par `-f`.
+   fichiers par `-f`. Au démarrage de la machine, Docker relance les conteneurs sans
+   l'ordre de `depends_on` : l'API refuse de démarrer (code 3) tant que le service
+   d'embedding charge son modèle, puis démarre seule (sept refus le 7 décembre).
 
-Le choix de l'hébergeur (un serveur privé virtuel, prévu en janvier) est hors de ce
-module.
+**Le journal, rapatrié.** Le clone du serveur ne pousse pas. Le journal que `livrer` y
+écrit et sa ligne de `journal/index.md` sont copiés sur le poste, relus et commités
+**tels quels**, sur une branche de travail créée depuis `origin/develop` :
+
+```bash
+F=<horodatage>_<cible>_<étiquette>.md
+ssh <serveur> "cat ~/certification-Dev_IA/15_livraison/journal/$F" >15_livraison/journal/$F
+ssh <serveur> "sha256sum ~/certification-Dev_IA/15_livraison/journal/$F"
+sha256sum 15_livraison/journal/$F                       # la même empreinte
+ssh <serveur> "cd ~/certification-Dev_IA && git diff -U0 15_livraison/journal/index.md" \
+  | grep '^+|' | cut -c2- >>15_livraison/journal/index.md
+```
+
+La ligne d'index s'ajoute à la fin de l'index du dépôt, qui peut porter des lignes que
+l'étiquette du serveur n'a pas (celles du staging du poste). Le clone du serveur garde
+ses deux écarts — le journal non suivi, `index.md` modifié —, que `livrer` admet ; mais
+`git checkout` d'une étiquette qui porte ce journal refuse tant qu'il est là.
+
+L'hébergeur (une machine virtuelle louée, Ubuntu 24.04, 4 processeurs virtuels et 8 Go)
+est hors de ce module.
 
 ## Le journal
 
