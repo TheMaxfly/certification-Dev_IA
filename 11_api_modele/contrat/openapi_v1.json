@@ -1429,7 +1429,7 @@
   "info": {
     "description": "L'API du modèle d'embedding en service : une question entre, les séries du\ncatalogue classées par le modèle sortent, avec les passages qui les justifient.\nLe classement est celui que le banc de mesure a mesuré.\n\nToutes les routes métier sont sous `/v1/` et demandent une clé (`X-API-Key`).\n`/v1/` ne reçoit que des ajouts compatibles ; une rupture ouvre `/v2/`.\n\nDepuis 1.1.0, `/v1/reponse` : un modèle de langage, choisi par profil, rédige en\nfrançais une réponse tirée des seuls passages de la recherche, ou refuse ; la réponse\nporte ses sources, le profil, les réglages, les jetons, le coût et les latences.\n\nDepuis 1.4.0, le mode « enrichi » : la même réponse, plus un complément tiré des\nconnaissances du modèle et des titres qu'il nomme, étiquetés « non vérifié » et\ncontrôlés pour ne pas contredire le catalogue. En mode « strict » (le défaut), rien ne\nchange.\n\nDepuis 1.5.0, `POST /v1/verification` : le test des clés des fournisseurs, pour\nl'administration de l'application — par profil, la variable posée ou non (son nom,\njamais sa valeur) et la réponse de la liste des modèles du fournisseur (non facturée).\nUn rapport, sans effet sur les profils en service ; un appel par minute et par clé.\n",
     "title": "API du modèle",
-    "version": "1.5.0"
+    "version": "1.5.1"
   },
   "openapi": "3.1.0",
   "paths": {

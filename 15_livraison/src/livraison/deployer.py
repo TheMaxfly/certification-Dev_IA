@@ -10,8 +10,10 @@ la carte graphique, le conteneur `tei-api-modele` (nom fixe) et les sous-réseau
 admis par `pg_hba.conf`. `deployer` refuse si l'autre cible tourne — **et, depuis la
 0.1.3, si elle a encore des conteneurs arrêtés ou des réseaux** : après une extinction
 du poste, les conteneurs restent, arrêtés, avec leurs réseaux, aux mêmes sous-réseaux.
-Le refus nomme le geste, `livrer arreter --cible <autre>`. Sur un serveur, deux hôtes :
-la même commande, un autre `DOCKER_HOST`.
+Le refus nomme le geste, `livrer arreter --cible <autre>`. Sur le serveur, deux
+machines : la même commande, lancée sur chacune avec l'hôte `serveur` — jamais un
+`DOCKER_HOST` distant (la santé interroge `127.0.0.1`, `psql` et `migrate.py` visent
+`localhost`, les montages seraient cherchés sur l'autre machine).
 
 LA COMMANDE NE MIGRE JAMAIS : des migrations en attente sur la base de la cible sont un
 refus (geste de Max, après sa sauvegarde).
@@ -149,7 +151,7 @@ def restes(o: Outils, projet: str) -> tuple[list[str], list[str]]:
 
 def exiger_autre_arretee(o: Outils, cible: Cible) -> None:
     """L'autre cible ne tourne pas, et n'a laissé ni conteneur ni réseau."""
-    autre = cibles.lire(cible.autre, cible.fichier_env.parent)
+    autre = cibles.lire(cible.autre, cible.fichier_env.parent, hote=cible.hote)
     tournent = en_marche(o, autre.projet)
     if tournent:
         raise Arret(
@@ -170,7 +172,9 @@ def exiger_autre_arretee(o: Outils, cible: Cible) -> None:
 
 def exiger_fichiers(o: Outils, cible: Cible) -> None:
     """Les fichiers d'environnement existent (jamais ouverts) ; pour le staging, sa clé
-    de session et le fichier de mots de passe de la préproduction."""
+    de session et le fichier de mots de passe de la préproduction ; avec le monitorage
+    (0.2.0), les deux fichiers que la sonde monte, des fichiers — ni absents, ni des
+    dossiers : absent, Docker créerait un dossier à sa place, sans erreur."""
     manquent = [f for f in cibles.ENV_MODULES if not (o.racine / f).is_file()]
     if cible.nom == "staging" and not (o.racine / cible.env_propre).is_file():
         manquent.append(
@@ -187,6 +191,15 @@ def exiger_fichiers(o: Outils, cible: Cible) -> None:
                 f"{cibles.VARIABLE_PGPASS_PREPROD} : le chemin du fichier de mots de"
                 " passe de l'API pour la préproduction (celui de la chaîne) — absente,"
                 " ou le fichier n'existe pas",
+            )
+    for f in cibles.fichiers_sonde(cible, o.racine):
+        if not f.exists() or f.is_dir():
+            nom = f.relative_to(o.racine) if f.is_relative_to(o.racine) else f
+            raise Arret(
+                Code.PREREQUIS,
+                f"fichier de la sonde {'absent' if not f.exists() else 'en dossier'} :"
+                f" {nom} — un fichier est attendu (monté par le Compose du 13 ; absent,"
+                " Docker créerait un dossier à sa place)",
             )
 
 
@@ -362,6 +375,8 @@ def nouvelle_entree(
         commit=etiquette.commit,
         debut=o.maintenant(),
         utilisateur=o.utilisateur(),
+        hote=cible.hote,
+        fichiers_hote=cibles.HOTES[cible.hote],
     )
 
 
@@ -371,8 +386,9 @@ def deployer(
     *,
     a_blanc: bool = False,
     relire: Relecture | None = None,
+    hote: str = cibles.HOTE_DEFAUT,
 ) -> Code:
-    cible = cibles.lire(nom)
+    cible = cibles.lire(nom, hote=hote)
     if a_blanc:
         return a_blanc_deployer(o, cible)
     etiquette = depot.exiger_etiquette(o)
@@ -393,7 +409,10 @@ def deployer(
             f" {servies_texte(o, cible)}."
         )
     up = cibles.commande_compose(cible, o, "up", "-d", "--no-build", "--remove-orphans")
-    o.afficher(f"Déploiement de {etiquette.nom} sur {cible.nom} ({cible.projet}).")
+    o.afficher(
+        f"Déploiement de {etiquette.nom} sur {cible.nom} ({cible.projet}, hôte"
+        f" {cible.hote})."
+    )
     return lever_et_verifier(o, entree, cible, at, [up], relire)
 
 
@@ -405,7 +424,10 @@ def servies_texte(o: Outils, cible: Cible) -> str:
 def a_blanc_deployer(o: Outils, cible: Cible) -> Code:
     """Ce que `deployer` ferait : chaque préalable, son verdict ; les commandes, dans
     l'ordre. Rien n'est lancé que des lectures."""
-    o.afficher(f"À blanc — déploiement sur {cible.nom} ({cible.projet}, {cible.base}).")
+    o.afficher(
+        f"À blanc — déploiement sur {cible.nom} ({cible.projet}, {cible.base}, hôte"
+        f" {cible.hote})."
+    )
     reference = depot.etiquette_de_head(o) or "HEAD"
     verifs: list[tuple[str, Callable[[], object]]] = [
         ("étiquette", lambda: depot.exiger_etiquette(o)),
@@ -461,10 +483,15 @@ def reference_de_sante(
     return depot.etiquette_connue(o, nom), provenance
 
 
-def verifier_sante(o: Outils, nom: str, etiquette: str | None = None) -> Code:
+def verifier_sante(
+    o: Outils,
+    nom: str,
+    etiquette: str | None = None,
+    hote: str = cibles.HOTE_DEFAUT,
+) -> Code:
     """`livrer sante` : les contrôles, aux versions de ce qui a été déployé sur la cible
     (`reference_de_sante`)."""
-    cible = cibles.lire(nom)
+    cible = cibles.lire(nom, hote=hote)
     reference, provenance = reference_de_sante(o, cible, etiquette)
     controles = sante.verifier(o, cible, sante.attendus(o, reference.nom, cible))
     for ligne in sante.lignes_verdict(controles):
@@ -477,10 +504,16 @@ def verifier_sante(o: Outils, nom: str, etiquette: str | None = None) -> Code:
     return Code.OK if verte else Code.SANTE_ROUGE
 
 
-def arreter(o: Outils, nom: str, *, relire: Relecture | None = None) -> Code:
+def arreter(
+    o: Outils,
+    nom: str,
+    *,
+    relire: Relecture | None = None,
+    hote: str = cibles.HOTE_DEFAUT,
+) -> Code:
     """`docker compose down` de la cible : arrêtée **et retirée** — conteneurs, arrêtés
     compris, et réseaux. L'arrêt est ajouté à son dernier journal."""
-    cible = cibles.lire(nom)
+    cible = cibles.lire(nom, hote=hote)
     marche = en_marche(o, cible.projet)
     conteneurs, reseaux = restes(o, cible.projet)
     t0 = o.horloge()
@@ -524,11 +557,11 @@ def etat_de(o: Outils, cible: Cible) -> tuple[str, list[str]]:
     return "arrêtée et retirée", tournent
 
 
-def etat(o: Outils) -> Code:
+def etat(o: Outils, hote: str = cibles.HOTE_DEFAUT) -> Code:
     """Les deux cibles : leur état (en marche ; arrêtée et retirée ; arrêtée, non
     retirée, avec le geste), les images servies, le dernier journal."""
     for nom in cibles.NOMS:
-        cible = cibles.lire(nom)
+        cible = cibles.lire(nom, hote=hote)
         texte, tournent = etat_de(o, cible)
         dernier = journal.dernier(o, nom)
         o.afficher(f"{nom} ({cible.projet}) : {texte}")

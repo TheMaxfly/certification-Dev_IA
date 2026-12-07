@@ -16,3 +16,5 @@ Une ligne par déploiement, retour arrière ou arrêt, écrite par `livrer`
 | 2026-11-13 16:44:54 | production | déploiement | `e5-monitorage` | santé verte | [20261113T164454Z_production_e5-monitorage.md](20261113T164454Z_production_e5-monitorage.md) |
 | 2026-11-17 01:53:18 | staging | déploiement | `e5-incident` | santé verte | [20261117T015318Z_staging_e5-incident.md](20261117T015318Z_staging_e5-incident.md) |
 | 2026-11-17 02:50:03 | production | déploiement | `e5-incident` | santé verte | [20261117T025003Z_production_e5-incident.md](20261117T025003Z_production_e5-incident.md) |
+| 2026-12-03 16:56:11 | production | retour arrière | `e5-incident` | santé verte | [20261203T165611Z_production_e5-incident.md](20261203T165611Z_production_e5-incident.md) |
+| 2026-12-05 15:55:25 | production | retour arrière | `e5-incident` | santé verte | [20261205T155525Z_production_e5-incident.md](20261205T155525Z_production_e5-incident.md) |

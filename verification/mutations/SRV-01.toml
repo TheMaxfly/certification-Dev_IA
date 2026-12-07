@@ -1,0 +1,7 @@
+id = "SRV-01"
+origine = "Serveur, spec 01 (2026-12-06) — l'hôte serveur sans compose.cpu.yml : la pile du serveur demanderait la carte graphique"
+fichier = "15_livraison/src/livraison/cibles.py"
+avant = '''    "serveur": (COMPOSE_CPU, COMPOSE_SERVEUR),'''
+apres = '''    "serveur": (COMPOSE_SERVEUR,),'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_cibles.py", "-k", "test_1_"]

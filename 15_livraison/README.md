@@ -3,12 +3,13 @@
 `livrer` construit les images de la pile **à une étiquette**, les déploie sur une
 **cible** (`staging` ou `production`), vérifie la **santé** de ce qui tourne, écrit un
 **journal de déploiement** versionné, et sait **revenir en arrière** vers une étiquette
-précédente. Une seule commande, paramétrée par sa cible ; la cible « serveur » est la
-même commande sur un autre hôte.
+précédente. Une seule commande, paramétrée par sa cible et par son **hôte** : `poste`
+(le défaut) ou `serveur`, le mode processeur (« Le profil d'hôte »).
 
 ```bash
 make livrer ACTION=construire                      # RECONSTRUIRE=1, A_BLANC=1
 make livrer ACTION=deployer CIBLE=staging          # A_BLANC=1 : ce qui serait fait
+make livrer ACTION=deployer CIBLE=staging HOTE=serveur   # le profil d'hôte du serveur
 make livrer ACTION=sante    CIBLE=production       # ETIQUETTE=… : la référence jugée
 make livrer ACTION=retour   CIBLE=production VERS=chaine-livraison MOTIF="…"
 make livrer ACTION=arreter  CIBLE=staging
@@ -60,6 +61,11 @@ demande des images reproductibles (`SOURCE_DATE_EPOCH`, couches sans horodatage)
 - les images présentes ;
 - **l'autre cible arrêtée** ;
 - les fichiers d'environnement présents (jamais ouverts) ;
+- pour une cible avec monitorage, **les deux fichiers que monte la sonde du 13**
+  (0.2.0) : `09_service_embedding/mesures/equivalence/encodage_3.json` et le journal de
+  la sonde (`MONITORAGE_JOURNAL_SONDE` du fichier de cible, relatif à `11_api_modele/`,
+  sinon le défaut du 13). Des fichiers, ni absents ni dossiers : absent, Docker créerait
+  un dossier à sa place, sans erreur. Ils ne sont pas ouverts ;
 - **zéro migration en attente** sur la base de la cible : `livrer` ne migre jamais.
 
 Puis il lance `docker compose … up -d --no-build`, attend `/sante` (180 s : l'API charge
@@ -70,6 +76,15 @@ est un retour arrière proposé au mainteneur.
 **La santé** (`ACTION=sante`) donne une ligne par contrôle, et le code 1 si l'un manque :
 
 - les images servies, une par service, à la version de l'étiquette ;
+- l'image servie du service d'embedding (0.2.0) : la dernière valeur des fichiers
+  Compose de la cible, à l'étiquette (l'image processeur avec l'hôte `serveur`) ;
+  comparée sur `dépôt:étiquette`, et sur l'empreinte si l'image lue en porte une
+  (`docker ps` la montre sans) ;
+- **la politique de redémarrage** de chaque conteneur du projet (0.2.0) : `no` sur le
+  poste, `unless-stopped` sur le serveur ; un seul contrôle, qui nomme les services en
+  écart. C'est lui qui prouve que le fichier d'hôte s'applique. Les valeurs attendues se
+  lisent dans les fichiers Compose, en texte, jamais par `docker compose config` (sa
+  sortie porte les clés en clair) ;
 - `/sante` de l'application : version, API, base, catalogue, `cles_api` (`deux` en
   production ; `une` admise en staging), profil actif ;
 - `/health` du catalogue : base, `normalisation` égale à `fonction` ;
@@ -122,6 +137,10 @@ make livrer ACTION=deployer CIBLE=production     # puis le retour à l'étiquett
   étiquette, retiré ensuite, et c'est journalisé. La santé est jugée **aux versions de
   l'étiquette visée** : pour `chaine-livraison`, l'API 1.4.0 et l'application 0.1.0, sans
   catalogue ni comptes.
+- **Sur le serveur**, le retour garde l'hôte : les fichiers de l'hôte `serveur` sont
+  lus à l'étiquette visée, comme les autres. Un retour vers une étiquette **antérieure au
+  profil d'hôte** (sans `15_livraison/hotes/serveur.compose.yaml`) est donc refusé
+  (code 20), avant tout arrêt, et le refus nomme le fichier absent à l'étiquette.
 - **Ce qui ne revient pas** : les migrations de la base. Il n'y a pas de `down` : une
   migration se corrige en avant, ou la base se restaure depuis une sauvegarde, sur
   décision humaine. Le journal du retour le dit, avec le nombre de migrations appliquées.
@@ -154,8 +173,8 @@ make livrer ACTION=deployer CIBLE=production     # puis le retour à l'étiquett
 `tei-api-modele` (nom fixe), les sous-réseaux fixes qu'admet `pg_hba.conf` et, depuis que le
 monitorage est levé dans les deux, les ports de Prometheus et de Grafana. Déployer l'une est
 refusé tant que l'autre tourne — **et tant qu'elle a encore des conteneurs, même arrêtés, ou
-des réseaux** (0.1.3) : leurs sous-réseaux sont les mêmes. C'est une limite du poste ; sur un
-serveur, il y a deux hôtes.
+des réseaux** (0.1.3) : leurs sous-réseaux sont les mêmes. C'est une limite du poste ; sur le
+serveur, deux machines.
 
 **Le geste du matin.** Le poste s'éteint la nuit : la production s'arrête avec lui et ne
 repart pas seule, et ses conteneurs restent, arrêtés, avec leurs réseaux. Avant de lever le
@@ -190,11 +209,62 @@ les lit — la liste contre laquelle relire les fichiers d'exemple :
 `CATALOGUE_PORT_PUBLIE`, `APPLICATION_BASE_DSN_CONTENEUR`, `APPLICATION_PGPASS`,
 `CATALOGUE_PGPASS`.
 
+## Le profil d'hôte (0.2.0)
+
+**La cible dit quoi déployer** (`staging`, `production`) ; **l'hôte dit sur quel
+matériel**. Les fichiers de cible sont communs au poste et au serveur ; ce qui tient au
+matériel vit dans un profil d'hôte **versionné** — ce que l'étiquette décrit reste ce qui
+tourne.
+
+| Hôte | Fichiers ajoutés, après les Compose des modules 11, 12 et 13 | Ce qui change |
+|---|---|---|
+| `poste` (défaut) | aucun | rien : la commande Compose est celle d'avant le profil d'hôte, à l'octet près |
+| `serveur` | `11_api_modele/compose.cpu.yml`, puis `15_livraison/hotes/serveur.compose.yaml` | le service d'embedding en image processeur, sans réservation de carte (README du 11) ; les 8 services de la pile en `restart: unless-stopped` |
+
+Avec l'hôte `serveur`, la commande porte **cinq fichiers `-f`, dans cet ordre** — pour
+Compose, le dernier l'emporte :
+
+1. `11_api_modele/docker-compose.yml` ;
+2. `12_application/compose.yaml` ;
+3. `13_monitorage/compose.yaml` ;
+4. `11_api_modele/compose.cpu.yml` ;
+5. `15_livraison/hotes/serveur.compose.yaml`.
+
+Les fichiers d'hôte viennent **après** ceux du 12 et du 13 : placée avant, une surcharge
+de leurs services n'aurait aucun effet. Le fichier du serveur ne porte que la politique
+de redémarrage — ni image, ni variable, ni port, ni volume.
+
+- **Le choix de l'hôte** : `HOTE=serveur` (`--hote serveur`) sur `deployer`, `sante`,
+  `retour`, `arreter` et `etat` (`make livrer-etat HOTE=serveur` aussi, depuis la 0.2.1) ;
+  sinon la variable d'environnement `LIVRER_HOTE` ; sinon `poste`. `construire` n'a pas
+  d'hôte (les images construites sont les mêmes) : `HOTE=` y est ignoré (0.2.1 ; en
+  0.2.0, `argparse` le refusait). La valeur est jugée par `livrer` lui-même, quelle que soit sa provenance : un
+  hôte inconnu est refusé (code 20), et le refus nomme les hôtes admis.
+- **Le monitorage est exigé** avec l'hôte `serveur` (refus, code 20, sinon) : le fichier
+  d'hôte nomme les services du 13, que Compose ne trouverait pas. Un test relit les trois
+  Compose du dépôt : le fichier d'hôte doit nommer exactement leurs 8 services — un
+  service ajouté à un module sans l'être là fait rougir le test.
+- **L'autre cible** est lue avec le même hôte (« une cible à la fois »).
+- **La santé** juge l'image d'embedding et la politique de redémarrage (« La santé ») :
+  sur le serveur, l'image processeur et `unless-stopped` ; sur le poste, l'image de la
+  carte et `no`.
+- **Le journal** porte une ligne « Hôte », après « Cible » : `poste`, ou `serveur` et
+  ses deux fichiers. Les journaux d'avant la 0.2.0 ne sont pas réécrits.
+- **Essayer l'hôte `serveur` sur le poste** : `make livrer ACTION=arreter CIBLE=…
+  HOTE=serveur` est **obligatoire** après l'essai. Sinon `unless-stopped` relance la pile
+  au démarrage du poste — et la santé du poste, ensuite, est rouge sur la politique de
+  redémarrage.
+
+Les règles `app-compose` et `monitorage` du `Makefile` ne passent pas par `livrer` : elles
+nomment leurs fichiers par `-f`, sans profil d'hôte, et restent en mode carte graphique.
+
 ## La cible serveur — procédure écrite, non jouée
 
-La même commande, sur un autre hôte : soit lancée **sur le serveur** depuis un clone du
-dépôt à l'étiquette, soit depuis le poste avec `DOCKER_HOST=ssh://<utilisateur>@<hôte>`
-(le démon distant reçoit les commandes ; `livrer` reste local). Ce qui change :
+La même commande, **lancée sur le serveur**, depuis un clone du dépôt à l'étiquette,
+avec l'hôte `serveur` (`HOTE=serveur`, ou `LIVRER_HOTE=serveur` dans l'environnement de
+la session). Jamais depuis le poste vers un démon distant : la santé interroge
+`127.0.0.1`, `psql` et `migrate.py` visent `localhost`, et les montages des Compose
+seraient cherchés sur la machine distante. Ce qui change :
 
 1. **Les fichiers d'environnement** des modules sont ceux du serveur, créés sur lui à
    partir des fichiers d'exemple, avec ses propres clés. Rien ne passe par le dépôt.
@@ -203,10 +273,11 @@ dépôt à l'étiquette, soit depuis le poste avec `DOCKER_HOST=ssh://<utilisate
    rôle et base par base.
 3. **Les ports** restent publiés sur `127.0.0.1` ; un proxy inverse TLS (Caddy ou nginx)
    publie l'application seule en HTTPS, et Grafana derrière une authentification.
-4. **Deux hôtes** (ou deux machines virtuelles) pour staging et production : la limite
+4. **Deux machines** (physiques ou virtuelles) pour staging et production : la limite
    « une cible à la fois » disparaît, chaque fichier de cible garde ses ports.
-5. **Le mode processeur** si le serveur n'a pas de carte graphique : réglage
-   `COMPOSE_FILE` du module 11 (README du 11).
+5. **Le mode processeur et le redémarrage** : l'hôte `serveur` (« Le profil d'hôte »).
+   Le réglage `COMPOSE_FILE` du module 11 ne vaut pas pour `livrer`, qui nomme ses
+   fichiers par `-f`.
 
 Le choix de l'hébergeur (un serveur privé virtuel, prévu en janvier) est hors de ce
 module.
@@ -271,8 +342,12 @@ Aucune commande réelle ne tourne, sauf la relecture par le hook, jouée dans un
 jetable — et `git`, réel, dans `tests/test_arbre_reel.py` : un outil qui écrit dans
 l'arbre se teste sur un dépôt réel, deux gestes à la suite. Les doublures reprennent ce que
 le poste rend réellement : `/api/v1/targets` et `/api/v1/query` de Prometheus dans la forme
-relevée le 2026-11-12, `/metrics` à 404 dans le conteneur de l'API en production. Mutations
-`E4V-01` à `E4V-06`, `E5V-01` à `E5V-05` (`verification/mutations/`) :
+relevée le 2026-11-12, `/metrics` à 404 dans le conteneur de l'API en production,
+l'image d'embedding de `docker ps` sans empreinte. Le fichier d'hôte et les valeurs
+attendues de la santé sont aussi relus sur les vrais fichiers du dépôt
+(`tests/test_arbre_reel.py`), `!reset` de `compose.cpu.yml` compris. Mutations
+`E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-05`
+(`verification/mutations/`) :
 
 - la santé qui passerait avec un service manquant ;
 - `construire` sur un arbre sale ;
@@ -286,4 +361,9 @@ relevée le 2026-11-12, `/metrics` à 404 dans le conteneur de l'API en producti
 - le compteur « après » qui accepterait une valeur de Prometheus sans relevé postérieur
   de l'API ;
 - `deployer` qui lèverait une cible alors que l'autre a encore des conteneurs arrêtés
-  ou des réseaux.
+  ou des réseaux ;
+- l'hôte `serveur` sans `compose.cpu.yml` ;
+- les fichiers d'hôte placés avant ceux du 12 et du 13 ;
+- la santé sans le contrôle de l'image d'embedding ;
+- la santé sans le contrôle de la politique de redémarrage ;
+- un hôte inconnu pris pour le poste, sans le dire.

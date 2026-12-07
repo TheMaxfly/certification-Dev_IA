@@ -55,6 +55,9 @@ class Entree:
     commit: str
     debut: datetime
     utilisateur: str
+    #: L'hôte et les fichiers Compose qu'il ajoute (0.2.0).
+    hote: str = "poste"
+    fichiers_hote: tuple[str, ...] = ()
     duree_s: float = 0.0
     #: Du lancement des commandes Compose à `/sante` 200 ; `None` si la pile n'a pas
     #: répondu.
@@ -79,6 +82,12 @@ class Entree:
         return f"{self.horodatage}_{self.cible}_{self.etiquette}.md"
 
 
+def texte_hote(e: Entree) -> str:
+    """`poste` ; ou `serveur` — les fichiers qu'il ajoute, dans leur ordre."""
+    ajoutes = ", ".join(Path(f).name for f in e.fichiers_hote)
+    return f"`{e.hote}`" + (f" — {ajoutes}" if ajoutes else "")
+
+
 def rendre(e: Entree) -> str:
     t = [
         f"# {e.geste.capitalize()} — cible {e.cible}, étiquette `{e.etiquette}`",
@@ -86,6 +95,7 @@ def rendre(e: Entree) -> str:
         "| Champ | Valeur |",
         "|---|---|",
         f"| Cible | `{e.cible}` |",
+        f"| Hôte | {texte_hote(e)} |",
         f"| Geste | {e.geste} |",
         f"| Étiquette | `{e.etiquette}` (commit `{e.commit[:12]}`) |",
         f"| Début (UTC) | {e.debut.strftime('%Y-%m-%d %H:%M:%S')} |",

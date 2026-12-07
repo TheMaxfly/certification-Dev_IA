@@ -1,9 +1,13 @@
-"""La commande `livrer` : les sous-commandes, les codes, les refus affichés."""
+"""La commande `livrer` : les sous-commandes, les codes, les refus affichés ; et la
+règle `livrer` du Makefile, lue par `make -n` (rien n'est lancé)."""
 
 from __future__ import annotations
 
+import subprocess  # nosec B404 — essai, commande fixe
+
 import pytest
 from conftest import E3, Poste
+from outils_essai import DEPOT
 
 from livraison import __main__ as principal
 from livraison.codes import SENS, Code
@@ -63,3 +67,107 @@ def test_retour(o: Outils, ecran):
 def test_une_cible_inconnue_est_refusee_par_l_analyseur(o: Outils):
     with pytest.raises(SystemExit):
         principal.principal(["deployer", "--cible", "serveur"], o)
+
+
+# --------------------------------------------------------------------------- #
+#  Le profil d'hôte (0.2.0) : résolu une fois, validé par cibles.lire
+# --------------------------------------------------------------------------- #
+
+REFUS_HOTE = "Refus — code 20 (PREREQUIS) : hôte 'nuage' : poste ou serveur seulement"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["deployer", "--cible", "production", "--a-blanc"],
+        ["deployer", "--cible", "production"],
+        ["sante", "--cible", "production"],
+        ["arreter", "--cible", "production"],
+        ["retour", "--cible", "production", "--vers", E3, "--motif", "essai"],
+    ],
+)
+def test_3_un_hote_inconnu_par_l_option_ou_par_la_variable(
+    o: Outils, poste: Poste, ecran, arguments
+):
+    assert principal.principal([*arguments, "--hote", "nuage"], o) == 20
+    assert ecran[-1].startswith(REFUS_HOTE)
+    ecran.clear()
+    o.environ = {"LIVRER_HOTE": "nuage"}
+    assert principal.principal(arguments, o) == 20
+    assert ecran[-1].startswith(REFUS_HOTE)
+    assert not [a for a in poste.argvs() if a[:2] == ("docker", "compose")]
+
+
+def test_3_etat_suit_la_variable_et_prend_l_option(o: Outils, ecran):
+    """0.2.1 : `etat` a l'option `--hote` (en 0.2.0, `argparse` la refusait) ; elle
+    l'emporte sur la variable, et une valeur inconnue est refusée comme ailleurs."""
+    o.environ = {"LIVRER_HOTE": "nuage"}
+    assert principal.principal(["etat"], o) == 20
+    assert ecran[-1].startswith(REFUS_HOTE)
+    ecran.clear()
+    assert principal.principal(["etat", "--hote", "serveur"], o) == 0
+    assert not any(ligne.startswith("Refus") for ligne in ecran)
+    o.environ = {}
+    assert principal.principal(["etat", "--hote", "nuage"], o) == 20
+    assert ecran[-1].startswith(REFUS_HOTE)
+
+
+def a_blanc(o: Outils, ecran: list[str], *hote: str) -> str:
+    ecran.clear()
+    arguments = ["deployer", "--cible", "production", "--a-blanc", *hote]
+    assert principal.principal(arguments, o) == 0
+    return "\n".join(ecran)
+
+
+def test_5_l_option_l_emporte_sur_la_variable_la_variable_sur_le_defaut(
+    o: Outils, ecran
+):
+    assert "hôte poste)" in (texte := a_blanc(o, ecran))
+    assert "compose.cpu.yml" not in texte
+    o.environ = {"LIVRER_HOTE": "serveur"}
+    texte = a_blanc(o, ecran)
+    assert "hôte serveur)" in texte
+    assert (
+        "-f 11_api_modele/compose.cpu.yml -f 15_livraison/hotes/serveur.compose.yaml"
+        " up -d --no-build --remove-orphans" in texte
+    )
+    texte = a_blanc(o, ecran, "--hote", "poste")
+    assert "hôte poste)" in texte and "compose.cpu.yml" not in texte
+
+
+# --------------------------------------------------------------------------- #
+#  0.2.1 : HOTE du Makefile, aux seules actions qui ont l'option `--hote`
+# --------------------------------------------------------------------------- #
+
+
+def recette(*arguments: str) -> str:
+    """La commande que lancerait `make`, sans rien lancer (`make -n`), sur une ligne."""
+    s = subprocess.run(  # noqa: S603 — commande fixe, rien n'est exécuté
+        ["make", "-n", "-s", *arguments],  # noqa: S607
+        cwd=DEPOT,
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+    )
+    return " ".join(s.stdout.replace("\\\n", " ").split())
+
+
+@pytest.mark.parametrize("action", ["deployer", "sante", "retour", "arreter", "etat"])
+def test_le_makefile_passe_hote_aux_actions_qui_ont_l_option(action: str):
+    texte = recette("livrer", f"ACTION={action}", "HOTE=serveur")
+    assert f"livrer {action} --hote serveur" in texte
+    assert "--hote" not in recette("livrer", f"ACTION={action}")
+
+
+def test_le_makefile_ignore_hote_pour_construire():
+    texte = recette("livrer", "ACTION=construire", "HOTE=serveur", "A_BLANC=1")
+    assert "livrer construire" in texte and "--a-blanc" in texte
+    assert "--hote" not in texte
+    # Sans `--hote`, `construire` se lit : rien ne refuse avant la commande.
+    assert principal.analyseur().parse_args(["construire", "--a-blanc"]).a_blanc
+
+
+def test_livrer_etat_prend_hote():
+    assert "livrer etat --hote serveur" in recette("livrer-etat", "HOTE=serveur")
+    assert "--hote" not in recette("livrer-etat")

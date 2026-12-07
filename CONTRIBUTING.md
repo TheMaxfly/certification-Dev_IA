@@ -82,6 +82,19 @@ Avant une demande de fusion vers `develop` : `make verify` (les modules touchés
 - **dans les deux cas, une étiquette annotée** sur `main` : `livrer` ne déploie que
   depuis elle.
 
+Deux cas se lisent par critère (décision du mainteneur du 19 novembre 2026, appliquée à
+la livraison `e5-cloture`) :
+
+- **un fichier de documentation copié dans une image** (cas : `12_application/README.md`,
+  que copie le `Dockerfile` de l'application ; de même le README du 11, dans l'image de
+  l'API) : tant que la livraison ne construit pas l'image, sa modification seule compte
+  comme de la documentation. La **première livraison qui construit cette image** passe
+  par le chemin complet : `make verify-poste`, `make verify-mutations`, sauvegarde ;
+- **une liste de données lue par un hook** (cas : `.githooks/docs-versionnes`) : sa
+  modification seule admet la livraison légère (`make verify` et la chaîne verte), à
+  condition que `make verify TOUT=1` soit vert sur `develop` à jour avant la demande vers
+  `main`. Toute modification du code d'un hook reste du harnais.
+
 `make verify-poste` et une sauvegarde exigent la pile arrêtée : la production livrée
 s'arrête par `make livrer ACTION=arreter CIBLE=production` et se relance, depuis `main`
 à l'étiquette, par `make livrer ACTION=deployer CIBLE=production` ; les deux gestes

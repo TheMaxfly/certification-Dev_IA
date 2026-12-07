@@ -1,0 +1,11 @@
+id = "SRV-05"
+origine = "Serveur, spec 01 (2026-12-06) — un hôte inconnu est accepté, et pris pour le poste sans le dire"
+fichier = "15_livraison/src/livraison/cibles.py"
+avant = '''    if hote not in HOTES:
+        raise Arret('''
+apres = '''    if hote not in HOTES:
+        hote = HOTE_DEFAUT
+    if False:
+        raise Arret('''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_cibles.py", "tests/test_principal.py", "-k", "test_3_"]

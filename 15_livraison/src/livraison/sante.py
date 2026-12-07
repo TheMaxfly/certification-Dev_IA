@@ -5,11 +5,21 @@ présence du catalogue dans son Compose, comptes servis par la pile (son Compose
 `APPLICATION_BASE_DSN`). Ainsi la santé d'un retour arrière à `chaine-livraison` vérifie
 l'API 1.4.0 et l'application 0.1.0, sans catalogue ni comptes.
 
-LES CONTRÔLES : les images servies (une par service, à la version attendue) ; `/sante`
-de l'application (version, API, base, catalogue, `cles_api`, profil actif) ; `/health`
-du catalogue (base, `normalisation` = `fonction`) ; `/v1/sante` et `/v1/info` de l'API ;
+LES CONTRÔLES : les images servies (une par service, à la version attendue) ; l'image
+du service d'embedding ; la politique de redémarrage de la pile ; `/sante` de
+l'application (version, API, base, catalogue, `cles_api`, profil actif) ; `/health` du
+catalogue (base, `normalisation` = `fonction`) ; `/v1/sante` et `/v1/info` de l'API ;
 l'encodage servi égal à l'encodage en service de la base ; `migrate.py status` (0 en
-attente) ; en production, les cibles de Prometheus.
+attente) ; avec le monitorage, les cibles de Prometheus.
+
+L'IMAGE D'EMBEDDING ET LA POLITIQUE DE REDÉMARRAGE (0.2.0) se lisent dans les fichiers
+Compose de la cible — fichiers d'hôte compris —, à l'étiquette de référence, dans
+l'ordre, la dernière valeur l'emportant (`lecture_compose`, jamais `docker compose
+config`, dont la sortie porte les clés). L'image se compare sur `dépôt:étiquette` ; si
+l'image lue porte une empreinte, ce doit être celle attendue (`docker ps` la montre
+avec ou sans). La politique se lit par `docker inspect` des conteneurs du projet : un
+seul contrôle, qui nomme les services en écart — `no` sur le poste, `unless-stopped`
+sur le serveur ; c'est le contrôle qui prouve que le fichier d'hôte s'applique.
 
 PROMETHEUS JUGE SUR UN RELEVÉ POSTÉRIEUR AU LEVER (0.1.2, écart 25). Après un lever,
 `/api/v1/targets` porte encore, un temps, le relevé d'avant : celui du conteneur quitté,
@@ -33,7 +43,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from livraison import depot, images
+from livraison import depot, images, lecture_compose
 from livraison.cibles import Cible
 from livraison.codes import Arret, Code
 from livraison.outils import Commande, Outils, json_objet, lignes, liste, objet
@@ -89,15 +99,32 @@ class Attendus:
     versions: Mapping[str, str]
     comptes: bool
     cles_api: frozenset[str]
+    #: La dernière valeur de `services.embedding.image` ; `None` si aucune.
+    image_embedding: str | None
+    #: Service → la dernière valeur de `restart` (le défaut de Compose sinon).
+    redemarrage: Mapping[str, str]
 
     @property
     def catalogue(self) -> bool:
         return "api-catalogue" in self.versions
 
 
+def composes_a(o: Outils, reference: str, cible: Cible) -> list[str]:
+    """Les fichiers Compose de la cible, fichiers d'hôte compris, à la référence ; un
+    fichier absent est un refus (comme `retour.extraire_compose`)."""
+    textes: list[str] = []
+    for f in cible.compose:
+        texte = depot.fichier_a(o, reference, f)
+        if texte is None:
+            raise Arret(Code.PREREQUIS, f"{f} absent à l'étiquette {reference}")
+        textes.append(texte)
+    return textes
+
+
 def attendus(o: Outils, reference: str, cible: Cible) -> Attendus:
     lues = images.images_de(o, reference)
     compose_12 = depot.fichier_a(o, reference, "12_application/compose.yaml") or ""
+    pile = lecture_compose.fusion(composes_a(o, reference, cible))
     return Attendus(
         reference=reference,
         versions={i.recette.nom: i.version for i in lues},
@@ -105,6 +132,8 @@ def attendus(o: Outils, reference: str, cible: Cible) -> Attendus:
         # La clé des comptes est exigée en production ; en staging, « une » est admise
         # tant qu'elle n'est pas posée (spec 01, § 2).
         cles_api=frozenset({"deux"} if cible.nom == "production" else {"une", "deux"}),
+        image_embedding=pile.get("embedding", {}).get("image"),
+        redemarrage=lecture_compose.redemarrage(pile),
     )
 
 
@@ -144,6 +173,101 @@ def servies(o: Outils, projet: str) -> dict[str, str]:
     if s.code != 0:
         raise Arret(Code.PREREQUIS, "docker ne répond pas", s.stderr)
     return dict(ligne.split("\t", 1) for ligne in lignes(s) if "\t" in ligne)
+
+
+def politiques(o: Outils, projet: str) -> dict[str, str]:
+    """Service Compose → politique de redémarrage, pour les conteneurs du projet
+    (`docker ps -a` puis `docker inspect`) ; une politique vide se lit `no`."""
+    s = o.lanceur(
+        Commande(
+            "docker.ps.conteneurs",
+            (
+                "docker",
+                "ps",
+                "-a",
+                "--filter",
+                f"label=com.docker.compose.project={projet}",
+                "--format",
+                "{{.Names}}",
+            ),
+            dossier=o.racine,
+        )
+    )
+    if s.code != 0:
+        raise Arret(Code.PREREQUIS, "docker ne répond pas", s.stderr)
+    noms = lignes(s)
+    if not noms:
+        return {}
+    i = o.lanceur(
+        Commande(
+            "docker.inspect.redemarrage",
+            (
+                "docker",
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "com.docker.compose.service"}}'
+                "\t{{.HostConfig.RestartPolicy.Name}}",
+                *noms,
+            ),
+            dossier=o.racine,
+        )
+    )
+    if i.code != 0:
+        raise Arret(Code.PREREQUIS, "docker ne répond pas", i.stderr)
+    lus: dict[str, str] = {}
+    for ligne in i.stdout.splitlines():
+        service, tab, nom = ligne.strip(" \r").partition("\t")
+        if service and tab:
+            lus[service] = nom.strip() or lecture_compose.REDEMARRAGE_DEFAUT
+    return lus
+
+
+def image_conforme(attendue: str, lue: str | None) -> bool:
+    """Même `dépôt:étiquette` ; si l'image lue porte une empreinte, celle attendue."""
+    if lue is None:
+        return False
+    nom_attendu, _, empreinte_attendue = attendue.partition("@")
+    nom_lu, _, empreinte_lue = lue.partition("@")
+    return nom_lu == nom_attendu and (
+        not empreinte_lue or empreinte_lue == empreinte_attendue
+    )
+
+
+def controle_image_embedding(at: Attendus, lue: str | None) -> Controle:
+    attendue = at.image_embedding
+    return Controle(
+        "embedding",
+        "image servie",
+        attendue or "—",
+        lue or "—",
+        attendue is not None and image_conforme(attendue, lue),
+    )
+
+
+def controle_redemarrage(at: Attendus, lues: Mapping[str, str]) -> Controle:
+    """Un contrôle pour la pile ; les services en écart nommés (`absent` : aucun
+    conteneur du service)."""
+    attendues = at.redemarrage
+    ecarts = [
+        f"{s}:{lues.get(s, 'absent')}"
+        for s, p in sorted(attendues.items())
+        if lues.get(s) != p
+    ]
+    valeurs = sorted(set(attendues.values()))
+    attendu = (
+        valeurs[0]
+        if len(valeurs) == 1
+        else ", ".join(f"{s}:{p}" for s, p in sorted(attendues.items()))
+    )
+    n = len(attendues)
+    return Controle(
+        "pile",
+        "politique de redémarrage",
+        attendu or "—",
+        f"{n - len(ecarts)}/{n} conformes"
+        + (f" ({', '.join(ecarts)})" if ecarts else ""),
+        bool(attendues) and not ecarts,
+    )
 
 
 def migrations(o: Outils, base: str) -> tuple[int, int]:
@@ -338,6 +462,8 @@ def verifier(
                     recette.service, "image servie", attendue, lues.get(recette.service)
                 )
             )
+    c.append(controle_image_embedding(at, lues.get("embedding")))
+    c.append(controle_redemarrage(at, politiques(o, cible.projet)))
     port = cible.port_application
     statut, app = lire_json(o, f"http://127.0.0.1:{port}/sante")
     c.append(controle("application", "/sante", "200", statut))

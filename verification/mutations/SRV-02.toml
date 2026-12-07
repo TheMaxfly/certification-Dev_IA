@@ -1,0 +1,15 @@
+id = "SRV-02"
+origine = "Serveur, spec 01 (2026-12-06) — les fichiers d'hôte placés avant ceux du 12 et du 13 : sans effet sur leurs services"
+fichier = "15_livraison/src/livraison/cibles.py"
+avant = '''            COMPOSE_11,
+            COMPOSE_12,
+            *((COMPOSE_13,) if monitorage else ()),
+            *HOTES[hote],
+'''
+apres = '''            COMPOSE_11,
+            *HOTES[hote],
+            COMPOSE_12,
+            *((COMPOSE_13,) if monitorage else ()),
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_cibles.py", "-k", "test_1_"]

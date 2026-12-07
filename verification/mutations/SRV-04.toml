@@ -1,0 +1,8 @@
+id = "SRV-04"
+origine = "Serveur, spec 01 (2026-12-06) — la santé ignore la politique de redémarrage : rien ne prouverait que le fichier d'hôte s'applique"
+fichier = "15_livraison/src/livraison/sante.py"
+avant = '''    c.append(controle_redemarrage(at, politiques(o, cible.projet)))
+'''
+apres = ''''''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_sante.py", "-k", "test_9_"]
