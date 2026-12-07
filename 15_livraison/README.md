@@ -469,7 +469,8 @@ Ce qui change par rapport au poste :
 2. **Les ports** restent publiés sur `127.0.0.1` : aucun n'est joignable de l'extérieur.
    Depuis la 0.5.0, un proxy inverse, hors de la pile, publie l'application seule en
    HTTPS, derrière un identifiant et un mot de passe (« L'accès des testeurs ») ; Grafana
-   reste sur l'adresse locale, joint par un tunnel SSH.
+   reste sur l'adresse locale, joint par un tunnel SSH. Un signal de vie prévient le
+   mainteneur si la machine ou l'application tombe (« Le signal de vie »).
 3. **Deux machines** : le staging reste sur le poste, la production est sur le serveur ;
    la limite « une cible à la fois » ne vaut plus entre elles.
 4. **Le mode processeur et le redémarrage** : l'hôte `serveur` (« Le profil d'hôte »).
@@ -547,6 +548,52 @@ read -r -p 'Identifiant : ' u; h=$(caddy hash-password) && printf 'basic_auth {\
 Les deux phases sont idempotentes (« changements : 0 » au second passage) ; `acces`
 refuse si le fichier de l'accès manque, n'est pas en 600 ou pas à `caddy:caddy`, et ne
 démarre rien si `caddy validate` refuse le Caddyfile.
+
+## Le signal de vie (0.5.0)
+
+Si le serveur ou l'application tombe, **Healthchecks.io prévient le mainteneur par
+courriel** ; un arrêt voulu de la machine ne prévient personne.
+[`serveur/signal_vie.sh`](serveur/signal_vie.sh) et cinq unités systemd
+([`serveur/systemd/`](serveur/systemd/)), installés par
+[`serveur/installer_signal_vie.sh`](serveur/installer_signal_vie.sh), hors de la pile.
+
+| Contrôle | Signal | Période / grâce (réglées chez Healthchecks.io) |
+|---|---|---|
+| `senpai-machine` | toutes les 5 min, tant que la machine tourne | 5 min / 5 min |
+| `senpai-application` | chaque minute, **seulement si** `/sante` (`127.0.0.1:8020`) dit l'application, l'API, la base et le catalogue `ok` | 1 min / 5 min |
+
+- **À l'arrêt propre** de la machine (arrêt dans la console de l'hébergeur, `shutdown`),
+  `senpai-signal-arret.service` met les deux contrôles en pause, après l'arrêt des
+  minuteries et avant celui du réseau : aucun courriel. **Un arrêt brutal ou un blocage
+  n'exécute rien** : les signaux cessent, Healthchecks.io prévient après la grâce.
+- **Au démarrage**, la même unité envoie un signal à `senpai-application` (il sort de la
+  pause : un `/start` seul ne le ferait pas) puis `/start` : sans application saine dans
+  les 5 minutes de grâce, le contrôle tombe et le courriel part. La minuterie de
+  `senpai-machine` le sort de la pause à son premier signal.
+- **Les secrets** — les deux adresses de signal et une clé d'API lecture-écriture du
+  projet Healthchecks.io (pour la pause) — vivent dans `/etc/senpai/signal_vie.env`
+  (dossier 700, fichier 600, `root`), posés par le mainteneur ; le script les passe à
+  `curl` par son entrée standard, jamais en argument (visible par `ps`) ni au journal.
+- **Un `livrer arreter` voulu, la machine allumée, déclenche l'alerte « application »**
+  après la grâce (≈ 6 min) : l'application ne répond plus, la minuterie n'envoie plus
+  rien. Le mettre en pause **avant** :
+
+  ```bash
+  sudo /usr/local/lib/senpai/signal_vie.sh pause application   # ou « Pause » dans l'interface
+  ```
+
+  Au `livrer deployer` suivant, le premier signal de l'application saine le sort seul de
+  la pause.
+
+**Installer**, après que le mainteneur a posé les secrets :
+
+```bash
+read -rs -p 'Signal machine : ' a; echo; read -rs -p 'Signal application : ' b; echo; read -rs -p 'Clé API : ' k; echo; printf 'HC_PING_MACHINE=%s\nHC_PING_APPLICATION=%s\nHC_CLE_API=%s\n' "$a" "$b" "$k" | sudo sh -c 'umask 077; install -d -m 700 /etc/senpai; cat > /etc/senpai/signal_vie.env'; unset a b k
+sudo bash 15_livraison/serveur/installer_signal_vie.sh
+```
+
+**Limite** : rien ne contrôle l'adresse publique depuis l'extérieur (un certificat expiré,
+un proxy arrêté alors que l'application répond sur `127.0.0.1` ne préviennent pas).
 
 ## Le journal
 

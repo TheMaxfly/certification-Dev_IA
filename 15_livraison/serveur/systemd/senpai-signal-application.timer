@@ -1,0 +1,13 @@
+# Le signal de vie « application », chaque minute (module 15, 0.5.0). Arrêtée
+# avant la pause de senpai-signal-arret.service (After=) : aucun signal après elle.
+[Unit]
+Description=Signal de vie « application », chaque minute
+After=senpai-signal-arret.service
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
