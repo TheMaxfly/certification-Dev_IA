@@ -1,0 +1,7 @@
+id = "SRV-08"
+origine = "Serveur, spec 04 (2026-12-07) — le pare-feu admet 5432 de partout, et plus seulement des sous-réseaux du projet vers docker0"
+fichier = "15_livraison/serveur/installer_hote.sh"
+avant = '''regle_ufw allow in proto tcp from "$reseau" to "$ADRESSE_DOCKER0" port 5432'''
+apres = '''regle_ufw allow in proto tcp from any to any port 5432'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_installer_hote.py", "-k", "test_04_"]

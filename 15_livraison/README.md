@@ -258,6 +258,93 @@ de redémarrage — ni image, ni variable, ni port, ni volume.
 Les règles `app-compose` et `monitorage` du `Makefile` ne passent pas par `livrer` : elles
 nomment leurs fichiers par `-f`, sans profil d'hôte, et restent en mode carte graphique.
 
+## Installer le serveur (0.3.0)
+
+`serveur/installer_hote.sh` fait d'une machine **Ubuntu 24.04 vide** l'hôte de la pile.
+Il ne porte aucun secret. Il se joue **sur le serveur, sous `sudo`**, dans la version
+**commitée** :
+
+```bash
+git show <commit>:15_livraison/serveur/installer_hote.sh >installer_hote.sh
+sha256sum installer_hote.sh                       # à comparer à celle du serveur
+scp installer_hote.sh <serveur>:installation/
+ssh <serveur> 'sha256sum installation/installer_hote.sh'
+ssh <serveur> 'sudo bash installation/installer_hote.sh >installation/passage.log 2>&1; echo "code $?"'
+```
+
+Le journal est la sortie standard. Chaque ligne est horodatée en UTC et dit ce qui a été
+**fait** ou trouvé **déjà** fait. La première ligne porte l'empreinte SHA-256 du script
+joué, la dernière `changements : N`. Entre les deux, neuf étapes, dans cet ordre :
+
+1. **Le système** : fuseau UTC, paquets à jour, outils de base, locale `fr_FR.UTF-8`
+   générée avant PostgreSQL.
+2. **L'échange** : un fichier de 2 Go, `vm.swappiness` à 10.
+3. **Les journaux** : `journald` plafonné à 500 Mo ; ceux des conteneurs en `json-file`,
+   trois fichiers de 10 Mo.
+4. **Docker** : il vient du dépôt officiel (empreinte de la clé vérifiée), **aux
+   versions du poste, retenues** (`apt-mark hold`). L'utilisateur `max` est mis dans le
+   groupe `docker`.
+5. **PostgreSQL 16 et pgvector 0.6.0** : paquets d'Ubuntu, pgvector retenu.
+   - Le cluster `16/main` est en `fr_FR.UTF-8`, avec `TimeZone` à `Europe/Paris` comme
+     sur le poste et `log_timezone` en UTC.
+   - L'écoute se fait sur `localhost` et sur l'adresse de `docker0` (172.17.0.1), rien
+     d'autre.
+   - `pg_hba.conf` admet le bouclage. Il admet aussi une ligne par sous-réseau fixe des
+     Compose : un rôle, la base `apimanga`, `scram-sha-256`.
+   - Une surcharge systemd fait démarrer PostgreSQL **après Docker**, sans quoi
+     l'adresse de `docker0` n'existe pas encore.
+6. **Le pare-feu** :
+   - `ufw` refuse toute entrée, sauf le port 22, limité.
+   - Le port 5432 est admis depuis les quatre sous-réseaux du projet seulement
+     (172.30.11.0/24, 172.30.2.0/24, 172.30.12.0/24, 172.30.14.0/24), vers `docker0`.
+     Un conteneur qui joint `host.docker.internal` passe par la machine, donc par `ufw`.
+   - Aucune règle pour 80 ni 443.
+   - `fail2ban` surveille SSH.
+7. **Les mises à jour de sécurité** sont automatiques, **sans redémarrage
+   automatique**.
+8. **`uv`** est installé pour l'utilisateur ; version, installeur et binaires sont
+   vérifiés par leur empreinte.
+9. **Le clone du dépôt** :
+   - il est fait dans `/home/max/certification-Dev_IA`, en https, sans identifiant ;
+   - `main` est posée sur l'étiquette annotée la plus récente ;
+   - l'**envoi est rendu impossible**.
+
+**Le rejouer.** Le script est idempotent : chaque étape compare avant d'écrire. Joué sur
+une machine déjà installée, il rend 0 et finit par `changements : 0`.
+
+Il s'arrête en code 1, la raison au journal, plutôt que de corriger autour, quand il
+trouve :
+- une distribution autre que 24.04 ;
+- une clé Docker ou un binaire `uv` d'une autre empreinte ;
+- une écoute de PostgreSQL autre que le bouclage que rend `localhost`, plus `docker0` ;
+- un clone qui pourrait pousser ou qui n'est à aucune étiquette.
+
+**Il ne supprime jamais un cluster qui porte une base.** Trouvé dans une autre locale,
+`16/main` n'est recréé que s'il ne contient que `postgres`, `template0` et `template1`.
+Le clone n'est jamais déplacé par le script : c'est un déploiement qui le met à son
+étiquette.
+
+**Ce qu'il ne fait pas** :
+- aucune base, aucun rôle applicatif, aucun mot de passe ;
+- aucun fichier d'environnement ni de mots de passe ;
+- aucun cache du modèle, aucun fichier de la sonde, aucune image du projet ;
+- aucun `livrer deployer` ;
+- ni proxy, ni TLS, ni ports 80 et 443.
+
+**La suite**, hors du script, vient en deux temps :
+1. le transfert : la base `apimanga` et ses rôles, les fichiers d'environnement et de
+   mots de passe, les images ;
+2. le premier déploiement par `livrer`, sur le serveur (« La cible serveur »).
+
+**Joué le 2026-12-07** sur le serveur, en trois passages :
+- le premier s'est arrêté au contrôle d'écoute, que la version suivante corrige ;
+- le deuxième a fait le reste ;
+- le troisième n'a rien changé.
+
+Après un redémarrage complet, tout est revenu seul : Docker, PostgreSQL après lui, `ufw`,
+`fail2ban`, l'échange. Le port 5432 est fermé depuis Internet, et ouvert depuis un
+conteneur du sous-réseau de l'API.
+
 ## La cible serveur — procédure écrite, non jouée
 
 La même commande, **lancée sur le serveur**, depuis un clone du dépôt à l'étiquette,
@@ -345,8 +432,18 @@ le poste rend réellement : `/api/v1/targets` et `/api/v1/query` de Prometheus d
 relevée le 2026-11-12, `/metrics` à 404 dans le conteneur de l'API en production,
 l'image d'embedding de `docker ps` sans empreinte. Le fichier d'hôte et les valeurs
 attendues de la santé sont aussi relus sur les vrais fichiers du dépôt
-(`tests/test_arbre_reel.py`), `!reset` de `compose.cpu.yml` compris. Mutations
-`E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-05`
+(`tests/test_arbre_reel.py`), `!reset` de `compose.cpu.yml` compris.
+
+Le script d'installation ne tourne jamais dans un test. `tests/test_installer_hote.py` le
+vérifie de deux façons :
+- il relit le vrai fichier : syntaxe (`bash -n`), règles `ufw`, écoute, `pg_hba.conf`,
+  clone, redémarrage, motifs des hooks ;
+- il joue dans `bash` deux de ses fonctions, la préparation du cluster et le contrôle
+  d'écoute, avec les commandes de PostgreSQL, `getent` et `ss` doublées.
+
+`shellcheck` le relit dans la tâche `statique` de `make verify`.
+
+Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-15`
 (`verification/mutations/`) :
 
 - la santé qui passerait avec un service manquant ;
@@ -366,4 +463,14 @@ attendues de la santé sont aussi relus sur les vrais fichiers du dépôt
 - les fichiers d'hôte placés avant ceux du 12 et du 13 ;
 - la santé sans le contrôle de l'image d'embedding ;
 - la santé sans le contrôle de la politique de redémarrage ;
-- un hôte inconnu pris pour le poste, sans le dire.
+- un hôte inconnu pris pour le poste, sans le dire ;
+- le script d'installation qui ne s'arrêterait pas à la première erreur ;
+- une règle `ufw` pour 443 ;
+- 5432 admis de toute source ;
+- PostgreSQL à l'écoute partout ;
+- une ligne de `pg_hba.conf` ouverte à toute adresse ;
+- un clone qui pourrait pousser ;
+- le redémarrage automatique après une mise à jour ;
+- un cluster qui porte une base, recréé ;
+- un contrôle d'écoute qui accepterait toute écoute ;
+- une adresse de `localhost` hors du bouclage, acceptée.

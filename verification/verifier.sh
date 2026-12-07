@@ -458,7 +458,8 @@ verifier_statique() {
     .githooks/controler-texte \
     verification/verifier.sh verification/etat_apimanga.sh verification/tester_perimetre.sh \
     verification/tester_verifier.sh verification/controler_workflows.sh \
-    sauvegarde/sauvegarder.sh sauvegarde/tester_sauvegarde.sh demo/en_direct.sh
+    sauvegarde/sauvegarder.sh sauvegarde/tester_sauvegarde.sh demo/en_direct.sh \
+    15_livraison/serveur/installer_hote.sh
   # tester.sh : ses `eval '…'` sont voulus (SC2016), et ses variables ne servent que
   # dans ces chaînes (SC2034).
   controle "shellcheck de tester.sh" uvx --from "shellcheck-py==$SHELLCHECK" \

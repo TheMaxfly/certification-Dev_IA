@@ -1,0 +1,8 @@
+id = "SRV-06"
+origine = "Serveur, spec 04 (2026-12-07) — le script d'installation ne s'arrête plus à la première erreur"
+fichier = "15_livraison/serveur/installer_hote.sh"
+avant = '''set -euo pipefail
+'''
+apres = ''''''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_installer_hote.py", "-k", "test_02_"]
