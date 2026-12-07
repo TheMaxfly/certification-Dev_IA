@@ -235,10 +235,10 @@ de leurs services n'aurait aucun effet. Le fichier du serveur ne porte que la po
 de redémarrage — ni image, ni variable, ni port, ni volume.
 
 - **Le choix de l'hôte** : `HOTE=serveur` (`--hote serveur`) sur `deployer`, `sante`,
-  `retour` et `arreter` ; sinon la variable d'environnement `LIVRER_HOTE` ; sinon
-  `poste`. `make livrer-etat` suit `LIVRER_HOTE`, sans option ; `construire` n'a pas
-  d'hôte (les images construites sont les mêmes) : `HOTE=` ne se donne qu'aux quatre
-  actions. La valeur est jugée par `livrer` lui-même, quelle que soit sa provenance : un
+  `retour`, `arreter` et `etat` (`make livrer-etat HOTE=serveur` aussi, depuis la 0.2.1) ;
+  sinon la variable d'environnement `LIVRER_HOTE` ; sinon `poste`. `construire` n'a pas
+  d'hôte (les images construites sont les mêmes) : `HOTE=` y est ignoré (0.2.1 ; en
+  0.2.0, `argparse` le refusait). La valeur est jugée par `livrer` lui-même, quelle que soit sa provenance : un
   hôte inconnu est refusé (code 20), et le refus nomme les hôtes admis.
 - **Le monitorage est exigé** avec l'hôte `serveur` (refus, code 20, sinon) : le fichier
   d'hôte nomme les services du 13, que Compose ne trouverait pas. Un test relit les trois

@@ -5,15 +5,16 @@
     livrer sante    --cible staging|production [--hote …] [--etiquette <étiquette>]
     livrer retour   --cible staging|production [--hote …] --vers <étiq.> --motif "…"
     livrer arreter  --cible staging|production [--hote …]
-    livrer etat
+    livrer etat     [--hote …]
 
-Lancées par `make livrer ACTION=… CIBLE=… [HOTE=serveur]` et `make livrer-etat` ; le
-code de sortie est le code nommé (`livraison.codes`) : 0 fait et vert, 1 santé rouge, 20
-un préalable…
+Lancées par `make livrer ACTION=… CIBLE=… [HOTE=serveur]` et `make livrer-etat
+[HOTE=…]` ; le code de sortie est le code nommé (`livraison.codes`) : 0 fait et vert, 1
+santé rouge, 20 un préalable…
 
-L'HÔTE est résolu une fois : `--hote`, sinon `LIVRER_HOTE`, sinon `poste` ; `etat` suit
-la même résolution, sans option. La valeur n'est pas bornée par `argparse` : c'est
-`cibles.lire` qui la valide, qu'elle vienne de l'option ou de la variable.
+L'HÔTE est résolu une fois : `--hote`, sinon `LIVRER_HOTE`, sinon `poste` ; `etat` prend
+l'option aussi (0.2.1) ; `construire` n'a pas d'hôte. La valeur n'est pas bornée par
+`argparse` : c'est `cibles.lire` qui la valide, qu'elle vienne de l'option ou de la
+variable.
 """
 
 from __future__ import annotations
@@ -60,7 +61,8 @@ def analyseur() -> argparse.ArgumentParser:
     ar = sous.add_parser("arreter", help="arrête la cible")
     ar.add_argument("--cible", required=True, choices=cibles.NOMS)
     ar.add_argument("--hote", help=AIDE_HOTE)
-    sous.add_parser("etat", help="les deux cibles")
+    e = sous.add_parser("etat", help="les deux cibles")
+    e.add_argument("--hote", help=AIDE_HOTE)
     return a
 
 
