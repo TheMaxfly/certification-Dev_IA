@@ -86,8 +86,9 @@ Deux cas se lisent par critère (décision du mainteneur du 19 novembre 2026, ap
 la livraison `e5-cloture`) :
 
 - **un fichier de documentation copié dans une image** (cas : `12_application/README.md`,
-  que copie le `Dockerfile` de l'application ; de même le README du 11, dans l'image de
-  l'API) : tant que la livraison ne construit pas l'image, sa modification seule compte
+  que copie le `Dockerfile` de l'application ; de même les README du 11 et du 09, dans
+  l'image de l'API, et celui du 13, dans l'image de la sonde) : tant que la livraison ne
+  construit pas l'image, sa modification seule compte
   comme de la documentation. La **première livraison qui construit cette image** passe
   par le chemin complet : `make verify-poste`, `make verify-mutations`, sauvegarde ;
 - **une liste de données lue par un hook** (cas : `.githooks/docs-versionnes`) : sa
