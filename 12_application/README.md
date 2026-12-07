@@ -89,7 +89,9 @@ Un seul écran, `/`, dans l'ordre de lecture :
 6. le pied de page : la mention complète, « À propos et données », les versions.
 
 `/a-propos` : ce qui est transmis, tous les profils proposés et leur hébergement, ce qui
-n'est pas conservé. `/sante` : du JSON, toujours 200 : l'application sert sans l'API ; il
+n'est pas conservé ; depuis la 0.9.4, où et par qui les données sont traitées (le serveur
+des testeurs, de décembre 2026 à février 2027 : Google Cloud à Paris, les sous-traitants,
+la durée) et à qui s'adresser — le traitement T8 du registre des traitements. `/sante` : du JSON, toujours 200 : l'application sert sans l'API ; il
 porte `api`, `base` et `catalogue` (`ok`, `indisponible`, `non_configure` : un `GET /live`
 du catalogue, sans clé, délai court), et `cles_api` (`une`, `deux` : la clé des comptes
 posée ou non, E4, lot 2b).
