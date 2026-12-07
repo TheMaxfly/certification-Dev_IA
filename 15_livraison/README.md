@@ -333,7 +333,7 @@ Le clone n'est jamais déplacé par le script : c'est un déploiement qui le met
 
 **La suite**, hors du script, vient en deux temps :
 1. le transfert : la base `apimanga` et ses rôles, les fichiers d'environnement et de
-   mots de passe, les images ;
+   mots de passe, les images (« Transférer vers le serveur ») ;
 2. le premier déploiement par `livrer`, sur le serveur (« La cible serveur »).
 
 **Joué le 2026-12-07** sur le serveur, en trois passages :
@@ -344,6 +344,87 @@ Le clone n'est jamais déplacé par le script : c'est un déploiement qui le met
 Après un redémarrage complet, tout est revenu seul : Docker, PostgreSQL après lui, `ufw`,
 `fail2ban`, l'échange. Le port 5432 est fermé depuis Internet, et ouvert depuis un
 conteneur du sous-réseau de l'API.
+
+## Transférer vers le serveur (0.4.0)
+
+`serveur/transferer.sh` copie vers le serveur installé ce que la pile exige et que le
+dépôt ne porte pas : les images du projet, les rôles et la base `apimanga`, les fichiers
+d'environnement et de mots de passe, le cache du modèle, les fichiers de la sonde. Il ne
+porte aucun secret. Il se joue **sur le poste**, depuis un clone à sa version
+**commitée**, une ou plusieurs étapes à la fois :
+
+```bash
+export TRANSFERT_SOURCE=<clone qui porte les fichiers hors dépôt>   # défaut : ce clone
+bash 15_livraison/serveur/transferer.sh verifier temoin
+bash 15_livraison/serveur/transferer.sh images publiques
+bash 15_livraison/serveur/transferer.sh pgpass roles
+bash 15_livraison/serveur/transferer.sh base
+bash 15_livraison/serveur/transferer.sh fichiers adapter modele sonde
+bash 15_livraison/serveur/transferer.sh preuve nettoyer
+```
+
+`TRANSFERT_HOTE` nomme l'hôte SSH (défaut `senpai`). `TRANSFERT_SSH_CONTROLE` nomme la
+socket d'une connexion maîtresse déjà ouverte ; sans elle, le script ouvre la sienne et
+la ferme. Dans les deux cas, **une seule connexion SSH**, multiplexée.
+
+| Étape | Ce qu'elle fait |
+|---|---|
+| `verifier` | rien ne tourne au poste ; au serveur, ni la base ni un rôle retenu, aucun conteneur ; les Compose du clone du serveur sont ceux de cet arbre |
+| `temoin` | les empreintes de `verification/etat_apimanga.tsv`, jouées sur la base du poste |
+| `images` | les images que les Compose construisent : `docker save` vers `docker load`, un seul flux, sans fichier ; empreintes égales des deux côtés |
+| `publiques` | les images publiques des Compose, tirées au serveur par leur empreinte (mode processeur) |
+| `pgpass` | `~/.pgpass` du serveur : les seules entrées de `postgres` et de `verif_lecture` sur `localhost`, mode 600 |
+| `roles` | les neuf rôles retenus, filtrés de `pg_dumpall --roles-only`, chargés dans une seule transaction |
+| `base` | `pg_dump -Fc` en flux (empreinte calculée en route, relue à l'arrivée), `createdb` depuis `template0`, `pg_restore --exit-on-error`, `ANALYZE`, puis les droits, réglages, limite et commentaire de la base, lus sur le poste |
+| `fichiers` | les fichiers d'environnement et de mots de passe des Compose, modes conservés |
+| `adapter` | `HOTE_UID` et `HOTE_GID` du serveur, par leur nom |
+| `modele` | la seule révision du modèle épinglée par le module 09 |
+| `sonde` | l'échantillon de la sonde ; son journal, créé vide |
+| `preuve` | la base du serveur contre celle du poste |
+| `nettoyer` | le dump supprimé du serveur |
+
+**Ses refus.** Il s'arrête en code 1, la raison au journal, quand :
+- la production ou le staging du poste tourne, ou qu'une autre session est ouverte sur
+  `apimanga` ;
+- la base ou un rôle retenu existe déjà au serveur. **Il ne supprime jamais une base ni
+  un rôle** ;
+- une empreinte d'image, de dump ou de fichier diffère à l'arrivée ;
+- un fichier déjà présent au serveur diffère de celui du poste : il n'est pas réécrit ;
+- la place libre du serveur passerait sous 8 Go.
+
+**Les secrets.** Ils sont copiés par leur chemin et comparés par empreinte ; le journal ne
+dit que « identique » ou « différent ». La sortie d'erreur des commandes qui les
+manipulent est tue : l'étape et le code de sortie seulement. Le dump des rôles ne vit que
+dans un dossier privé du poste, supprimé aussitôt, et sur l'entrée de `psql` au serveur.
+La seule commande sous `sudo` est `sudo -n -u postgres psql`, au serveur. Au poste, aucune,
+et toutes les sessions sur la base sont en lecture seule.
+
+**Le rejouer.** Les étapes des fichiers, des images, du modèle et de la sonde comparent
+avant d'écrire : rejouées, elles disent « déjà ». Celles des rôles et de la base refusent,
+puisqu'ils existent.
+
+**La preuve** compare le poste et le serveur, et s'arrête sur le premier contrôle
+différent :
+- les empreintes de l'état de référence, au serveur, et de nouveau au poste ;
+- le `count(*)` de chaque table, et les séquences ;
+- le schéma (`pg_dump --schema-only`, propriétaires et droits compris) ;
+- les extensions et les migrations ;
+- les rôles : attributs, mot de passe (comparé, jamais affiché), appartenances, réglages ;
+- les droits et réglages de la base ;
+- la connexion de chaque rôle avec son fichier de mots de passe ;
+- les comptes, les critiques, l'encodage et la locale.
+
+**Joué le 2026-12-07** du poste vers le serveur :
+- 4 images, en un flux de 161 588 736 octets ;
+- un dump de 1 081 540 996 octets, envoyé en 144 s et restauré en 77 s ;
+- le modèle : 18 fichiers, 1 269 614 817 octets ;
+- la preuve : identique sur tous ses contrôles ;
+- 15,7 Go libres après le transfert.
+
+Sur le serveur, `make livrer ACTION=deployer CIBLE=production HOTE=serveur A_BLANC=1`
+tient ses cinq préalables. Le script ne lève rien : le premier déploiement est un autre
+geste (« La cible serveur »). `livrer` ne contrôle pas encore l'image de la sonde : le
+script la transfère avec les trois autres.
 
 ## La cible serveur — procédure écrite, non jouée
 
@@ -443,7 +524,20 @@ vérifie de deux façons :
 
 `shellcheck` le relit dans la tâche `statique` de `make verify`.
 
-Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-15`
+Le script de transfert ne tourne pas non plus dans un test. `tests/test_transferer.py`
+le vérifie de deux façons :
+- il relit le vrai fichier. Le script ne lève rien et ne supprime ni base ni rôle. Son
+  seul `sudo` est `psql` sous `postgres`. Au poste, il n'ouvre que des sessions en
+  lecture seule. Il tait les erreurs des commandes qui manipulent un secret. Ses
+  listes de fichiers et d'images sont celles des Compose et de `livrer` ;
+- il joue dans `bash` des étapes et des filtres, avec `ssh`, `psql`, `pg_dump` et
+  `pg_dumpall` doublés : le refus d'une base ou d'un rôle présents, les filtres des rôles
+  et du fichier de mots de passe sur des valeurs factices, les droits de la base.
+
+`shellcheck` l'a relu (0 remarque). Il n'est pas encore dans la liste de la tâche
+`statique`.
+
+Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-24`
 (`verification/mutations/`) :
 
 - la santé qui passerait avec un service manquant ;
@@ -473,4 +567,13 @@ Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-15`
 - le redémarrage automatique après une mise à jour ;
 - un cluster qui porte une base, recréé ;
 - un contrôle d'écoute qui accepterait toute écoute ;
-- une adresse de `localhost` hors du bouclage, acceptée.
+- une adresse de `localhost` hors du bouclage, acceptée ;
+- une base déjà présente au serveur, recouverte ;
+- un compte d'existence vide, pris pour « aucune base » ;
+- le rôle `postgres` recréé ;
+- une entrée de mots de passe d'un autre hôte, gardée ;
+- les mots de passe au journal ;
+- la sortie d'erreur du chargement des rôles, affichée ;
+- la production levée par le script de transfert ;
+- un droit retiré à `PUBLIC` au poste, resté au serveur ;
+- une session du poste qui pourrait écrire dans sa base.
