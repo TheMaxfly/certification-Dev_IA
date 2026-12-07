@@ -23,6 +23,8 @@ class Configuration:
     hote: str
     port: int
     periode_s: float
+    #: Délai d'un passage de reprise (après un passage bas ou en échec) ; 0 : aucune.
+    reprise_s: float
     delai_initial_s: float
     encodage: int
     hote_service: str
@@ -89,6 +91,7 @@ def charger(environ: Mapping[str, str]) -> Configuration:
         hote=hote,
         port=int(port),
         periode_s=_nombre(environ, "SONDE_PERIODE_S", 900.0),
+        reprise_s=_nombre(environ, "SONDE_REPRISE_S", 0.0),
         delai_initial_s=_nombre(environ, "SONDE_DELAI_INITIAL_S", 60.0),
         encodage=int(encodage),
         hote_service=environ.get("SONDE_HOTE_SERVICE", "embedding"),

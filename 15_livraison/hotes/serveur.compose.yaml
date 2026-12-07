@@ -6,9 +6,13 @@
 # 12 et du 13, il serait sans effet sur leurs services.
 #
 # Il ne porte QUE la politique de redémarrage, pour les huit services de la pile : un
-# serveur relance la pile après un redémarrage de la machine. Ni image, ni variable, ni
-# port, ni volume : ce que l'étiquette décrit est ce qui tourne. Un test vérifie qu'il
-# nomme exactement les services des trois Compose, et rien d'autre que cette politique.
+# serveur relance la pile après un redémarrage de la machine. Ni image, ni port, ni
+# volume : ce que l'étiquette décrit est ce qui tourne. Une seule exception (0.5.0) : la
+# cadence de la sonde d'équivalence, qui passe au démarrage, au déploiement, puis une
+# fois par 24 heures, et reprend un passage bas ou en échec 5 minutes plus tard (une
+# confirmation, trois reprises au plus : 13_monitorage/README.md). Le poste garde 900 s,
+# sans reprise. Un test vérifie qu'il nomme exactement les services des trois Compose, et
+# rien d'autre que cette politique et ces deux variables.
 
 services:
   embedding:     { restart: unless-stopped }
@@ -18,4 +22,8 @@ services:
   prometheus:    { restart: unless-stopped }
   grafana:       { restart: unless-stopped }
   node-exporter: { restart: unless-stopped }
-  sonde:         { restart: unless-stopped }
+  sonde:
+    restart: unless-stopped
+    environment:
+      SONDE_PERIODE_S: "86400"
+      SONDE_REPRISE_S: "300"

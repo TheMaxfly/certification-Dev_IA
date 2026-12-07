@@ -1,6 +1,6 @@
 # 13_monitorage
 
-Le monitorage du modèle et de l'application (0.4.0) : **Prometheus collecte, Grafana restitue
+Le monitorage du modèle et de l'application (0.5.0) : **Prometheus collecte, Grafana restitue
 et alerte, MLflow garde la qualité**. Une sonde d'équivalence et un exporteur de qualité publient un indicateur du
 modèle comme métrique, pour qu'une alerte puisse porter sur le modèle et pas seulement sur
 la machine. Les traces par requête du modèle de langage vivent à part, dans Langfuse
@@ -29,12 +29,11 @@ make monitorage-arret  # tout s'arrête ; les données de Prometheus restent sur
   — elles ne tournent jamais ensemble. En staging, la sonde ne lit pas la base et n'écrit pas dans
   le journal de la production (`MONITORAGE_LECTURE_BASE=0`, `MONITORAGE_JOURNAL_SONDE=/dev/null`,
   posés par le fichier de cible ; défauts inchangés ici).
-- **L'image de la sonde reste `monitorage-sonde:0.1.0`** : son code n'a pas changé en 0.2.0, en
-  0.3.0 ni en 0.4.0 — les
-  tableaux et les règles sont des fichiers montés, pas dans l'image ; `livrer construire` ne la
-  construit pas et `livrer deployer` lève l'image du poste, sans construction. Limite :
-  `make monitorage` (`--build`) la reconstruirait sous la même étiquette depuis l'arbre courant,
-  chaîne de version du module comprise.
+- **L'image de la sonde est `monitorage-sonde:0.5.0`** : son code change en 0.5.0 (la cadence).
+  De 0.2.0 à 0.4.0, elle était restée `monitorage-sonde:0.1.0`, son code n'ayant pas changé —
+  les tableaux et les règles sont des fichiers montés, pas dans l'image. Limite : `make
+  monitorage` (`--build`) la reconstruit sous la même étiquette depuis l'arbre courant, chaîne
+  de version du module comprise.
 
 ## Les cibles
 
@@ -53,8 +52,8 @@ hors de son réseau.
 
 ## La sonde d'équivalence
 
-Toutes les 15 min, un échantillon fixe de l'encodage en service (10 tranches de longueur × 20
-fragments) est réencodé par le service, puis confronté aux vecteurs inscrits. Le calcul est celui
+Un échantillon fixe de l'encodage en service (10 tranches de longueur × 20 fragments) est
+réencodé par le service, puis confronté aux vecteurs inscrits. Le calcul est celui
 de `make verify-poste` : le paquet du module 09 est chargé par son chemin, aucune copie. **Aucun
 accès à la base, aucun appel à un fournisseur : gratuit.** 13 requêtes au service à chaque passage,
 visibles sur le tableau « Service ».
@@ -76,6 +75,26 @@ propre fichier de résultat, pas celui-ci.
 ```bash
 docker exec api-modele-sonde-1 python -m monitorage mesurer   # un passage à la main, journalisé
 ```
+
+**La cadence, par hôte (0.5.0).** Un premier passage 60 s après le démarrage de la sonde
+(`SONDE_DELAI_INITIAL_S`), puis un par période (`SONDE_PERIODE_S`) :
+
+| Hôte | Période | Reprise (`SONDE_REPRISE_S`) | Où c'est écrit |
+|---|---|---|---|
+| poste | 900 s | aucune (0) | `compose.yaml` |
+| serveur | 86 400 s (24 h) | 300 s | `15_livraison/hotes/serveur.compose.yaml`, passé en dernier |
+
+Avec une reprise, **après un passage sous le seuil, un seul passage de confirmation**, 300 s
+plus tard (origine `confirmation` au journal), puis la période quel que soit son résultat : un
+passage dure ≈ 190 s sur le serveur, la confirmation est finie ≈ 490 s après le passage bas,
+sous les 20 min de l'alerte D, qui ne change pas. Un seul passage bas ne notifie donc pas ; deux
+de suite, D notifie, et la sonde n'insiste pas. **Après un passage en échec** (service pas
+encore prêt au démarrage, par exemple), trois reprises de suite au plus (origine `reprise`),
+puis la période. Jamais de boucle de reprises (`suite_du_passage`, ses tests, deux mutations).
+La sonde passe aussi **à chaque déploiement qui recrée le service d'embedding** :
+`depends_on.embedding.restart: true` la relance (Compose ≥ 2.17), sur les deux hôtes. Sur le
+serveur, un passage rend une recherche sur deux lente ou en 503 (spec 06) : d'où les 24 h.
+L'événement `demarrage` du journal des conteneurs dit `periode_s` et `reprise_s`.
 
 ## L'exporteur de qualité
 

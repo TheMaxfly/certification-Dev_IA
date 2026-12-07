@@ -1,0 +1,7 @@
+id = "SRV-28"
+origine = "Serveur, spec 07 (2026-12-07) — la période du serveur remise à celle du poste : la sonde gênerait de nouveau les utilisateurs toutes les 15 minutes"
+fichier = "15_livraison/hotes/serveur.compose.yaml"
+avant = '''      SONDE_PERIODE_S: "86400"'''
+apres = '''      SONDE_PERIODE_S: "900"'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_arbre_reel.py", "-k", "test_12"]
