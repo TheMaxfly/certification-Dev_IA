@@ -1,0 +1,7 @@
+id = "SRV-66"
+origine = "Serveur, spec 07 bis (2026-12-08) — clone retire un journal absent de l'étiquette"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''    dans_tag="$(serveur "cd $CLONE_SERVEUR && { git cat-file -e refs/tags/$tag:$chemin 2>/dev/null && git show refs/tags/$tag:$chemin | sha256sum | cut -d' ' -f1; } || :")"'''
+apres = '''    dans_tag="$distant"'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_18 or test_19"]

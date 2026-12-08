@@ -1,0 +1,7 @@
+id = "SRV-69"
+origine = "Serveur, spec 07 bis (2026-12-08) — journaux réécrit au poste un journal différent"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''      [[ $(sha256sum <"$cible" | cut -d' ' -f1) == "$distant" ]] ||'''
+apres = '''      true ||'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_18 or test_19"]

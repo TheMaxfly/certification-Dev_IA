@@ -4,7 +4,10 @@
 #   - chaque action est épinglée par son empreinte (40 caractères hexadécimaux), jamais
 #     par une étiquette mobile ; l'exécuteur est une version figée, jamais `-latest` ;
 #   - chaque workflow déclare `permissions:` au premier niveau, `contents: read`, et
-#     n'accorde aucune écriture ;
+#     n'accorde aucune écriture, à une seule exception : `packages: write` dans le bloc
+#     `permissions` d'une seule tâche d'`images.yml`, celle qui publie les images sur le
+#     registre de GitHub (ni au premier niveau, ni dans un autre workflow, ni une autre
+#     écriture) ;
 #   - chaque récupération du dépôt (actions/checkout) porte
 #     `persist-credentials: false` : le jeton ne reste pas sur le disque ;
 #   - aucun échec n'est avalé : ni `continue-on-error`, ni `|| true`, hors de
@@ -18,6 +21,25 @@ set -uo pipefail
 racine="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dossier="${1:-$racine/.github/workflows}"
 ecarts=()
+
+# Les lignes (numéros) qui accordent une écriture, hors de la seule exception.
+ecritures() {  # ecritures <fichier> <nom>
+  local admis=0
+  [ "$2" = images.yml ] && admis=1
+  awk -v admis="$admis" '
+    /^jobs:/ { j = 1; next }
+    /^[^[:space:]#]/ { j = 0 }
+    j && /^  [^[:space:]#][^:]*:[[:space:]]*$/ { tache = $1; p = 0; next }
+    j && /^    permissions:[[:space:]]*$/ { p = 1; next }
+    p && !/^      / { p = 0 }
+    /:[[:space:]]*write([[:space:]]|$)|write-all/ {
+      if (admis && p && /^      packages:[[:space:]]*write[[:space:]]*$/ && !(tache in vu)) {
+        vu[tache] = 1
+        if (++n == 1) next
+      }
+      print NR
+    }' "$1"
+}
 
 shopt -s nullglob
 workflows=("$dossier"/*.yml "$dossier"/*.yaml)
@@ -42,8 +64,9 @@ for w in "${workflows[@]}"; do
   awk '/^permissions:/ { p = 1; next } p && /^[^[:space:]]/ { p = 0 }
        p && /contents:[[:space:]]*read/ { lu = 1 } END { exit !lu }' "$w" ||
     ecarts+=("$nom : pas de « permissions: contents: read » au premier niveau")
-  grep -qE ':[[:space:]]*write([[:space:]]|$)|write-all' "$w" &&
-    ecarts+=("$nom : une permission en écriture est accordée")
+  while IFS= read -r l; do
+    ecarts+=("$nom : une permission en écriture est accordée, ligne $l")
+  done < <(ecritures "$w" "$nom")
   # Le jeton de la récupération du dépôt ne reste pas sur le disque.
   recuperations="$(grep -cE '^[[:space:]-]*uses:[[:space:]]*actions/checkout@' "$w")"
   sans_jeton="$(grep -cE '^[[:space:]]*persist-credentials:[[:space:]]*false' "$w")"
@@ -63,4 +86,5 @@ if [ ${#ecarts[@]} -gt 0 ]; then
   exit 1
 fi
 echo "workflows : ${#workflows[@]} contrôlé(s) — actions épinglées, exécuteurs figés," \
-  "lecture seule, jeton non persistant, aucun échec avalé"
+  "lecture seule (hors la publication des images), jeton non persistant," \
+  "aucun échec avalé"

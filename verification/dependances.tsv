@@ -52,4 +52,4 @@
 database	database/ sauvegarde/sauvegarder.sh
 demo	demo/ 04_scraping_manga_sanctuary/ 05_nettoyage_agregation_bdd/ 07_databricks_manga_export/ database/
 statique	(toujours)
-*	verification/ Makefile ruff.toml .pre-commit-config.yaml .github/workflows/verify.yml pyproject.toml
+*	verification/ Makefile ruff.toml .pre-commit-config.yaml .github/workflows/verify.yml pyproject.toml 15_livraison/relecture_admises.tsv

@@ -1,0 +1,7 @@
+id = "SRV-49"
+origine = "Serveur, spec 07 bis (2026-12-08) — un constat admis sans l'empreinte de son texte exact"
+fichier = "15_livraison/src/livraison/relecture.py"
+avant = '''            and a.empreinte == c.empreinte'''
+apres = '''            and True'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_relecture.py"]

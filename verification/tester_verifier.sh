@@ -268,9 +268,9 @@ constat "cohérence : image tirée pour chaque module à base jetable" [ "$rc" -
 # --- Règles des workflows ------------------------------------------------------ #
 echo "Essai des règles des workflows"
 W="$T/workflows"
-regle() {  # regle <attendu : passe|refuse> <libellé> <sed appliqué à verify.yml>
+regle() {  # regle <attendu : passe|refuse> <libellé> <sed> [workflow, défaut verify.yml]
   rm -rf "$W" && cp -r "$SOURCE/.github/workflows" "$W"
-  [ -n "$3" ] && sed -i -E "$3" "$W/verify.yml"
+  [ -n "$3" ] && sed -i -E "$3" "$W/${4:-verify.yml}"
   if bash "$ICI/controler_workflows.sh" "$W" >"$T/sortie" 2>&1; then obtenu=passe; else obtenu=refuse; fi
   constat "$2 ($1)" [ "$obtenu" = "$1" ]
 }
@@ -283,6 +283,15 @@ regle refuse "jeton persistant" '0,/persist-credentials: false/s//persist-creden
 regle refuse "échec avalé (continue-on-error)" '0,/timeout-minutes: 5/s//timeout-minutes: 5\n    continue-on-error: true/'
 # shellcheck disable=SC2016  # « $MODULE » : le texte du workflow, pas une variable d'ici
 regle refuse "échec avalé (|| true)" '0,/run: make verify MODULE="\$MODULE"/s//run: make verify MODULE="$MODULE" || true/'
+# packages: write, admis dans le seul bloc permissions de la tâche qui publie d'images.yml.
+regle refuse "paquets en écriture au premier niveau d'images.yml" \
+  '/^      packages: write/d; s/^  contents: read/  contents: read\n  packages: write/' images.yml
+regle refuse "paquets en écriture dans une seconde tâche d'images.yml" \
+  '/^    timeout-minutes: 5/a\    permissions:\n      packages: write' images.yml
+regle refuse "contenu en écriture dans la tâche qui publie" \
+  's/^      packages: write/      contents: write/' images.yml
+regle refuse "paquets en écriture dans verify.yml" \
+  '0,/timeout-minutes: 5/s//timeout-minutes: 5\n    permissions:\n      packages: write/'
 
 if [ "$echecs" -gt 0 ]; then
   echo "$echecs scénario(s) en échec"

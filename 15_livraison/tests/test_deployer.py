@@ -196,7 +196,8 @@ def test_a_blanc_rien_ne_se_leve(o: Outils, poste: Poste, ecran):
 
 def test_a_blanc_tout_tenu(o: Outils, poste: Poste, ecran):
     assert deployer.deployer(o, "production", a_blanc=True) == Code.OK
-    assert sum("préalable tenu" in x for x in ecran) == 5
+    assert sum("préalable tenu" in x for x in ecran) == 6
+    assert "  préalable tenu : images venues du registre" in ecran
 
 
 def test_le_compteur_par_prometheus_en_production(

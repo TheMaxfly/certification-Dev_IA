@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "livraison"
-version = "0.5.0"
+version = "0.6.0"
 description = "La livraison continue : construire à l'étiquette, déployer par cible, vérifier la santé, journaliser, revenir en arrière."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,6 +16,8 @@ dependencies = ["httpx==0.28.1"]
 dev = [
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
+    # Les tests lisent le workflow images.yml ; jamais à l'exécution.
+    "pyyaml==6.0.3",
 ]
 
 [project.scripts]

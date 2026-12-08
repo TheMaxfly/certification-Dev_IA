@@ -110,8 +110,18 @@ def rendre(e: Entree) -> str:
         t.append(f"| Motif | {e.motif} |")
     if e.quittee is not None:
         t.append(f"| Quitté | {e.quittee} |")
-    t += ["", "## Images", "", "| Image | Empreinte | Statut |", "|---|---|---|"]
-    t += [f"| `{c.image.ref}` | `{c.empreinte}` | {c.statut} |" for c in e.images]
+    t += [
+        "",
+        "## Images",
+        "",
+        "| Image | Empreinte | Statut | Empreinte au registre |",
+        "|---|---|---|---|",
+    ]
+    t += [
+        f"| `{c.image.ref}` | `{c.empreinte}` | {c.statut} |"
+        f" {f'`{c.registre}`' if c.registre else '—'} |"
+        for c in e.images
+    ]
     t += [
         "",
         "## Migrations de la base",

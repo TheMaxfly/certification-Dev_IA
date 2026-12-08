@@ -4,6 +4,11 @@ Construire et déployer exigent un arbre propre, sur `main`, exactement à une �
 annotée (décision 4 du cadre) : c'est elle qui désigne ce qui part en production.
 Les journaux de déploiement (`15_livraison/journal/`) sont exceptés : `livrer` les
 écrit dans l'arbre, et ils ne participent à aucune image ni à aucun Compose (0.1.1).
+
+LA TÊTE DÉTACHÉE DU WORKFLOW (0.6.0). Le workflow `images` récupère l'étiquette, sans
+branche : pour lui seul (`detachee=True`), la tête détachée est admise, exactement à
+une étiquette annotée dont le commit appartient à `origin/main`. Hors de `main` :
+refus, rien n'est construit ni publié.
 """
 
 from __future__ import annotations
@@ -14,6 +19,8 @@ from livraison.codes import Arret, Code
 from livraison.outils import Commande, Outils, Sortie
 
 BRANCHE_LIVRAISON = "main"
+#: La branche distante dont le commit d'une étiquette doit faire partie (workflow).
+BRANCHE_DISTANTE = "origin/main"
 #: Le seul dossier où l'arbre peut différer de l'étiquette : les journaux de `livrer`.
 CHEMIN_JOURNAL = "15_livraison/journal/"
 
@@ -84,12 +91,13 @@ def exiger_arbre_propre(o: Outils) -> None:
         )
 
 
-def exiger_etiquette(o: Outils) -> Etiquette:
+def exiger_etiquette(o: Outils, *, detachee: bool = False) -> Etiquette:
     """L'arbre propre (journaux exceptés), sur `main`, à une étiquette annotée ; rend
-    l'étiquette."""
+    l'étiquette. `detachee` : la tête détachée est admise, si le commit de l'étiquette
+    appartient à `origin/main` (le workflow)."""
     exiger_arbre_propre(o)
     branche = git(o, "branche", "branch", "--show-current").stdout.strip()
-    if branche != BRANCHE_LIVRAISON:
+    if branche != BRANCHE_LIVRAISON and not (detachee and not branche):
         raise Arret(
             Code.PREREQUIS,
             f"branche {branche or '(détachée)'} : une livraison part de"
@@ -103,7 +111,24 @@ def exiger_etiquette(o: Outils) -> Etiquette:
             "HEAD n'est à aucune étiquette : poser l'étiquette annotée d'abord"
             " (CONTRIBUTING.md, la livraison vers main)",
         )
-    return etiquette_connue(o, nom)
+    etiquette = etiquette_connue(o, nom)
+    if not branche:
+        a = git(
+            o,
+            "ancetre",
+            "merge-base",
+            "--is-ancestor",
+            etiquette.commit,
+            BRANCHE_DISTANTE,
+        )
+        if a.code != 0:
+            raise Arret(
+                Code.PREREQUIS,
+                f"étiquette {nom} hors de {BRANCHE_LIVRAISON} : son commit"
+                f" {etiquette.commit[:12]} n'appartient pas à {BRANCHE_DISTANTE} — rien"
+                " n'est construit ni publié",
+            )
+    return etiquette
 
 
 def etiquette_de_head(o: Outils) -> str | None:

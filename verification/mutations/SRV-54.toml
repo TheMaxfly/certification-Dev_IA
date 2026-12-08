@@ -1,0 +1,7 @@
+id = "SRV-54"
+origine = "Serveur, spec 07 bis (2026-12-08) — une version présente au registre, poussée à nouveau"
+fichier = "15_livraison/src/livraison/registre.py"
+avant = '''        if avant.etat == PRESENTE:'''
+apres = '''        if False:'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_registre.py"]

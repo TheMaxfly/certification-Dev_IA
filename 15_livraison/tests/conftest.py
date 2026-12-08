@@ -8,8 +8,11 @@ n'est écrit hors de `tmp_path`. L'état de départ est une production saine à 
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import sys
+import tarfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -77,8 +80,40 @@ COMPOSE_SERVEUR = "services:\n" + "".join(
 )
 
 
+#: Des Dockerfile réduits, aux deux étiquettes : ce que lit l'empreinte des sources.
+DOCKERFILES = {
+    "11_api_modele/Dockerfile": "FROM python AS api\nCOPY 11_api_modele/src /app/src\n",
+    "02_api_manga/Dockerfile": "FROM python\nCOPY requirements.txt app ./\n",
+    "12_application/Dockerfile": (
+        "FROM python AS construction\nCOPY 12_application/src /src\n"
+        "FROM python AS application\nCOPY --from=construction /src /app\n"
+    ),
+    "13_monitorage/Dockerfile": "FROM python\nCOPY 13_monitorage/src /app\n",
+}
+#: Le dépôt des images, et une empreinte au registre pour les doublures.
+GHCR = "ghcr.io/themaxfly"
+
+
+def empreinte_de(chiffre: str) -> str:
+    return "sha256:" + chiffre * 64
+
+
+def empreinte_construite(ref: str) -> str:
+    """L'identifiant d'une image construite par la doublure : une empreinte tirée de
+    sa référence (une construction neuve en a une à elle)."""
+    return "sha256:" + hashlib.sha256(ref.encode()).hexdigest()
+
+
+def archive_vide() -> bytes:
+    flux = io.BytesIO()
+    with tarfile.open(fileobj=flux, mode="w"):
+        pass
+    return flux.getvalue()
+
+
 FICHIERS = {
     E4: {
+        **DOCKERFILES,
         "11_api_modele/docker-compose.yml": compose_11("1.5.0"),
         "12_application/compose.yaml": compose_12("0.9.1", "0.7.0", True),
         "13_monitorage/compose.yaml": "services: {}\n",
@@ -89,6 +124,7 @@ FICHIERS = {
         "12_application/pyproject.toml": pyproject("0.9.1"),
     },
     E3: {
+        **DOCKERFILES,
         "11_api_modele/docker-compose.yml": compose_11("1.4.0"),
         "12_application/compose.yaml": compose_12("0.1.0", None, False),
         "13_monitorage/compose.yaml": "services: {}\n",
@@ -199,6 +235,29 @@ class Poste:
     collecte: set[str] = field(default_factory=lambda: set(PROJETS.values()))
     refus_cles: list[str] = field(default_factory=list[str])
     refus_mention: bool = False
+    #: git : objets d'un chemin à une référence (`rev-parse <réf>:<chemin>`), sinon
+    #: « 0 × 40 » ; chemins absents ; commits de `origin/main`.
+    objets: dict[str, str] = field(default_factory=dict[str, str])
+    absents: set[str] = field(default_factory=set[str])
+    sur_main: set[str] = field(default_factory=lambda: {COMMIT_E4, COMMIT_E3})
+    #: Le registre (0.6.0) : référence → empreinte ; étiquettes d'image par empreinte ;
+    #: public ou non ; une panne (« refus », « erreur ») ; la réponse sans identifiant
+    #: forcée ; les codes de `docker push` et `docker pull`.
+    registre: dict[str, str] = field(default_factory=dict[str, str])
+    etiquettes_registre: dict[str, dict[str, str]] = field(
+        default_factory=dict[str, dict[str, str]]
+    )
+    public: bool = False
+    registre_panne: str | None = None
+    anonyme: str | None = None
+    push_code: int = 0
+    pull_code: int = 0
+    #: Les étiquettes d'image des images locales ; ce que rend la relecture, par image.
+    etiquettes: dict[str, dict[str, str]] = field(
+        default_factory=dict[str, dict[str, str]]
+    )
+    relectures: dict[str, str] = field(default_factory=dict[str, str])
+    sauvee: str = ""
 
     def noms(self) -> list[str]:
         return [c.nom for c in self.appels]
@@ -213,18 +272,48 @@ class Poste:
             return self.git(a[1:])
         if a[:3] == ("docker", "image", "inspect"):
             ref = a[-1]
-            return Sortie(0, self.images[ref]) if ref in self.images else Sortie(1)
+            if ref not in self.images:
+                return Sortie(1)
+            if "{{json .Config.Labels}}" in a:
+                return Sortie(0, json.dumps(self.etiquettes.get(ref)) + "\n")
+            return Sortie(0, self.images[ref])
+        if a[:4] == ("docker", "buildx", "imagetools", "inspect"):
+            return self.lire_registre(a[4], "DOCKER_CONFIG" in c.env)
+        if a[:2] == ("docker", "pull"):
+            if self.pull_code:
+                return Sortie(self.pull_code, stderr="pull refusé")
+            empreinte = a[2].split("@")[1]
+            self.images[a[2]] = empreinte
+            self.etiquettes[a[2]] = dict(self.etiquettes_registre.get(empreinte, {}))
+            return Sortie(0)
+        if a[:2] == ("docker", "push"):
+            if self.push_code:
+                return Sortie(self.push_code, stderr="push refusé")
+            empreinte = self.images[a[2]]
+            self.registre[a[2]] = empreinte
+            self.etiquettes_registre[empreinte] = dict(self.etiquettes.get(a[2], {}))
+            return Sortie(0)
+        if a[:2] == ("docker", "save"):
+            Path(a[3]).write_bytes(archive_vide())
+            self.sauvee = a[4]
+            return Sortie(0)
+        if c.nom == "hook.relecture":
+            return Sortie(0, self.relectures.get(self.sauvee, ""))
         if a[:2] == ("docker", "build"):
             cand = a[a.index("-t") + 1]
             if self.build_code:
                 return Sortie(self.build_code, stderr="échec")
             ref = cand.removesuffix("-candidat")
             self.images[cand] = self.construction.get(
-                ref, self.images.get(ref, "sha256:neuve")
+                ref, self.images.get(ref, empreinte_construite(ref))
+            )
+            self.etiquettes[cand] = dict(
+                a[i + 1].split("=", 1) for i, x in enumerate(a) if x == "--label"
             )
             return Sortie(0)
         if a[:2] == ("docker", "tag"):
             self.images[a[3]] = self.images[a[2]]
+            self.etiquettes[a[3]] = dict(self.etiquettes.get(a[2], {}))
             return Sortie(0)
         if a[:3] == ("docker", "image", "rm"):
             self.images.pop(a[3], None)
@@ -275,6 +364,27 @@ class Poste:
             return Sortie(1 if self.refus_mention else 0)
         raise AssertionError(f"commande inattendue : {a}")
 
+    def lire_registre(self, ref: str, anonyme: bool) -> Sortie:
+        """`docker buildx imagetools inspect`, dans les formes relevées le 2026-12-08 :
+        présente (le manifeste en JSON), absente (« <réf>: not found »), demande de
+        jeton refusée (403), registre injoignable."""
+        if self.registre_panne == "erreur":
+            return Sortie(1, stderr="ERROR: dial tcp: lookup ghcr.io: no such host")
+        if anonyme and self.anonyme is not None:
+            return Sortie(1, stderr=self.anonyme)
+        if anonyme and not (self.public and ref in self.registre):
+            return Sortie(
+                1,
+                stderr="ERROR: failed to fetch anonymous token: unexpected status from"
+                " GET request to https://ghcr.io/token: 403 Forbidden",
+            )
+        if self.registre_panne == "refus":
+            return Sortie(1, stderr="ERROR: failed to authorize: 403 Forbidden")
+        if ref in self.registre:
+            manifeste = {"mediaType": "application/vnd.oci.image.manifest.v1+json"}
+            return Sortie(0, json.dumps(manifeste | {"digest": self.registre[ref]}))
+        return Sortie(1, stderr=f"ERROR: {ref}: not found")
+
     def politique(self, nom: str) -> str:
         """`service<TAB>politique` pour un conteneur `<projet>-<service>-1`."""
         for projet in [*self.en_marche, *self.arretes]:
@@ -295,9 +405,16 @@ class Poste:
             if nom in self.annotees:
                 return Sortie(0, "tag\n")
             return Sortie(0, "commit\n") if nom in self.legeres else Sortie(1)
+        if a[:3] == ("rev-parse", "--verify", "--quiet"):
+            _, _, chemin = a[3].partition(":")
+            if chemin in self.absents:
+                return Sortie(1)
+            return Sortie(0, self.objets.get(chemin, "0" * 40) + "\n")
         if a[0] == "rev-parse":
             nom = a[1].removeprefix("refs/tags/").removesuffix("^{commit}")
             return Sortie(0, self.annotees[nom] + "\n")
+        if a[:2] == ("merge-base", "--is-ancestor"):
+            return Sortie(0 if a[2] in self.sur_main else 1)
         if a[0] == "show":
             ref, _, chemin = a[1].partition(":")
             ref = (self.head or E4) if ref == "HEAD" else ref
