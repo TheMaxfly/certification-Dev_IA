@@ -449,6 +449,11 @@ premier jugement, pile prête en 82 s
 puis un démarrage de la machine, les huit services sont revenus seuls et `livrer sante`
 a été verte au premier appel.
 
+**Rejouée le 8 décembre 2026**, à l'étiquette `serveur-acces` : santé verte au premier
+jugement, pile prête en 6 s
+([journal](journal/20261208T013308Z_production_serveur-acces.md)) ; seules l'application
+et la sonde, dont les images changent, sont recréées.
+
 **Depuis le poste, par un shell de connexion.** Sur le serveur, `uv` n'est sur le `PATH`
 que des shells de connexion : chaque commande passe par `bash -lc` et porte
 `HOTE=serveur`.
@@ -477,7 +482,8 @@ Ce qui change par rapport au poste :
    Le réglage `COMPOSE_FILE` du module 11 ne vaut pas pour `livrer`, qui nomme ses
    fichiers par `-f`. Au démarrage de la machine, Docker relance les conteneurs sans
    l'ordre de `depends_on` : l'API refuse de démarrer (code 3) tant que le service
-   d'embedding charge son modèle, puis démarre seule (sept refus le 7 décembre).
+   d'embedding charge son modèle, puis démarre seule (sept refus le 7 décembre comme au
+   matin du 8, quatre au démarrage suivant).
 
 **Le journal, rapatrié.** Le clone du serveur ne pousse pas. Le journal que `livrer` y
 écrit et sa ligne de `journal/index.md` sont copiés sur le poste, relus et commités
@@ -549,6 +555,14 @@ Les deux phases sont idempotentes (« changements : 0 » au second passage) ; `a
 refuse si le fichier de l'accès manque, n'est pas en 600 ou pas à `caddy:caddy`, et ne
 démarre rien si `caddy validate` refuse le Caddyfile.
 
+**Joué le 8 décembre 2026**, à l'étiquette `serveur-acces` : les deux certificats obtenus
+moins de 30 s après le premier démarrage de Caddy ; sans identifiant, 401 sur toutes les
+pages essayées (statiques, `/sante`, `/metrics`, une page inexistante, `POST /connexion`),
+sur les deux adresses ; avec, l'application entière (connexion, session, questions) ;
+d'un balayage des 65 535 ports TCP depuis l'extérieur, seuls 22, 80 et 443 répondent.
+Après un arrêt de 7 minutes puis un démarrage de la machine, les deux adresses
+répondaient en HTTPS, certificat valide, 15 s après le démarrage.
+
 ## Le signal de vie (0.5.0)
 
 Si le serveur ou l'application tombe, **Healthchecks.io prévient le mainteneur par
@@ -574,6 +588,10 @@ courriel** ; un arrêt voulu de la machine ne prévient personne.
   projet Healthchecks.io (pour la pause) — vivent dans `/etc/senpai/signal_vie.env`
   (dossier 700, fichier 600, `root`), posés par le mainteneur ; le script les passe à
   `curl` par son entrée standard, jamais en argument (visible par `ps`) ni au journal.
+  Les adresses de signal se copient **sous leur forme à identifiant**
+  (`https://hc-ping.com/` suivi des 36 caractères de l'identifiant du contrôle), pas sous
+  la forme à nom (`https://hc-ping.com/<clé de ping>/<nom>`) : la pause retrouve le
+  contrôle par le dernier segment de l'adresse.
 - **Un `livrer arreter` voulu, la machine allumée, déclenche l'alerte « application »**
   après la grâce (≈ 6 min) : l'application ne répond plus, la minuterie n'envoie plus
   rien. Le mettre en pause **avant** :
@@ -592,8 +610,37 @@ read -rs -p 'Signal machine : ' a; echo; read -rs -p 'Signal application : ' b; 
 sudo bash 15_livraison/serveur/installer_signal_vie.sh
 ```
 
+**Joué le 8 décembre 2026** : le conteneur de l'application arrêté à la main, le courriel
+« down » est parti environ 5 minutes après le dernier signal, et « up » à la minute du
+retour ; la machine arrêtée depuis la console, les deux contrôles se sont mis en pause
+avant la mise hors tension, sans courriel ; au démarrage, l'application était saine et
+signalée 2 minutes après.
+
 **Limite** : rien ne contrôle l'adresse publique depuis l'extérieur (un certificat expiré,
 un proxy arrêté alors que l'application répond sur `127.0.0.1` ne préviennent pas).
+
+## Allumer, vérifier, éteindre le serveur (0.5.0)
+
+Le geste ordinaire, depuis la console de l'hébergeur ; rien d'autre n'est à lancer.
+
+1. **Allumer** : démarrer la machine virtuelle.
+2. **Attendre 5 minutes.** La pile revient seule (l'API attend que le service
+   d'embedding ait chargé son modèle). Mesuré le 8 décembre 2026 : HTTPS valide sur les
+   deux adresses à + 15 s, santé verte à + 1 min 39 s, signal « application » à + 2 min.
+3. **Vérifier** : `https://34-1-15-62.sslip.io` demande l'identifiant commun, puis montre
+   l'application ; chez Healthchecks.io, les deux contrôles sont au vert. Au besoin,
+   `livrer sante` (« La cible serveur »).
+4. **Éteindre** : arrêter la machine virtuelle. Les deux contrôles se mettent en pause
+   d'eux-mêmes avant la mise hors tension : aucun courriel.
+
+| Courriel de Healthchecks.io | Ce qu'il veut dire |
+|---|---|
+| `senpai-machine` en panne (« down ») | la machine ne signale plus sans s'être arrêtée proprement : arrêt brutal, blocage, réseau coupé |
+| `senpai-application` en panne | la machine tourne, mais l'application, l'API, la base ou le catalogue ne sont pas sains depuis plus de 5 minutes — ou un `livrer arreter` sans pause préalable |
+| retour (« up ») | le contrôle signale de nouveau |
+
+Les règles d'alerte de Grafana (module 13) envoient leurs propres courriels, plus
+détaillés, sur la qualité et l'application.
 
 ## Le journal
 
