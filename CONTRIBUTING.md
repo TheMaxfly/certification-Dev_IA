@@ -51,7 +51,8 @@ commande sur le poste et sur GitHub.
   (`sauvegarde/tester_sauvegarde.sh`), la cohérence `MODULES` ↔
   graphe ↔ matrice de `verify.yml` ↔ modules à base jetable, et les règles des
   workflows (`verification/controler_workflows.sh` : actions épinglées par empreinte,
-  exécuteurs figés, lecture seule, jeton non persistant, aucun échec avalé).
+  exécuteurs figés, lecture seule — une seule exception, `packages: write` sur la tâche
+  qui publie d'`images.yml` —, jeton non persistant, aucun échec avalé).
 - L'intégration Compose du 02 (PostgreSQL jetable, migrations, rôle de lecture, API
   réelle, contrôles HTTP) fait partie de la vérification du 02. Celle du 11 lève le
   Compose du module avec `compose.integration.yml` : base jetable, migrations, rôle
@@ -80,7 +81,7 @@ Avant une demande de fusion vers `develop` : `make verify` (les modules touchés
 - **aucun des trois** (journaux de déploiement, documentation, modèles générés, tests) :
   `make verify` et la chaîne verte suffisent ;
 - **dans les deux cas, une étiquette annotée** sur `main` : `livrer` ne déploie que
-  depuis elle.
+  depuis elle, et son push lance le workflow `images` (« La publication des images »).
 
 Deux cas se lisent par critère (décision du mainteneur du 19 novembre 2026, appliquée à
 la livraison `e5-cloture`) :
@@ -228,13 +229,34 @@ dépendances dans `verification/dependances.tsv`, son plafond de tests sautés d
 matrice de `verify.yml`, et son contrôle `verify <module>` dans l'ensemble de
 règles.
 
+## La publication des images — `.github/workflows/images.yml`
+
+- **Déclencheurs** : le push d'une étiquette, et le lancement manuel avec l'étiquette en
+  entrée (le rejeu). Une étiquette légère, ou dont le commit n'appartient pas à `main`,
+  est refusée en rouge, sans rien publier.
+- **Ce qu'il fait** : il joue les commandes de `livrer` (`construire --registre`,
+  `relire`, `publier`), jamais une recette recopiée ; il publie sur le registre de GitHub
+  (`ghcr.io`), paquets privés. Il ne déploie pas : le poste et le serveur tirent les
+  images (`make livrer ACTION=tirer`), puis le mainteneur déploie
+  (`15_livraison/README.md`, « Les images, par le registre »).
+- **Une version au registre ne se réécrit pas**, par aucun chemin : une image
+  `<nom>:<version>` présente n'est ni reconstruite ni poussée de nouveau. Des sources
+  changées sans montée de version refusent : on monte la version du module.
+- **Une étiquette ne se déplace pas** : un workflow rouge se corrige, puis une étiquette
+  suivante (`<étiquette>-1`).
+- **La liste des constats admis par la relecture** (`15_livraison/relecture_admises.tsv`)
+  fait partie du harnais : la modifier passe par une demande de fusion, et relance la
+  vérification de tous les modules.
+- `images` n'est pas un contrôle obligatoire : il ne tourne qu'aux étiquettes.
+
 ## Les protections de `main` et `develop`
 
 Un ensemble de règles GitHub s'applique aux deux branches, **sans exemption, pas même
 pour l'administrateur** :
 
 - pas de push direct : une demande de fusion est obligatoire ;
-- les tâches `verify <module>` de la matrice et `statique` doivent être vertes ;
+- les tâches `verify <module>` de la matrice et `statique` doivent être vertes : **17
+  contrôles obligatoires** au 8 décembre 2026 (16 modules et `statique`) ;
 - commit de fusion seul (ni écrasement, ni rebase) ; aucune approbation d'un tiers : le
   mainteneur valide en fusionnant ;
 - ni push forcé, ni suppression.
@@ -495,9 +517,10 @@ gh pr create --base main --head develop \
 # chaîne verte → le mainteneur fusionne
 git fetch origin
 git tag -a e3-etape1 -F ../etiquette.txt origin/main
-git push origin e3-etape1
+git push origin e3-etape1       # lance le workflow images : les images au registre
 git diff --quiet origin/main origin/develop && echo "main et develop alignées"
-# la pile arrêtée se relance depuis main, à l'étiquette
+# la pile arrêtée se relance depuis main, à l'étiquette, avec les images du registre
 git switch main && git pull --ff-only
+make livrer ACTION=tirer
 make livrer ACTION=deployer CIBLE=production
 ```

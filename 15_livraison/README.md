@@ -1,13 +1,16 @@
 # 15_livraison — la livraison continue
 
-`livrer` construit les images de la pile **à une étiquette**, les déploie sur une
-**cible** (`staging` ou `production`), vérifie la **santé** de ce qui tourne, écrit un
-**journal de déploiement** versionné, et sait **revenir en arrière** vers une étiquette
-précédente. Une seule commande, paramétrée par sa cible et par son **hôte** : `poste`
-(le défaut) ou `serveur`, le mode processeur (« Le profil d'hôte »).
+`livrer` déploie les images de la pile **à une étiquette** sur une **cible** (`staging`
+ou `production`), vérifie la **santé** de ce qui tourne, écrit un **journal de
+déploiement** versionné, et sait **revenir en arrière** vers une étiquette précédente.
+Une seule commande, paramétrée par sa cible et par son **hôte** : `poste` (le défaut) ou
+`serveur`, le mode processeur (« Le profil d'hôte »). **Depuis la 0.6.0, les images ne
+se construisent plus sur un poste** : le workflow `images` de GitHub les construit une
+seule fois, à l'étiquette, les relit et les publie sur le registre de GitHub
+(`ghcr.io`) ; chaque hôte les **tire** par empreinte (« Les images, par le registre »).
 
 ```bash
-make livrer ACTION=construire                      # RECONSTRUIRE=1, A_BLANC=1
+make livrer ACTION=tirer                           # les images de l'étiquette, du registre ; AMORCER=1 : une fois par hôte
 make livrer ACTION=deployer CIBLE=staging          # A_BLANC=1 : ce qui serait fait
 make livrer ACTION=deployer CIBLE=staging HOTE=serveur   # le profil d'hôte du serveur
 make livrer ACTION=sante    CIBLE=production       # ETIQUETTE=… : la référence jugée
@@ -15,11 +18,18 @@ make livrer ACTION=retour   CIBLE=production VERS=chaine-livraison MOTIF="…"
 make livrer ACTION=arreter  CIBLE=staging
 make livrer-etat                                   # les deux cibles : en marche ; arrêtée et retirée ;
                                                    # arrêtée, non retirée (le geste qui la retire)
+make livrer ACTION=relire IMAGE=<nom>:<version>    # relire une image locale (le geste d'une empreinte nouvelle)
+make livrer ACTION=construire                      # hors du chemin d'un commit ; RECONSTRUIRE=1, A_BLANC=1
 ```
+
+Le workflow `images` joue seul `ACTION=construire REGISTRE=1`, `ACTION=relire` et
+`ACTION=publier` ; `deployer` accepte `SECOURS="<motif>"` quand le registre ne répond pas
+(« Publier, puis tirer »).
 
 Codes de sortie : `0` fait et vert ; `1` déployé mais un contrôle de santé manque ; `20`
 un préalable manque ; `40` une construction échoue ; `80` la pile ne se lève pas ou ne
-répond pas ; `90` erreur inattendue, ou un journal qui porterait un secret.
+répond pas ; `90` erreur inattendue, un journal qui porterait un secret, un constat que
+la relecture n'admet pas, ou un paquet lisible sans identifiant.
 
 ## Le chemin d'un commit jusqu'à la production
 
@@ -29,11 +39,30 @@ répond pas ; `90` erreur inattendue, ou un journal qui porterait un secret.
 | 2 | Une demande vers `develop` | `gh pr create` ; la chaîne `verify` joue une tâche par module et la tâche `statique` | les contrôles de la demande sur GitHub |
 | 3 | La fusion vers `develop` | par le mainteneur, dans l'interface (branches protégées, aucune exemption) | le commit de fusion |
 | 4 | La livraison vers `main` | demande `develop → main`, après les vérifications que demande ce qu'elle change (`CONTRIBUTING.md`) : du code servi, le harnais ou la base → pile arrêtée par `ACTION=arreter`, `make verify-poste`, `make verify-mutations`, sauvegarde ; sinon `make verify` et la chaîne verte ; fusion par le mainteneur ; **étiquette annotée** poussée dans les deux cas | l'étiquette, `main` et `develop` alignées ; le journal de l'arrêt, s'il y en a un |
-| 5 | Le staging | depuis `main` à l'étiquette : `make livrer ACTION=construire`, puis `ACTION=deployer CIBLE=staging` ; vérification par l'interface ; `ACTION=arreter CIBLE=staging` | `journal/<horodatage>_staging_<étiquette>.md` |
-| 6 | La production | les migrations en attente, appliquées par le mainteneur après sa sauvegarde (`database/README.md`) ; `make livrer ACTION=deployer CIBLE=production` | `journal/<horodatage>_production_<étiquette>.md`, et Grafana |
+| 5 | Les images, par le workflow `images` | déclenché par le push de l'étiquette : l'étiquette contrôlée (annotée, commit dans `main`), puis `livrer construire --registre` (les versions absentes du registre, seulement), `livrer relire` (chaque image construite), `livrer publier` (la sonde d'abord, puis la garde de visibilité) | l'exécution du workflow et son résumé : par image, la version, l'empreinte au registre, l'empreinte des sources, le statut ; les constats de la relecture, par ligne de la liste |
+| 6 | Le tirage, sur chaque hôte | depuis `main` à l'étiquette : `make livrer ACTION=tirer` (au serveur, par `bash -lc`, avec `HOTE=serveur`) | la note de l'étiquette (`.construction/`), que le journal du déploiement reprend |
+| 7 | Le staging | `make livrer ACTION=deployer CIBLE=staging` ; vérification par l'interface ; `ACTION=arreter CIBLE=staging` | `journal/<horodatage>_staging_<étiquette>.md`, avec l'empreinte au registre de chaque image |
+| 8 | La production | les migrations en attente, appliquées par le mainteneur après sa sauvegarde (`database/README.md`) ; `make livrer ACTION=deployer CIBLE=production` | `journal/<horodatage>_production_<étiquette>.md`, et Grafana |
+
+**Les mêmes images, du staging à la production.** Le staging et la production lèvent
+les images que le workflow a construites et relues, tirées par la même empreinte :
+aucune n'est construite sur un poste. À une étiquette qui porte
+`.github/workflows/images.yml`, `deployer` exige que chaque image locale soit celle que
+`tirer` a notée depuis le registre ; sinon refus (code 20), qui demande `livrer tirer`.
+Les étiquettes d'avant le workflow en sont exemptes : `retour` vers elles lève les images
+locales, comme avant.
+
+**La production en cours, au 8 décembre 2026, a été livrée par l'ancien chemin** : ses
+images ont été construites sur le poste et transférées au serveur par
+`transferer.sh images`, à l'étiquette `serveur-acces`. La chaîne par le registre
+s'éprouve jusqu'au staging du poste, à la livraison `livraison-registre` ; sa première
+utilisation sur le serveur est écrite, non jouée (« La première utilisation sur le
+serveur »).
 
 **Construire** exige un arbre propre, sur `main`, exactement à une étiquette annotée
-(`git describe --exact-match`). **L'arbre doit être propre, les journaux exceptés : ils
+(`git describe --exact-match`) ; dans le workflow (`--registre`), la tête détachée est
+admise à une étiquette annotée dont le commit appartient à `origin/main`, et là
+seulement. **L'arbre doit être propre, les journaux exceptés : ils
 sont ce que la commande écrit** — `git status --porcelain` est jugé hors de
 `15_livraison/journal/` (journaux non suivis et `index.md` modifié admis là, et là
 seulement) ; tout autre écart refuse, et le refus nomme le premier fichier en cause. Les
@@ -50,13 +79,15 @@ existante. Si elles sont égales, rien ne change ; si elle est absente, l'image 
 La réécriture est alors notée avec l'ancienne empreinte, et le journal du déploiement
 suivant la reprend.
 
-**Dette — constructions reproductibles.** Deux constructions de la même étiquette
-donnent deux empreintes (horodatages des couches) : toute construction d'une étiquette
-d'image déjà présente refuse, et `RECONSTRUIRE=1` est de règle, journalisé avec
-l'ancienne et la nouvelle empreinte. La règle « une étiquette = une construction » est
-donc tenue **par le journal**, pas par l'empreinte. La rendre vraie par l'empreinte
-demande des images reproductibles (`SOURCE_DATE_EPOCH`, couches sans horodatage) :
-étape du serveur privé virtuel.
+**Une version, une construction — tenue par le registre (0.6.0).** Deux
+constructions des mêmes sources ne donnent pas la même empreinte : sur un poste, la
+règle « une étiquette = une construction » n'était tenue que par le journal
+(`RECONSTRUIRE=1` de règle). Elle l'est désormais par le registre : une image
+`<nom>:<version>` présente au registre **n'est jamais reconstruite ni réécrite**, et
+chaque hôte tire la même empreinte. Une version présente dont les sources ont changé
+(l'empreinte des sources portée par l'image n'est plus celle de l'étiquette) refuse :
+« montez la version ». Des images reproductibles ne sont plus nécessaires.
+`RECONSTRUIRE=1` reste pour une construction locale, hors du chemin d'un commit.
 
 **Déployer** vérifie d'abord, sans rien écrire :
 
@@ -123,6 +154,242 @@ Santé production (e4-livraison-journal — dernier journal de la cible) : verte
 
 Les deux autres provenances : `— demandée`, `— étiquette de HEAD, aucun journal pour la
 cible`.
+
+## Les images, par le registre (0.6.0)
+
+### Le workflow `images`
+
+`.github/workflows/images.yml`, à part de `verify.yml`. Il se déclenche au **push d'une
+étiquette**, et à la main sur GitHub, l'étiquette en entrée (le rejeu). Deux tâches, sur
+l'exécuteur standard `ubuntu-24.04`, une publication à la fois :
+
+1. **`etiquette`**, en lecture seule : l'étiquette doit être annotée, et son commit
+   appartenir à `main`. Sinon, rouge, et rien n'est construit ni publié.
+2. **`publication`**, seule à porter `packages: write` : connexion au registre par le
+   jeton du workflow, lu sur l'entrée standard ; puis les commandes de `livrer`, dans
+   l'ordre :
+   - `construire --registre` : chaque version absente du registre est construite par les
+     recettes d'`images.py` (une seule source, rien n'est recopié dans le YAML), sans
+     attestation, avec ses étiquettes OCI et son empreinte des sources ; une version
+     présente est tirée et ses sources comparées ;
+   - `relire` : chaque image construite, avant toute publication ;
+   - `publier` : les images construites et relues, poussées une à une.
+
+   La connexion se retire toujours, même après un échec.
+
+Aucune image en artefact. Le résumé de l'exécution porte le Docker de l'exécuteur, le
+tableau de construction, le compte rendu de la relecture et le tableau de publication :
+par image, le nom, la version, l'empreinte au registre, l'empreinte des sources et le
+statut (`construite`, `déjà au registre`, `publiée`).
+
+### L'empreinte des sources
+
+`livraison.empreinte_sources`, une étiquette de chaque image. C'est le SHA-256 de ce que
+son Dockerfile copie, lu dans git à l'étiquette. Elle couvre :
+
+- le Dockerfile et la liste qui borne son contexte (`.dockerignore`) ;
+- les sources des `COPY` et `ADD` des étapes atteintes depuis la cible, chacune par son
+  identifiant d'objet de git (un dossier couvre tout ce qui est suivi dessous) ;
+- la cible et le contexte de la recette.
+
+Elle ne couvre ni les journaux, ni une documentation non copiée, ni une étape non
+atteinte. Elle refuse ce qu'elle ne sait pas suivre : motif, variable, adresse, source
+hors du contexte, `RUN --mount` atteint.
+
+### La relecture des secrets
+
+Avant toute publication, chaque image construite est relue **couche par couche** :
+`docker save` vers un fichier temporaire local de l'exécuteur, jamais un transfert.
+
+**Ce qui est cherché :**
+
+- les noms de fichiers interdits sur toutes les entrées, effacements compris :
+  `.env`, `.env.*`, `.pgpass*`, clés privées ;
+- dans le contenu des fichiers, la configuration et l'historique de l'image :
+  - l'en-tête d'une clé privée ;
+  - les valeurs réelles des clés, quand elles existent (sur le poste) ;
+  - les aspects des clés de fournisseurs ;
+  - les mentions interdites.
+
+Les motifs sont ceux des hooks, lus dans `.githooks/cles-fournisseurs` et
+`.githooks/pre-push`, jamais recopiés.
+
+**Le texte trouvé ne sort jamais du programme de relecture.** Le dépôt est public, ses
+journaux d'exécution aussi : un vrai secret y serait publié. Un constat s'affiche par son
+image, son chemin, sa nature et l'empreinte SHA-256 du texte exact.
+
+**La liste des constats admis**, `relecture_admises.tsv`. Elle existe parce que les
+motifs des hooks sont faits pour le texte du projet, et que des bibliothèques tierces
+portent des exemples de documentation et des noms de contributeurs qui leur ressemblent.
+
+**Ce qu'une ligne admet :** un constat sur **trois critères** à la fois :
+
+- le chemin dans l'image : un motif qui nomme un paquet, jusqu'à son dossier
+  (`…/site-packages/<paquet>/…`) ;
+- la nature : aspect d'une clé, ou mention ;
+- l'empreinte du texte exact, octet pour octet.
+
+Chaque ligne dit sa raison. Un vrai secret écrit dans le même fichier n'a pas la même
+empreinte : il arrête.
+
+**Ce qu'une ligne n'admet jamais :** un nom interdit, une clé privée, une valeur du
+poste, une erreur de lecture, la configuration et l'historique.
+
+La liste fait partie du harnais (`verification/dependances.tsv`) : toute modification
+passe par une demande de fusion et relance la vérification de tous les modules. Le
+compte rendu donne, ligne par ligne, le nombre de constats admis, et signale une ligne
+qui ne sert plus, sans rougir.
+
+**Mesure du 8 décembre 2026**, sur les quatre images du poste :
+
+| Image | Constats | Admis | Durée |
+|---|---|---|---|
+| `monitorage-sonde` | 0 | 0 | 5,0 s |
+| `api-catalogue` | 12 | 12 | 6,3 s |
+| `application-conseiller` | 10 | 10 | 5,7 s |
+| `api-modele` | 10 | 10 | 11,5 s |
+
+Les 7 lignes de la liste ont toutes servi.
+
+**Limite** : une archive contenue dans une couche (`.gz`, `.whl`, `.zip`) n'est pas
+ouverte, seulement parcourue telle quelle.
+
+### Quand la relecture arrête la publication
+
+Un constat non admis arrête le workflow (code 90) avant toute poussée. Le cas attendu :
+la montée d'une dépendance, dont un fichier porte un exemple au même chemin, avec un
+texte nouveau. Le geste, sur le poste :
+
+1. Construire l'image de l'étiquette en local (`make livrer ACTION=construire` sur un
+   clone à cette étiquette), puis la relire :
+   `make livrer ACTION=relire IMAGE=<nom>:<version>`. Le compte rendu donne le chemin, la
+   nature et l'empreinte de chaque constat non admis.
+2. Lire le constat **en local**, dans l'image : le fichier au chemin donné. Le texte
+   ne s'écrit ni dans une demande, ni dans un message, ni dans un journal.
+3. Puis l'un ou l'autre :
+   - un exemple de documentation, ou un nom de contributeur : ajouter la ligne à
+     `relecture_admises.tsv` (motif du paquet, nature, empreinte relevée, raison) par une
+     demande de fusion, puis poser une étiquette suivante ;
+   - un vrai secret : le traiter (le retirer de l'image, révoquer la clé), monter la
+     version du module, puis une étiquette suivante.
+
+### Publier, puis tirer
+
+**`publier`** ne pousse que des images construites **et** relues, toutes, avant la
+première poussée. `monitorage-sonde`, la moins sensible, passe d'abord, seule. Pour chaque
+image :
+
+1. la version est relue au registre juste avant : présente, refus, jamais de
+   réécriture ;
+2. l'image est poussée, puis son empreinte relue ;
+3. **la garde de visibilité** : une lecture sans identifiant. Si elle passe, le paquet est
+   public : rouge (code 90), rien d'autre n'est poussé, le mainteneur décide. Les paquets
+   sont privés par décision (un paquet rendu public ne redevient pas privé).
+
+**`tirer`** lit au registre l'empreinte D de chaque image de l'étiquette, puis la tire
+par empreinte (`ghcr.io/themaxfly/<nom>@D`). Les deux identifiants, celui de l'image
+locale `<nom>:<version>` et celui de l'image tirée, sont lus par le même démon Docker ;
+le moyen tient quel que soit son magasin d'images. Puis :
+
+- égaux : rien ne change (`inchangée`) ;
+- image locale absente : l'étiquette locale est posée (`tirée`) ;
+- différents : **refus avant toute réécriture**, sauf l'amorçage (`AMORCER=1`), une seule
+  fois par hôte. L'amorçage garde l'ancienne image sous `<nom>:<version>-avant-registre`
+  et note son ancienne empreinte au journal. Un second amorçage est refusé.
+
+L'empreinte des sources de l'image tirée est aussi comparée à celle de l'étiquette. Un
+registre injoignable ou qui refuse donne le code 20, avec le geste qui manque :
+`docker login ghcr.io` sur l'hôte. `livrer` ne lit, n'affiche ni n'écrit aucun jeton.
+
+**Le secours**, si le registre ne répond pas : `transferer.sh images` copie les images
+du poste au serveur, puis
+`make livrer ACTION=deployer CIBLE=production SECOURS="<motif>"`. La dérogation est
+écrite au journal du déploiement, avec son motif.
+
+### Installer, configurer et tester la chaîne
+
+1. **Le workflow** ne demande rien. Son jeton est celui de GitHub (`GITHUB_TOKEN`), avec
+   `packages: write` sur la seule tâche qui publie. Il crée les paquets à la première
+   publication, liés au dépôt par l'étiquette `org.opencontainers.image.source`.
+2. **La visibilité des paquets** : privés. Elle se relit sur la page des paquets du
+   compte, ou par la garde de `publier` à chaque poussée.
+3. **Un jeton en lecture seule par hôte** (`read:packages`), créé par le mainteneur sur
+   GitHub, puis `docker login ghcr.io` sur le poste et sur le serveur, le jeton tapé ou
+   lu sur l'entrée standard. Jamais dans le dépôt ni dans un fichier d'environnement de
+   la pile.
+4. **Tester** :
+   - pousser une étiquette annotée hors de `main` : la tâche `etiquette` rougit, rien
+     n'est publié ;
+   - pousser l'étiquette de livraison : le workflow est vert, les images publiées ;
+   - rejouer le workflow sur la même étiquette : vert, rien de construit ni de publié,
+     les mêmes empreintes ;
+   - sur un hôte, `make livrer ACTION=tirer` : les empreintes du résumé.
+
+### Quand le workflow est rouge
+
+Une étiquette ne se déplace pas : on corrige, puis on pose l'étiquette suivante
+(`<étiquette>-1`).
+
+| Tâche ou commande en rouge | Cause | Geste |
+|---|---|---|
+| `etiquette` | étiquette légère, ou commit hors de `main` | poser une étiquette annotée sur un commit de `main` |
+| `construire --registre`, « montez la version » | les sources d'une image ont changé sans montée de version | monter la version du module, livrer, nouvelle étiquette |
+| `construire --registre`, code 20, « registre injoignable » | le registre ne répond pas | rejouer le workflow plus tard (`workflow_dispatch`) |
+| `relire`, code 90 | un constat non admis | « Quand la relecture arrête la publication » |
+| `publier`, « déjà au registre » | une version présente : elle ne se réécrit jamais | monter la version |
+| `publier`, code 90, « lisible sans identifiant » | le paquet est public | le mainteneur décide ; rien d'autre n'a été poussé |
+| `publier`, code 20, poussée en échec | droits du jeton, quota, réseau | relire le journal de l'exécution, rejouer |
+
+### Pourquoi le déploiement reste un geste
+
+Le workflow s'arrête au registre ; aucun workflow ne déploie. Quatre raisons :
+
+- la base et les secrets vivent hors du dépôt, sur chaque hôte ;
+- le clone du serveur ne pousse pas ;
+- aucune clé du serveur n'est confiée à GitHub ;
+- chaque mise en production est une décision du mainteneur, après les migrations, sa
+  sauvegarde et le staging.
+
+Le registre ôte au geste ce qui le rendait fragile : plus aucune construction sur un
+hôte, la même empreinte du staging à la production.
+
+## Les déclencheurs
+
+Tout ce qui lance une étape de la chaîne : un geste, un événement, une heure. Un test de
+ce module compare ce tableau aux déclencheurs configurés : la clé `on:` de chaque
+workflow, les cibles du `Makefile`, les actions de `livrer`, les hooks.
+
+| N° | Déclencheur | Où il est configuré | Ce qu'il lance | Ce qu'il laisse |
+|---|---|---|---|---|
+| 1 | chaque commit | `.githooks/pre-commit` | mentions interdites, fichiers exclus, clés et jetons | le commit, ou un refus |
+| 2 | chaque push | `.githooks/pre-push` | auteur et validateur, mentions, fichiers interdits, clés, noms des branches et des étiquettes | le push, ou un refus |
+| 3 | une demande de fusion (ouverte, mise à jour, rouverte, modifiée) | `verify.yml` (`pull_request`) | `perimetre`, une tâche `verify <module>` par module concerné, `statique` | les contrôles obligatoires ; fusion bloquée si l'un est rouge |
+| 4 | un push sur `develop` | `verify.yml` (`push`, `develop`) | les mêmes tâches | le statut de `develop` |
+| 5 | le push d'une étiquette | `images.yml` (`push`, `tags`) | `etiquette`, puis `publication` : construire, relire, publier | les images au registre ; le résumé de l'exécution |
+| 6 | à la main, sur GitHub | `verify.yml` (`workflow_dispatch`), `indicatif.yml` (`workflow_dispatch`), `images.yml` (`workflow_dispatch`) | les tâches de `verify`, Bandit et pip-audit, ou le rejeu d'une étiquette | un statut ; pour `images`, rien de construit ni de publié si tout est au registre |
+| 7 | chaque lundi, à 06:00 UTC | `indicatif.yml` (`schedule`, `0 6 * * 1`) | Bandit et pip-audit sur tous les modules | des rapports indicatifs |
+| 8 | à la main, sur le poste, avant toute demande | `Makefile` (`verify`) | Ruff, tests, exigences des modules concernés, `statique` | un verdict par module |
+| 9 | à la main, avant une demande vers `main` | `Makefile` (`verify-poste`, `verify-mutations`) | l'état de la production en lecture seule, les équivalences, les mutations | un feu vert, ou un arrêt |
+| 10 | le mainteneur, sur chaque hôte, à l'étiquette | `Makefile` (`livrer`) : `tirer` | les images de l'étiquette, tirées du registre | la note de l'étiquette ; l'empreinte au registre |
+| 11 | le mainteneur : staging, production, retour, arrêt | `Makefile` (`livrer`) : `deployer`, `retour`, `arreter` | la pile de la cible, levée, revenue ou arrêtée ; la santé | un journal de déploiement |
+| 12 | le mainteneur : lectures | `Makefile` (`livrer`, `livrer-etat`) : `sante`, `etat` | la santé d'une cible ; l'état des deux | une ligne par contrôle |
+| 13 | le workflow `images`, et le geste d'une empreinte nouvelle | `Makefile` (`livrer`) : `construire`, `relire`, `publier` | construire, relire, publier | le résumé du workflow ; le compte rendu de la relecture |
+| 14 | le mainteneur, au serveur | `serveur/transferer.sh` (`journaux`, `clone`) | les journaux du serveur rapatriés ; le clone du serveur remis au propre, à l'étiquette | les journaux au poste, à commiter |
+| 15 | la chaîne du modèle | `Makefile` (`chaine`, `chaine-promouvoir`, `chaine-revenir`, `preprod-creer`) | la chaîne d'E3, en préproduction (`14_chaine/README.md`) | un rapport de livraison, une promotion ou un retour |
+
+**Ce qui n'est pas un déclencheur** : une alerte du monitorage. Elle motive un geste du
+mainteneur, jamais une action d'office.
+
+## Ce que note le référentiel (C19)
+
+| Critère noté de C19 | Preuve |
+|---|---|
+| Les étapes de packaging (construction des conteneurs) sont intégrées à la chaîne et s'exécutent sans erreur | le workflow `images` : `livrer construire --registre`, `relire`, `publier` ; l'exécution verte à l'étiquette de livraison et son résumé ; le rejeu, vert, sans rien publier |
+| Les fichiers de configuration de la chaîne sont reconnus et exécutés | `.github/workflows/verify.yml`, `indicatif.yml`, `images.yml`, relus par `actionlint` et par `verification/controler_workflows.sh` dans la tâche `statique` ; les exécutions sur GitHub |
+| L'étape de livraison est intégrée, une fois le packaging validé | la demande vers `main` et l'étiquette annotée déclenchent `images` ; `tirer` puis `deployer` ne lèvent que des images venues du registre (refus sinon) ; les journaux de staging portent les empreintes du résumé |
+| La documentation couvre toutes les étapes, les tâches et tous les déclencheurs | « Le chemin d'un commit jusqu'à la production », « Les déclencheurs » (comparé aux déclencheurs configurés par un test), « Les images, par le registre » |
+| La procédure d'installation, de configuration et de test de la chaîne est documentée | « Installer, configurer et tester la chaîne », « Quand le workflow est rouge », « Vérifier » |
+| La documentation est dans un format accessible | `tests/test_readme.py` : titres sans saut de niveau, tableaux à en-tête, aucun lien nu, aucune information par la seule couleur |
 
 ## Revenir en arrière
 
@@ -485,26 +752,78 @@ Ce qui change par rapport au poste :
    d'embedding charge son modèle, puis démarre seule (sept refus le 7 décembre comme au
    matin du 8, quatre au démarrage suivant).
 
-**Le journal, rapatrié.** Le clone du serveur ne pousse pas. Le journal que `livrer` y
-écrit et sa ligne de `journal/index.md` sont copiés sur le poste, relus et commités
-**tels quels**, sur une branche de travail créée depuis `origin/develop` :
+**Le journal, rapatrié (0.6.0).** Le clone du serveur ne pousse pas. Les journaux que
+`livrer` y écrit (non suivis) et les lignes ajoutées à son `journal/index.md` sont
+rapatriés par `transferer.sh journaux`, joué sur le poste, sur une branche de travail
+créée depuis `origin/develop` :
 
-```bash
-F=<horodatage>_<cible>_<étiquette>.md
-ssh <serveur> "cat ~/certification-Dev_IA/15_livraison/journal/$F" >15_livraison/journal/$F
-ssh <serveur> "sha256sum ~/certification-Dev_IA/15_livraison/journal/$F"
-sha256sum 15_livraison/journal/$F                       # la même empreinte
-ssh <serveur> "cd ~/certification-Dev_IA && git diff -U0 15_livraison/journal/index.md" \
-  | grep '^+|' | cut -c2- >>15_livraison/journal/index.md
-```
+- chaque journal est copié dans `15_livraison/journal/`, avec la même empreinte SHA-256
+  des deux côtés ; un journal déjà au poste et différent n'est jamais réécrit ;
+- chaque ligne ajoutée à l'index du serveur est ajoutée à la fin de celui du poste, s'il
+  ne l'a pas. L'index du dépôt peut porter des lignes que l'étiquette du serveur n'a pas
+  (celles du staging du poste) ;
+- tout autre écart du clone du serveur arrête, et rien n'est copié.
 
-La ligne d'index s'ajoute à la fin de l'index du dépôt, qui peut porter des lignes que
-l'étiquette du serveur n'a pas (celles du staging du poste). Le clone du serveur garde
-ses deux écarts — le journal non suivi, `index.md` modifié —, que `livrer` admet ; mais
-`git checkout` d'une étiquette qui porte ce journal refuse tant qu'il est là.
+Les journaux se commitent ensuite, tels quels, et entrent dans l'étiquette suivante.
+
+**Le clone, remis au propre.** Le clone du serveur garde ces écarts, que `livrer` admet ;
+mais `git checkout` d'une étiquette qui porte ces journaux refuse tant qu'ils sont là.
+`TRANSFERT_ETIQUETTE=<étiquette> transferer.sh clone` les retire et avance le clone à
+l'étiquette, **seulement si** chaque journal du serveur est au poste et dans l'étiquette,
+à la même empreinte, et chaque ligne ajoutée à l'index dans l'index de l'étiquette ;
+sinon refus, et rien n'est retiré. L'avance est rapide seulement (`git merge --ff-only`),
+et le clone finit propre, à l'étiquette. Aucun journal ne se perd.
 
 L'hébergeur (une machine virtuelle louée, Ubuntu 24.04, 4 processeurs virtuels et 8 Go)
 est hors de ce module.
+
+## La première utilisation sur le serveur — écrite, non jouée
+
+**Rien de cette section n'a été joué.** À la livraison `livraison-registre`, la chaîne
+par le registre s'éprouve jusqu'au staging du poste ; la production reste à
+`serveur-acces`, livrée par l'ancien chemin : images construites sur le poste, transférées
+par `transferer.sh images`.
+Le système servira à la première nécessité : une image à changer sur le serveur, ou une
+modification du code. Le jour venu, sur une étiquette `<étiquette>` déjà publiée par le
+workflow :
+
+1. **Le registre lisible du serveur** : `docker login ghcr.io` sur le serveur, avec le
+   jeton en lecture seule (geste du mainteneur), vérifié par la lecture d'un manifeste,
+   sans rien tirer.
+2. **Les journaux du serveur, rapatriés**, sur le poste :
+   `bash 15_livraison/serveur/transferer.sh journaux`, puis commit et demande de fusion,
+   avant l'étiquette.
+3. **Le clone du serveur, à l'étiquette**, sur le poste :
+   `TRANSFERT_ETIQUETTE=<étiquette> bash 15_livraison/serveur/transferer.sh clone`.
+4. **Le tirage, avec amorçage**, au serveur. Les images de `serveur-acces` ont été
+   construites sur le poste : elles diffèrent de celles du registre aux mêmes versions.
+
+   ```bash
+   ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=tirer HOTE=serveur'"             # refus attendu : images différentes
+   ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=tirer HOTE=serveur AMORCER=1'"   # une seule fois
+   ```
+
+   Les anciennes images restent sous `<nom>:<version>-avant-registre`.
+5. **Le déploiement**, à blanc puis réel, puis la santé :
+
+   ```bash
+   ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=deployer CIBLE=production HOTE=serveur A_BLANC=1'"
+   ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=deployer CIBLE=production HOTE=serveur'"
+   ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=sante CIBLE=production HOTE=serveur'"
+   ```
+
+6. **Le retour arrière vers `serveur-acces`**, si la santé est rouge :
+
+   ```bash
+   ssh <serveur> "bash -lc 'cd ~/certification-Dev_IA && make livrer ACTION=retour CIBLE=production HOTE=serveur VERS=serveur-acces MOTIF=\"…\"'"
+   ```
+
+   `serveur-acces` est antérieure au workflow : elle est exempte de la provenance, et le
+   retour lève les images locales de ses versions. **Après l'amorçage, ce sont celles du
+   registre**, mêmes sources, autre construction. Revenir aux images exactes d'avant
+   demande de les réétiqueter depuis `<nom>:<version>-avant-registre`, un geste du
+   mainteneur, non outillé ; un tirage suivant refusera alors, et l'amorçage, déjà fait,
+   aussi.
 
 ## L'accès des testeurs (0.5.0)
 
@@ -678,6 +997,12 @@ le journal n'est pas écrit.
 
 ## Limites connues
 
+- **La première utilisation sur le serveur n'a pas été jouée** (« La première utilisation
+  sur le serveur ») ; la production en cours a été livrée par l'ancien chemin.
+- **La relecture n'ouvre pas une archive contenue dans une couche** (`.gz`, `.whl`,
+  `.zip`) : elle la parcourt telle quelle.
+- **Le retour aux images exactes d'avant l'amorçage** n'est pas outillé : après lui, le
+  retour vers `serveur-acces` lève les images du registre aux mêmes versions.
 - **`main` doit être à une étiquette pour déployer.** Les journaux commités après une
   livraison avancent `main` au-delà de l'étiquette : un nouveau déploiement demande une
   étiquette annotée sur ce commit.
@@ -726,10 +1051,27 @@ le vérifie de deux façons :
   `pg_dumpall` doublés : le refus d'une base ou d'un rôle présents, les filtres des rôles
   et du fichier de mots de passe sur des valeurs factices, les droits de la base.
 
-`shellcheck` l'a relu (0 remarque). Il n'est pas encore dans la liste de la tâche
-`statique`.
+Depuis la 0.6.0, il joue aussi `journaux` et `clone` sur de vrais dépôts git jetables
+(une origine, le clone du poste, celui du serveur sous un dossier personnel factice),
+`ssh` remplacé par une commande locale : copie à empreinte égale, rejeu sans effet, et
+chaque refus, l'état du clone relevé inchangé. `shellcheck` le relit dans la tâche
+`statique` de `make verify`.
 
-Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-24`
+Le registre (0.6.0) se teste sur doubles, sans aucun appel :
+- `tests/test_registre.py` : `docker buildx imagetools inspect` dans les formes relevées le
+  8 décembre 2026 (présente, « not found », 403 à la demande de jeton, hôte injoignable),
+  la construction, la publication, le tirage, l'amorçage, la provenance ;
+- `tests/test_relecture.py` : le vrai programme de relecture sur une archive fabriquée,
+  textes assemblés à l'exécution ; aucune sortie ne porte le texte trouvé ; la vraie liste
+  admet les 22 constats relevés, et rien de ce qu'elle ne doit pas admettre ;
+- `tests/test_sources.py` : l'empreinte des sources, et sur l'arbre réel chaque source
+  présente ;
+- `tests/test_workflow_images.py` : le workflow relu (déclencheurs, droits, exécuteur,
+  aucun artefact, les seules commandes de `livrer`) ;
+- `tests/test_readme.py` : ce README, accessible, et son tableau des déclencheurs comparé
+  aux déclencheurs configurés.
+
+Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-71`
 (`verification/mutations/`) :
 
 - la santé qui passerait avec un service manquant ;
@@ -768,4 +1110,25 @@ Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-24`
 - la sortie d'erreur du chargement des rôles, affichée ;
 - la production levée par le script de transfert ;
 - un droit retiré à `PUBLIC` au poste, resté au serveur ;
-- une session du poste qui pourrait écrire dans sa base.
+- une session du poste qui pourrait écrire dans sa base ;
+- la sonde réglée par hôte (`SRV-25` à `SRV-31`) : reprises sans plafond, confirmation qui
+  ne clôt plus la reprise, reprise ignorée, période du poste au serveur, fichier d'hôte
+  qui ajoute une variable, historique de l'image oublié, recette sans son image ;
+- l'accès et le signal de vie (`SRV-32` à `SRV-41`) : proxy vers Grafana, sans mot de
+  passe, journal qui garde la requête, 443 en UDP, fichier de l'accès lisible de tous,
+  adresse du signal en argument, signal sans application saine, alerte à chaque arrêt
+  voulu, minuterie non arrêtée avant la pause, contrôle resté en pause ;
+- le registre (`SRV-42` à `SRV-65`) : empreinte des sources sans le Dockerfile ; relecture
+  aveugle aux noms interdits, aux aspects, aux mentions ; texte d'un constat dans la
+  sortie ; nom, clé, valeur ou configuration admis par une ligne forgée ; motif qui ne
+  nomme pas de paquet ; constat admis sans l'empreinte du texte ; sources changées
+  acceptées ; version présente reconstruite, ou poussée de nouveau ; erreur du registre
+  prise pour « absente » ; publication sans relecture ; garde de visibilité absente ;
+  `tirer` qui réécrit sans amorçage ; amorçage sans garde ; second amorçage ; déploiement
+  sans provenance ; tête détachée hors de `main` ; contrôleur des workflows qui admet
+  `packages: write` au premier niveau, une autre écriture, deux tâches, ou hors
+  d'`images.yml` ; publication sans la tâche de l'étiquette ;
+- le geste des journaux (`SRV-66` à `SRV-71`) : `clone` qui retire un journal absent de
+  l'étiquette, ou que le poste n'a pas ; qui admet un autre écart, ou une ligne d'index
+  absente de l'étiquette ; `journaux` qui réécrit un journal différent ; un index qui perd
+  une ligne, admis.
