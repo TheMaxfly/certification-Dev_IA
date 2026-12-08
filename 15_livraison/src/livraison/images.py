@@ -18,6 +18,14 @@ vers ces étiquettes ne refuse pas.
 
 `livrer` ne supprime jamais une image : il ne retire que ses étiquettes provisoires
 `…-candidat`.
+
+SANS ATTESTATION, AVEC SES SOURCES (0.6.0). Chaque construction porte
+`--provenance=false` (l'attestation de BuildKit changeait l'identifiant à chaque
+construction ; sans elle, l'image publiée est un manifeste seul) et des étiquettes
+d'image : le dépôt, la version, le commit, et l'empreinte des sources (`sources.py`)
+que le registre tient. La note de construction (`.construction/<étiquette>.json`, hors
+dépôt) garde, par image, l'empreinte locale, le statut, l'empreinte des sources,
+l'empreinte au registre et la relecture.
 """
 
 from __future__ import annotations
@@ -25,14 +33,18 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from livraison import depot
 from livraison.codes import Arret, Code
 from livraison.outils import Commande, Outils, commande_affichee, objet
+from livraison.sources import ETIQUETTE_IMAGE
 
 SUFFIXE_CANDIDAT = "-candidat"
+SOURCE_OCI = "https://github.com/TheMaxfly/certification-Dev_IA"
+Notes = dict[str, dict[str, object]]
 
 
 @dataclass(frozen=True)
@@ -107,9 +119,13 @@ class Image:
 class Construite:
     image: Image
     empreinte: str
-    statut: (
-        str  # « construite », « inchangée », « réécrite (ancienne …) », « présente »
-    )
+    #: « construite », « inchangée », « réécrite (ancienne …) », « présente »,
+    #: « déjà au registre », « publiée », « tirée », « amorcée (ancienne …) »
+    statut: str
+    #: L'empreinte des sources que porte l'image (0.6.0) ; vide si inconnue.
+    sources: str = ""
+    #: L'empreinte au registre (0.6.0) ; vide si l'image n'en vient pas.
+    registre: str = ""
 
 
 def version_du_projet(texte: str) -> str:
@@ -157,11 +173,26 @@ def empreinte(o: Outils, ref: str) -> str | None:
     return lu if s.code == 0 and lu else None
 
 
-def commande_construction(image: Image, arbre: Path) -> Commande:
+def etiquettes_oci(image: Image, commit: str, sources: str) -> dict[str, str]:
+    """Les étiquettes d'image d'une construction : le dépôt, la version, le commit,
+    l'empreinte des sources."""
+    return {
+        "org.opencontainers.image.source": SOURCE_OCI,
+        "org.opencontainers.image.version": image.version,
+        "org.opencontainers.image.revision": commit,
+        ETIQUETTE_IMAGE: sources,
+    }
+
+
+def commande_construction(
+    image: Image, arbre: Path, etiquettes: Mapping[str, str] | None = None
+) -> Commande:
     r = image.recette
-    argv = ["docker", "build", "-f", str(arbre / r.dockerfile)]
+    argv = ["docker", "build", "--provenance=false", "-f", str(arbre / r.dockerfile)]
     if r.cible_build:
         argv += ["--target", r.cible_build]
+    for cle, valeur in sorted((etiquettes or {}).items()):
+        argv += ["--label", f"{cle}={valeur}"]
     argv += ["-t", image.candidat, str(arbre / r.contexte)]
     return Commande(f"docker.build.{r.nom}", tuple(argv), dossier=arbre)
 
@@ -192,15 +223,22 @@ def construire(
     arbre: Path | None = None,
     reconstruire: bool = False,
     a_blanc: bool = False,
+    etiquettes: Mapping[str, Mapping[str, str]] | None = None,
 ) -> list[Construite]:
     """Construit les images depuis `arbre` (l'arbre à l'étiquette), compare, étiquette.
     Refus avant toute réécriture si une étiquette d'image existe avec une autre
-    empreinte, sauf `reconstruire`."""
+    empreinte, sauf `reconstruire`. `etiquettes` : par image (`<nom>:<version>`), ses
+    étiquettes d'image."""
     arbre = arbre or o.racine
+    etiquettes = etiquettes or {}
+
+    def commande(image: Image) -> Commande:
+        return commande_construction(image, arbre, etiquettes.get(image.ref))
+
     if a_blanc:
         for image in images:
-            commande = commande_construction(image, arbre)
-            o.afficher(f"  {commande_affichee(commande, o.racine)}")
+            commande_ = commande(image)
+            o.afficher(f"  {commande_affichee(commande_, o.racine)}")
             o.afficher(
                 f"  docker tag {image.candidat} {image.ref}  (si absente ou égale)"
             )
@@ -208,7 +246,7 @@ def construire(
     avant = {image.ref: empreinte(o, image.ref) for image in images}
     neuves: dict[str, str] = {}
     for image in images:
-        s = o.lanceur(commande_construction(image, arbre))
+        s = o.lanceur(commande(image))
         lu = empreinte(o, image.candidat) if s.code == 0 else None
         if lu is None:
             raise Arret(
@@ -244,7 +282,8 @@ def construire(
                 else f"réécrite (ancienne empreinte {ancienne})"
             )
         o.lanceur(retirer_candidat(image, o.racine))
-        faites.append(Construite(image, neuve, statut))
+        sources = etiquettes.get(image.ref, {}).get(ETIQUETTE_IMAGE, "")
+        faites.append(Construite(image, neuve, statut, sources))
     return faites
 
 
@@ -260,40 +299,81 @@ def presentes(o: Outils, images: list[Image]) -> list[Construite]:
     return [Construite(i, str(empreinte(o, i.ref)), "présente") for i in images]
 
 
-def noter_construction(o: Outils, etiquette: str, faites: list[Construite]) -> Path:
-    """La construction d'une étiquette, gardée hors dépôt pour le journal qui suit."""
+def lire_notes(o: Outils, etiquette: str) -> Notes:
+    """La note de construction d'une étiquette ; vide si elle manque ou ne se lit
+    pas."""
+    try:
+        lu: object = json.loads(
+            (o.constructions / f"{etiquette}.json").read_text(encoding="utf-8")
+        )
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+    return {ref: objet(note) for ref, note in objet(lu).items()}
+
+
+def ecrire_notes(o: Outils, etiquette: str, notes: Notes) -> Path:
     dossier = o.constructions
     dossier.mkdir(parents=True, exist_ok=True)
     chemin = dossier / f"{etiquette}.json"
-    chemin.write_text(
-        json.dumps(
-            {
-                c.image.ref: {"empreinte": c.empreinte, "statut": c.statut}
-                for c in faites
-            },
-            ensure_ascii=False,
-            indent=1,
-        ),
-        encoding="utf-8",
-    )
+    chemin.write_text(json.dumps(notes, ensure_ascii=False, indent=1), "utf-8")
     return chemin
+
+
+def noter_construction(o: Outils, etiquette: str, faites: list[Construite]) -> Path:
+    """La construction d'une étiquette, gardée hors dépôt pour le journal qui suit."""
+    return ecrire_notes(
+        o,
+        etiquette,
+        {
+            c.image.ref: {
+                "empreinte": c.empreinte,
+                "statut": c.statut,
+                "sources": c.sources,
+                "registre": c.registre,
+                "relue": False,
+            }
+            for c in faites
+        },
+    )
+
+
+def texte_de(note: dict[str, object], cle: str) -> str:
+    valeur = note.get(cle)
+    return valeur if isinstance(valeur, str) else ""
+
+
+def construites_notees(images: list[Image], notes: Notes) -> list[Construite]:
+    """Les images notées, dans l'ordre de la pile."""
+    return [
+        Construite(
+            i,
+            texte_de(notes[i.ref], "empreinte"),
+            texte_de(notes[i.ref], "statut"),
+            texte_de(notes[i.ref], "sources"),
+            texte_de(notes[i.ref], "registre"),
+        )
+        for i in images
+        if i.ref in notes
+    ]
 
 
 def avec_construction(
     o: Outils, etiquette: str, presentes_: list[Construite]
 ) -> list[Construite]:
-    """Les images présentes, avec le statut de leur construction à cette étiquette
-    quand l'empreinte est la même (« réécrite (ancienne …) » reste visible)."""
-    chemin = o.constructions / f"{etiquette}.json"
-    try:
-        notes: dict[str, dict[str, str]] = json.loads(
-            chemin.read_text(encoding="utf-8")
-        )
-    except (FileNotFoundError, json.JSONDecodeError):
-        return presentes_
-    return [
-        Construite(c.image, c.empreinte, notes[c.image.ref]["statut"])
-        if notes.get(c.image.ref, {}).get("empreinte") == c.empreinte
-        else c
-        for c in presentes_
-    ]
+    """Les images présentes, avec le statut, les sources et l'empreinte au registre
+    notés à cette étiquette quand l'empreinte est la même (« réécrite (ancienne …) »,
+    « amorcée (ancienne …) » restent visibles)."""
+    notes = lire_notes(o, etiquette)
+    sorties: list[Construite] = []
+    for c in presentes_:
+        note = notes.get(c.image.ref, {})
+        if texte_de(note, "empreinte") == c.empreinte:
+            c = Construite(
+                c.image,
+                c.empreinte,
+                texte_de(note, "statut") or c.statut,
+                texte_de(note, "sources"),
+                texte_de(note, "registre"),
+            )
+        sorties.append(c)
+    return sorties
