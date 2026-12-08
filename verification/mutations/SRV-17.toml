@@ -1,0 +1,9 @@
+id = "SRV-17"
+origine = "Serveur, spec 05 (2026-12-07) — un compte d'existence vide passerait pour « aucune base »"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''  [[ $n == 0 ]] || echec "serveur : la base $BASE existe déjà ; arrêt (le script ne supprime jamais une base)"
+'''
+apres = '''  [[ $n -eq 0 ]] || echec "serveur : la base $BASE existe déjà ; arrêt (le script ne supprime jamais une base)"
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_07_"]

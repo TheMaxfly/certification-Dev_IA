@@ -15,6 +15,7 @@ Manga Sanctuary est le **socle catalogue** du projet (`series_id`, `volume_url`)
   - `manga_sanctuary/extensions.py` : écrit la raison de fermeture du crawl, que le lanceur relit pour décider de promouvoir ou non.
 - `tests/` : suite **hors réseau**, sur fixtures HTML écrites à la main.
 - `canari/` : test de non-régression des sélecteurs (2026-07) — rapport versionné, données locales.
+- `archive/` : squelettes générés jamais utilisés (`main.py` de `uv init`, `middlewares.py` de `scrapy startproject`), conservés sans maintenance et exclus de Ruff — inventaire dans `archive/README.md`.
 - `data/raw/<AAAA-MM>/` : snapshots mensuels (`manga_sanctuary_volumes.jsonl`, `manga_sanctuary_reviews.jsonl`), **ignorés par Git** : le fichier volumes pèse ~244 Mo, au-delà de la limite de 100 Mo/fichier de GitHub.
 - `data/runs/` : état des crawls en cours ou interrompus (JOBDIR, export partiel), ignoré par Git.
 

@@ -1,0 +1,9 @@
+id = "SRV-23"
+origine = "Serveur, spec 05 (2026-12-07) — un droit retiré à PUBLIC au poste resterait au serveur"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''        if [[ " ${simples[$grantee]:-} ${transmissibles[$grantee]:-} " != *" $p "* ]]; then
+'''
+apres = '''        if [[ " ${simples[$grantee]:-} ${transmissibles[$grantee]:-} " == *" $p "* ]]; then
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_17_"]

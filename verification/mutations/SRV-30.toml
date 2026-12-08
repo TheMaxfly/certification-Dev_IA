@@ -1,0 +1,7 @@
+id = "SRV-30"
+origine = "Serveur, spec 07 (2026-12-07) — l'historique de l'image de la sonde oublié : livrer refuserait toute étiquette d'avant 0.5.0, et revenir vers elle serait impossible"
+fichier = "15_livraison/src/livraison/images.py"
+avant = '''        if m is None or m.group(1) in r.historique:'''
+apres = '''        if m is None:'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_images.py"]

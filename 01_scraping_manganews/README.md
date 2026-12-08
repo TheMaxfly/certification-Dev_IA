@@ -128,12 +128,6 @@ empreintes SHA-256 ; les JSONL eux-mêmes restent ignorés par Git.
 uv run python scripts/run_all_validations_gx110.py
 ```
 
-Avec backfill automatique :
-
-```bash
-uv run python scripts/run_all_validations_gx110.py --do-backfill
-```
-
 Validations unitaires :
 
 ```bash
@@ -143,15 +137,21 @@ uv run python scripts/validate_populaires_gx110.py \
   --file data/enriched/populaires.jsonl
 ```
 
-## Import PostgreSQL
+## Import PostgreSQL : archivé
 
-Le DSN doit venir de `.env`, `POSTGRES_DSN` ou `APIMANGA_DSN`. Aucun mot de
-passe n'est défini dans le code.
+Les données Manga-News n'entrent pas dans la base du projet, `apimanga`. La chaîne
+d'import vers la base distincte `manganews` (backfill, `run_import_*`,
+`run_prod_import.py`) a servi en janvier 2026 et n'a plus tourné depuis. Elle est
+conservée dans `archive/import_manganews/`. Le module produit aujourd'hui les JSONL
+validés de `data/enriched/`.
 
-```bash
-uv run python scripts/run_prod_import.py --dataset series
-uv run python scripts/run_prod_import.py --dataset populaires
-```
+## Archive
+
+`archive/` garde, sans les maintenir, les éléments qui ne servent pas à la
+construction de la base actuelle : chaîne d'import, prototypes RAG de janvier 2026,
+gabarit Scrapy inactif, configurations Great Expectations non lues, états d'un
+crawl de décembre 2025. L'inventaire et les raisons sont dans `archive/README.md`.
+Ces fichiers sont exclus de Ruff.
 
 ## Fichiers principaux
 

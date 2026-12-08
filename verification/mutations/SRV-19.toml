@@ -1,0 +1,9 @@
+id = "SRV-19"
+origine = "Serveur, spec 05 (2026-12-07) — le filtre du pgpass garderait des entrées d'un autre hôte"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''  awk -F: '$1 == "localhost" && ($2 == "5432" || $2 == "*") &&
+'''
+apres = '''  awk -F: '($2 == "5432" || $2 == "*") &&
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_09_"]

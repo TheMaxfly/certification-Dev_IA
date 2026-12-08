@@ -116,10 +116,13 @@ services:
     build:
       context: ..
       dockerfile: 13_monitorage/Dockerfile
-    image: monitorage-sonde:0.1.0
+    image: monitorage-sonde:0.5.0
     depends_on:
       embedding:
         condition: service_healthy
+        # Un déploiement qui recrée le service d'embedding relance la sonde : elle
+        # passe après chaque changement du service (Compose ≥ 2.17).
+        restart: true
     # L'utilisateur de l'hôte, propriétaire de l'échantillon et du journal.
     user: "${HOTE_UID:-1000}:${HOTE_GID:-1000}"
     environment:

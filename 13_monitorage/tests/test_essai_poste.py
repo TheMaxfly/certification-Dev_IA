@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.request
@@ -47,6 +48,14 @@ def etat_des_cibles() -> dict[str, str]:
     return {c["labels"]["job"]: c["health"] for c in cibles}
 
 
+def image_de_la_sonde() -> str:
+    """L'image que nomme le Compose du module : celle que `make monitorage` a levée."""
+    compose = (RACINE / "13_monitorage" / "compose.yaml").read_text(encoding="utf-8")
+    m = re.search(r"^\s*image:\s*(monitorage-sonde:\S+)\s*$", compose, re.M)
+    assert m is not None
+    return m.group(1)
+
+
 def statut_metrics_depuis(reseau: str) -> str:
     return subprocess.run(
         [
@@ -57,7 +66,7 @@ def statut_metrics_depuis(reseau: str) -> str:
             reseau,
             "--entrypoint",
             "python",
-            "monitorage-sonde:0.1.0",
+            image_de_la_sonde(),
             "-c",
             LIRE_METRICS,
         ],

@@ -10,6 +10,12 @@ LES VERSIONS viennent des `pyproject.toml` de l'étiquette ; le Compose de l'ét
 doit désigner la même (sinon refus). Une image que le Compose de l'étiquette ne nomme
 pas n'en fait pas partie (le catalogue n'est pas dans la pile de `chaine-livraison`).
 
+L'IMAGE DE LA SONDE (0.5.0) : construite comme les autres depuis le module 13 en 0.5.0.
+Aux étiquettes d'avant, son Compose désignait `monitorage-sonde:0.1.0` alors que le
+module était en 0.2.0 à 0.4.0 : cette étiquette d'image est son `historique`, laissée
+hors de `livrer` comme avant (levée telle qu'elle est sur l'hôte), pour que `revenir`
+vers ces étiquettes ne refuse pas.
+
 `livrer` ne supprime jamais une image : il ne retire que ses étiquettes provisoires
 `…-candidat`.
 """
@@ -40,6 +46,9 @@ class Recette:
     dockerfile: str
     contexte: str
     cible_build: str | None = None
+    #: Les étiquettes d'image d'avant que `livrer` ne construise cette image : à une
+    #: référence dont le Compose en désigne une, l'image reste hors de `livrer`.
+    historique: frozenset[str] = frozenset()
 
 
 RECETTES = (
@@ -67,6 +76,15 @@ RECETTES = (
         "12_application/Dockerfile",
         ".",
         "application",
+    ),
+    Recette(
+        "13_monitorage",
+        "monitorage-sonde",
+        "sonde",
+        "13_monitorage/compose.yaml",
+        "13_monitorage/Dockerfile",
+        ".",
+        historique=frozenset({"0.1.0"}),
     ),
 )
 
@@ -109,7 +127,7 @@ def images_de(o: Outils, reference: str) -> list[Image]:
         if compose is None:
             raise Arret(Code.PREREQUIS, f"{r.compose} absent à {reference}")
         m = re.search(rf"^\s*image:\s*{re.escape(r.nom)}:(\S+)\s*$", compose, re.M)
-        if m is None:
+        if m is None or m.group(1) in r.historique:
             continue
         pyproject = depot.fichier_a(o, reference, f"{r.module}/pyproject.toml")
         if pyproject is None:

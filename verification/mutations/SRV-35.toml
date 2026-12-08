@@ -1,0 +1,7 @@
+id = "SRV-35"
+origine = "Serveur, spec 07 (2026-12-07) — ufw ouvre 443 en UDP aussi : un port de trop"
+fichier = "15_livraison/serveur/installer_proxy.sh"
+avant = '''  regle_ufw allow 443/tcp'''
+apres = '''  regle_ufw allow 443'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_acces_serveur.py"]

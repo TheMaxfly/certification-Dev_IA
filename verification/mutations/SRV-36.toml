@@ -1,0 +1,7 @@
+id = "SRV-36"
+origine = "Serveur, spec 07 (2026-12-07) — le fichier de l'accès admis lisible de tous : l'empreinte du mot de passe serait exposée sur la machine"
+fichier = "15_livraison/serveur/installer_proxy.sh"
+avant = '''  [[ $etat == "600 caddy:caddy" ]] ||'''
+apres = '''  [[ -n $etat ]] ||'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_acces_serveur.py"]

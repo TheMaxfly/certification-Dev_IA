@@ -1,0 +1,9 @@
+id = "SRV-15"
+origine = "Serveur, spec 04 (2026-12-07) — une adresse que rend localhost hors du bouclage serait admise à l'écoute"
+fichier = "15_livraison/serveur/installer_hote.sh"
+avant = '''    est_bouclage "$adresse" ||
+'''
+apres = '''    true ||
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_installer_hote.py", "-k", "test_14_"]

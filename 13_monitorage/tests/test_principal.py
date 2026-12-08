@@ -57,6 +57,124 @@ def test_la_boucle_attend_le_delai_initial():
     assert sonde.passages == 0
 
 
+# --------------------------------------------------------------------------- #
+#  La cadence : un seul passage bas ne notifie pas, et les reprises sont plafonnées
+# --------------------------------------------------------------------------- #
+
+BAS: dict[str, Any] = {"tranches_sous_seuil": 2}
+CONFORME: dict[str, Any] = {"tranches_sous_seuil": 0}
+SERVEUR = {"SONDE_PERIODE_S": "86400", "SONDE_REPRISE_S": "300"}
+
+
+def test_sans_reprise_la_periode_suit_tout_passage():
+    """Le poste : ni confirmation ni reprise, le comportement d'avant 0.5.0."""
+    c = charger({})
+    for ligne in (BAS, CONFORME, None):
+        assert principal_.suite_du_passage(
+            c, principal_.Suite(60), ligne
+        ) == principal_.Suite(900)
+
+
+def test_un_passage_bas_est_confirme_une_fois_puis_la_periode():
+    c = charger(SERVEUR)
+    apres_bas = principal_.suite_du_passage(c, principal_.Suite(60), BAS)
+    assert apres_bas == principal_.Suite(300, "confirmation")
+    for resultat in (BAS, CONFORME, None):  # quel que soit son résultat
+        assert principal_.suite_du_passage(c, apres_bas, resultat) == principal_.Suite(
+            86400
+        )
+
+
+def test_un_passage_conforme_mene_a_la_periode():
+    c = charger(SERVEUR)
+    assert principal_.suite_du_passage(
+        c, principal_.Suite(60), CONFORME
+    ) == principal_.Suite(86400)
+
+
+def test_les_reprises_apres_echec_sont_plafonnees_a_trois():
+    c = charger(SERVEUR)
+    prevue = principal_.Suite(60)
+    vues = []
+    for _ in range(5):
+        prevue = principal_.suite_du_passage(c, prevue, None)
+        vues.append((prevue.delai_s, prevue.origine))
+    # Trois reprises, puis la période ; un nouvel échec, la période passée, en
+    # rouvre trois : jamais plus de trois de suite.
+    assert vues == [(300, "reprise")] * 3 + [(86400, "sonde"), (300, "reprise")]
+
+
+def test_un_bas_apres_des_echecs_est_confirme_une_fois():
+    c = charger(SERVEUR)
+    prevue = principal_.Suite(300, "reprise", 2)
+    prevue = principal_.suite_du_passage(c, prevue, BAS)
+    assert prevue == principal_.Suite(300, "confirmation")
+    assert principal_.suite_du_passage(c, prevue, None) == principal_.Suite(86400)
+
+
+class SondeScriptee(Sonde):
+    """Rend toujours le même résultat ; note l'origine de chaque passage."""
+
+    def __init__(self, resultat: dict[str, Any] | None) -> None:
+        self.resultat = resultat
+        self.origines: list[str] = []
+
+    def passage(self, origine: str = "sonde") -> dict[str, Any] | None:
+        self.origines.append(origine)
+        return self.resultat
+
+
+def boucle(monkeypatch: pytest.MonkeyPatch, resultat: dict[str, Any] | None) -> list:
+    """La vraie boucle, 0,4 s : reprise à 10 ms, période d'une heure."""
+    monkeypatch.setattr(principal_, "TIC_S", 0.002)
+    sonde = SondeScriptee(resultat)
+    arret = threading.Event()
+    minuteur = threading.Timer(0.4, arret.set)
+    minuteur.start()
+    principal_.executer(
+        charger(
+            {
+                "SONDE_DELAI_INITIAL_S": "0",
+                "SONDE_REPRISE_S": "0.01",
+                "SONDE_PERIODE_S": "3600",
+            }
+        ),
+        sonde,
+        None,
+        arret,
+    )
+    minuteur.cancel()
+    return sonde.origines
+
+
+def test_la_boucle_ne_reprend_jamais_en_boucle_des_passages_bas(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    assert boucle(monkeypatch, BAS) == ["sonde", "confirmation"]
+
+
+def test_la_boucle_ne_reprend_jamais_en_boucle_des_passages_en_echec(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    assert boucle(monkeypatch, None) == ["sonde", "reprise", "reprise", "reprise"]
+
+
+def test_le_demarrage_journalise_la_reprise(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+):
+    monkeypatch.setenv("SONDE_ECOUTE", "127.0.0.1:0")
+    monkeypatch.setenv("SONDE_REPRISE_S", "300")
+    monkeypatch.delenv("MONITORAGE_DSN_LECTURE", raising=False)
+    monkeypatch.setattr(principal_, "executer", lambda *_: None)
+    assert principal_.principal([]) == 0
+    sortie = capsys.readouterr()
+    evenements = [
+        json.loads(x) for x in (sortie.out + sortie.err).splitlines() if x.strip()
+    ]
+    demarrage = [e for e in evenements if e.get("evenement") == "demarrage"]
+    assert demarrage and demarrage[0]["reprise_s"] == 300.0
+
+
 def preparer(
     monkeypatch: pytest.MonkeyPatch, doublure: DoublureService, tmp_path: Path
 ) -> Path:

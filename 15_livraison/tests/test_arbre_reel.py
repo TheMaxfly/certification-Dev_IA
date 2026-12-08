@@ -8,8 +8,9 @@ modifié hors des journaux est refusé, nommé.
 
 LE PROFIL D'HÔTE SUR LES VRAIS FICHIERS (0.2.0) : le fichier d'hôte du serveur nomme
 exactement les services des Compose des modules 11, 12 et 13, et ne porte que la
-politique de redémarrage ; les valeurs attendues de la santé (image d'embedding,
-politique de redémarrage) se lisent sur les vrais fichiers, `!reset` compris.
+politique de redémarrage et, depuis 0.5.0, la cadence de la sonde ; les valeurs
+attendues de la santé (image d'embedding, politique de redémarrage) se lisent sur les
+vrais fichiers, `!reset` compris.
 """
 
 from __future__ import annotations
@@ -229,18 +230,54 @@ def test_11_le_fichier_d_hote_nomme_exactement_les_services_des_trois_compose():
 
 #: Une ligne du fichier d'hôte : un service, sa politique, rien d'autre.
 ENTREE_HOTE = r"  [a-z][a-z-]*: +\{ restart: unless-stopped \}"
+#: La seule exception (0.5.0) : la sonde, sa politique, et sa cadence, en entiers.
+BLOC_SONDE = (
+    r"  sonde:",
+    r"    restart: unless-stopped",
+    r"    environment:",
+    r'      SONDE_PERIODE_S: "[0-9]+"',
+    r'      SONDE_REPRISE_S: "[0-9]+"',
+)
 
 
-def test_12_le_fichier_d_hote_ne_porte_que_la_politique_de_redemarrage():
-    texte = lu(COMPOSE_SERVEUR)
-    lignes = [
+def lignes_utiles(texte: str) -> list[str]:
+    return [
         x for x in texte.splitlines() if x.strip() and not x.lstrip().startswith("#")
     ]
+
+
+def test_12_le_fichier_d_hote_ne_porte_que_la_politique_et_la_cadence_de_la_sonde():
+    """Tout ce qui n'est ni la politique de redémarrage ni la cadence de la sonde est
+    refusé : une clé de plus, une variable de plus, une valeur qui n'est pas entière."""
+    texte = lu(COMPOSE_SERVEUR)
+    lignes = lignes_utiles(texte)
     assert lignes[0] == "services:"
-    for ligne in lignes[1:]:
-        assert re.fullmatch(ENTREE_HOTE, ligne)
+    debut = lignes.index(BLOC_SONDE[0])
+    bloc = lignes[debut : debut + len(BLOC_SONDE)]
+    assert len(bloc) == len(BLOC_SONDE)
+    for ligne, motif in zip(bloc, BLOC_SONDE, strict=True):
+        assert re.fullmatch(motif, ligne), ligne
+    for ligne in lignes[1:debut] + lignes[debut + len(BLOC_SONDE) :]:
+        assert re.fullmatch(ENTREE_HOTE, ligne), ligne
     valeurs = lecture_compose.services(texte).values()
     assert list(valeurs) and all(v == {"restart": "unless-stopped"} for v in valeurs)
+
+
+def cadence(texte: str) -> dict[str, str]:
+    """Les variables `SONDE_PERIODE_S` / `SONDE_REPRISE_S` écrites dans un Compose."""
+    return dict(
+        re.findall(r'^ +(SONDE_PERIODE_S|SONDE_REPRISE_S): "([0-9]+)"$', texte, re.M)
+    )
+
+
+def test_12b_la_cadence_de_la_sonde_par_hote():
+    """Le serveur : 24 h, reprise à 5 min ; le poste (Compose du 13) : 900 s, sans
+    reprise. Le fichier d'hôte vient en dernier : il l'emporte sur le serveur seul."""
+    assert cadence(lu(COMPOSE_SERVEUR)) == {
+        "SONDE_PERIODE_S": "86400",
+        "SONDE_REPRISE_S": "300",
+    }
+    assert cadence(lu(COMPOSE_13)) == {"SONDE_PERIODE_S": "900"}
 
 
 def arbre_de_travail(o: Outils) -> Outils:

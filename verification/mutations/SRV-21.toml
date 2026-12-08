@@ -1,0 +1,7 @@
+id = "SRV-21"
+origine = "Serveur, spec 05 (2026-12-07) — la sortie d'erreur du chargement des rôles s'afficherait"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''  psql_superviseur -1 -v VERBOSITY=terse <"$fichier" >/dev/null 2>&1 ||'''
+apres = '''  psql_superviseur -1 -v VERBOSITY=terse <"$fichier" >/dev/null ||'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_14_"]
