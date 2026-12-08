@@ -496,3 +496,222 @@ def test_17_un_droit_accorde_par_un_autre_que_le_proprietaire_arrete(tmp_path: P
     r = jouer_niveau_base(tmp_path, [*DEFAUT, "manga_ro app_rw CONNECT f postgres"])
     assert r.returncode == 1
     assert "pas par le propriétaire" in r.stderr
+
+
+# --------------------------------------------------------------------------- #
+#  0.6.0 : journaux et clone, sur de vrais dépôts git jetables (aucune connexion :
+#  `serveur` joue la commande dans le dossier personnel factice du serveur)
+# --------------------------------------------------------------------------- #
+
+JOURNAL = "15_livraison/journal"
+INDEX = f"{JOURNAL}/index.md"
+SERVEUR_LOCAL = 'serveur() { (cd "$T/maison" && bash -c "$*"); }\n'
+UN, DEUX = "20261209T000000Z_staging_t1.md", "20261209T000100Z_production_t1.md"
+LIGNES = [
+    "| 2026-12-09 00:00:00 | staging | t1 |",
+    "| 2026-12-09 00:01:00 | production | t1 |",
+]
+
+
+def git(cwd: Path, *args: str) -> str:
+    r = subprocess.run(  # nosec B603 B607 — git, dépôts jetables de l'essai
+        [
+            "git",
+            "-c",
+            "user.name=essai",
+            "-c",
+            "user.email=essai@exemple.invalid",
+            "-c",
+            "init.defaultBranch=main",
+            *args,
+        ],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+        env={
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+        },
+    )
+    return r.stdout
+
+
+def preparer(tmp_path: Path) -> tuple[Path, Path]:
+    """Un dépôt d'origine, le clone du poste et celui du serveur, au même commit."""
+    origine = tmp_path / "origine.git"
+    git(tmp_path, "init", "-q", "--bare", str(origine))
+    poste = tmp_path / "poste"
+    git(tmp_path, "clone", "-q", str(origine), str(poste))
+    (poste / JOURNAL).mkdir(parents=True)
+    (poste / INDEX).write_text(
+        "# Journal\n\n| a | b | c |\n|---|---|---|\n| ancien | x | y |\n"
+    )
+    (poste / "README.md").write_text("essai\n")
+    git(poste, "add", "-A")
+    git(poste, "commit", "-q", "-m", "départ")
+    git(poste, "push", "-q", "origin", "HEAD:main")
+    maison = tmp_path / "maison"
+    maison.mkdir()
+    git(maison, "clone", "-q", "--branch", "main", str(origine), "certification-Dev_IA")
+    return poste, maison / "certification-Dev_IA"
+
+
+def livraison_au_serveur(clone: Path) -> None:
+    """Ce que laisse une livraison au serveur : deux journaux non suivis, deux
+    lignes d'index."""
+    (clone / JOURNAL / UN).write_text("# staging\n")
+    (clone / JOURNAL / DEUX).write_text("# production\n")
+    with (clone / INDEX).open("a", encoding="utf-8") as f:
+        f.writelines(ligne + "\n" for ligne in LIGNES)
+
+
+def etiqueter(poste: Path, *fichiers: str, annotee: bool = True) -> str:
+    git(poste, "add", *fichiers)
+    git(poste, "commit", "-q", "--allow-empty", "-m", "journaux du serveur")
+    git(poste, "tag", *(["-a", "-m", "t1"] if annotee else []), "t1")
+    git(poste, "push", "-q", "origin", "HEAD:main", "refs/tags/t1")
+    return git(poste, "rev-parse", "HEAD").strip()
+
+
+def etape(tmp_path: Path, poste: Path, nom: str, etiquette: str = "t1"):
+    corps = (
+        f'{SERVEUR_LOCAL}DEPOT="{poste}"\nETIQUETTE_CLONE="{etiquette}"\netape_{nom}\n'
+    )
+    return jouer(tmp_path, corps, maison=tmp_path / "maison")
+
+
+def etat(clone: Path) -> tuple[str, str]:
+    return git(clone, "status", "--porcelain", "--untracked-files=all"), git(
+        clone, "rev-parse", "HEAD"
+    ).strip()
+
+
+def test_18_journaux_copie_chaque_journal_a_la_meme_empreinte(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    r = etape(tmp_path, poste, "journaux")
+    assert r.returncode == 0, r.stderr
+    for nom in (UN, DEUX):
+        assert (poste / JOURNAL / nom).read_bytes() == (
+            clone / JOURNAL / nom
+        ).read_bytes()
+    index = (poste / INDEX).read_text().splitlines()
+    assert [index.count(ligne) for ligne in LIGNES] == [1, 1]
+    assert "2 journal(aux) du serveur, chacun au poste à la même empreinte" in r.stdout
+    # Rejouée : rien ne change, rien n'est doublé.
+    avant = (poste / INDEX).read_text()
+    r = etape(tmp_path, poste, "journaux")
+    assert r.returncode == 0, r.stderr
+    assert (poste / INDEX).read_text() == avant
+    assert r.stdout.count("déjà : ") == 4
+
+
+def test_18_journaux_refuse_un_autre_ecart_du_clone(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    (clone / "README.md").write_text("changé au serveur\n")
+    r = etape(tmp_path, poste, "journaux")
+    assert r.returncode == 1
+    assert "hors des journaux :  M README.md" in r.stderr
+    assert not (poste / JOURNAL / UN).exists()
+
+
+def test_18_journaux_ne_reecrit_pas_un_journal_different_au_poste(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    (poste / JOURNAL / UN).write_text("# autre\n")
+    r = etape(tmp_path, poste, "journaux")
+    assert r.returncode == 1
+    assert "présent au poste et différent" in r.stderr
+    assert (poste / JOURNAL / UN).read_text() == "# autre\n"
+
+
+def test_18_journaux_refuse_un_index_qui_perd_une_ligne(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    texte_index = (clone / INDEX).read_text().replace("| ancien | x | y |\n", "")
+    (clone / INDEX).write_text(texte_index)
+    r = etape(tmp_path, poste, "journaux")
+    assert r.returncode == 1
+    assert "a perdu ou changé 1 ligne(s)" in r.stderr
+
+
+def test_19_clone_propre_a_l_etiquette_apres_les_preuves(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    assert etape(tmp_path, poste, "journaux").returncode == 0
+    commit = etiqueter(poste, JOURNAL)
+    r = etape(tmp_path, poste, "clone")
+    assert r.returncode == 0, r.stderr
+    assert etat(clone) == ("", commit)
+    assert "2 journal(aux) du serveur, chacun au poste et dans t1" in r.stdout
+    assert (clone / JOURNAL / UN).read_text() == "# staging\n"  # suivi, désormais
+
+
+def test_19_clone_refuse_un_journal_absent_de_l_etiquette(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    assert etape(tmp_path, poste, "journaux").returncode == 0
+    etiqueter(poste, INDEX)  # l'index, sans les journaux
+    avant = etat(clone)
+    r = etape(tmp_path, poste, "clone")
+    assert r.returncode == 1
+    assert "absent de t1 ou différent" in r.stderr
+    assert etat(clone) == avant  # rien n'est retiré, rien n'avance
+
+
+def test_19_clone_refuse_sans_la_preuve_du_poste(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    assert etape(tmp_path, poste, "journaux").returncode == 0
+    etiqueter(poste, JOURNAL)
+    (clone / JOURNAL / DEUX).write_text("# production, réécrit au serveur\n")
+    avant = etat(clone)
+    r = etape(tmp_path, poste, "clone")
+    assert r.returncode == 1
+    assert "n'est pas au poste à la même empreinte" in r.stderr
+    assert etat(clone) == avant
+
+
+def test_19_clone_refuse_un_autre_ecart(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    assert etape(tmp_path, poste, "journaux").returncode == 0
+    etiqueter(poste, JOURNAL)
+    (clone / "notes.txt").write_text("au serveur\n")
+    avant = etat(clone)
+    r = etape(tmp_path, poste, "clone")
+    assert r.returncode == 1
+    assert "hors des journaux : ?? notes.txt" in r.stderr
+    assert etat(clone) == avant
+
+
+def test_19_clone_refuse_une_ligne_d_index_absente_de_l_etiquette(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    livraison_au_serveur(clone)
+    assert etape(tmp_path, poste, "journaux").returncode == 0
+    (poste / INDEX).write_text(
+        (poste / INDEX).read_text().replace(LIGNES[1] + "\n", "")
+    )
+    etiqueter(poste, JOURNAL)
+    avant = etat(clone)
+    r = etape(tmp_path, poste, "clone")
+    assert r.returncode == 1
+    assert "une ligne de l'index du serveur manque à t1" in r.stderr
+    assert etat(clone) == avant
+
+
+def test_19_clone_refuse_sans_etiquette_ou_une_etiquette_legere(tmp_path: Path):
+    poste, clone = preparer(tmp_path)
+    r = etape(tmp_path, poste, "clone", etiquette="")
+    assert r.returncode == 1 and "TRANSFERT_ETIQUETTE" in r.stderr
+    r = etape(tmp_path, poste, "clone", etiquette="t1 ; autre")
+    assert r.returncode == 1 and "étiquette refusée" in r.stderr
+    etiqueter(poste, INDEX, annotee=False)
+    r = etape(tmp_path, poste, "clone")
+    assert r.returncode == 1 and "absente du clone du serveur, ou légère" in r.stderr
+
+
+def test_20_journaux_et_clone_sont_des_etapes_du_script(tmp_path: Path):
+    assert liste_bash(tmp_path, "ETAPES")[-2:] == ["journaux", "clone"]

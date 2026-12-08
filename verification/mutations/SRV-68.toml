@@ -1,0 +1,7 @@
+id = "SRV-68"
+origine = "Serveur, spec 07 bis (2026-12-08) — clone retire un journal que le poste n'a pas (étape journaux non jouée)"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''    [[ $au_poste == "$distant" ]] ||'''
+apres = '''    true ||'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_18 or test_19"]
