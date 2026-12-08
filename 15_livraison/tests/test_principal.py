@@ -171,3 +171,33 @@ def test_le_makefile_ignore_hote_pour_construire():
 def test_livrer_etat_prend_hote():
     assert "livrer etat --hote serveur" in recette("livrer-etat", "HOTE=serveur")
     assert "--hote" not in recette("livrer-etat")
+
+
+# --------------------------------------------------------------------------- #
+#  0.6.0 : REGISTRE, AMORCER, SECOURS et IMAGE du Makefile
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("variable", "action", "option"),
+    [
+        ("REGISTRE=1", "construire", ["--registre"]),
+        ("AMORCER=1", "tirer", ["--amorcer"]),
+        (
+            "SECOURS=registre injoignable",
+            "deployer",
+            ["--secours", "registre injoignable"],
+        ),
+        ("IMAGE=api-modele:1.5.1", "relire", ["--image", "api-modele:1.5.1"]),
+    ],
+)
+def test_le_makefile_passe_les_options_du_registre(
+    variable: str, action: str, option: list[str]
+):
+    attendu = " ".join([option[0], *(f'"{v}"' for v in option[1:])])
+    assert f"livrer {action}" in recette("livrer", f"ACTION={action}", variable)
+    assert attendu in recette("livrer", f"ACTION={action}", variable)
+    assert option[0] not in recette("livrer", f"ACTION={action}")
+    # La commande ainsi formée se lit.
+    cible = ["--cible", "staging"] if action == "deployer" else []
+    assert principal.analyseur().parse_args([action, *cible, *option])

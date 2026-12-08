@@ -1,0 +1,7 @@
+id = "SRV-61"
+origine = "Serveur, spec 07 bis (2026-12-08) — le contrôleur admet packages: write au premier niveau"
+fichier = "verification/controler_workflows.sh"
+avant = '''if (admis && p && /^      packages:'''
+apres = '''if (admis && /^ *packages:'''
+dossier = "."
+commande = ["bash", "verification/tester_verifier.sh"]

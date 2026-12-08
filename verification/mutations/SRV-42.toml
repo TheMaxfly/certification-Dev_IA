@@ -1,0 +1,7 @@
+id = "SRV-42"
+origine = "Serveur, spec 07 bis (2026-12-08) — l'empreinte des sources sans le Dockerfile"
+fichier = "15_livraison/src/livraison/sources.py"
+avant = '''    chemins = [dockerfile, *chemins_copies(s.stdout, contexte, cible)]'''
+apres = '''    chemins = [*chemins_copies(s.stdout, contexte, cible)]'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_sources.py"]
