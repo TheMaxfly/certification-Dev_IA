@@ -1,0 +1,7 @@
+id = "CV3-22"
+origine = "Corpus v3, spec 02, bloc B (2026-12-09) — 031 : le nombre de vecteurs repris admis sans parent ou avant la clôture (contrainte commune neutralisée)"
+fichier = "database/migrations/031_encodages_derives.sql"
+avant = '''        = (encodage_parent_id IS NOT NULL AND termine_le IS NOT NULL)'''
+apres = '''        = (nb_vecteurs_repris IS NOT NULL)'''
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodages_derives.py", "-k", "test_un_nombre_sans_parent_est_refuse"]
