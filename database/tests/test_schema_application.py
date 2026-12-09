@@ -299,15 +299,21 @@ def test_la_migration_ne_cree_aucun_role_de_connexion():
 # --------------------------------------------------------------------------- #
 def test_027_cree_le_schema_et_ses_six_tables(base_migree):
     """Les six tables de la 027 ; la base migrée jusqu'au dernier fichier porte aussi
-    celle de la 029 (`questions_jour`, E4, lot 2b : `test_quota_comptes.py`)."""
+    celle de la 029 (`questions_jour`, E4, lot 2b : `test_quota_comptes.py`) et, hors
+    du compte des tables, la vue de la 030 (`v_critiques_publiees`, corpus v3 :
+    `test_vue_critiques_publiees.py`)."""
     with psycopg.connect(base_migree) as cx:
-        tables = [r.split(".")[1] for r in relations(cx, "application")]
+        toutes = relations(cx, "application")
+        tables = [
+            r.split(".")[1] for r in toutes if r != "application.v_critiques_publiees"
+        ]
         (proprietaire,) = cx.execute(
             "SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname ="
             " 'application'"
         ).fetchone()
 
     assert sorted(tables) == sorted((*TABLES, "questions_jour"))
+    assert "application.v_critiques_publiees" in toutes
     assert proprietaire == "postgres"
 
 

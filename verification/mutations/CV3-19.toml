@@ -1,0 +1,8 @@
+id = "CV3-19"
+origine = "Corpus v3, spec 01, bloc B (2026-12-09) — 030, précision P2 : la vue n'accorde aucun droit ; aucun rôle n'y gagne une lecture qu'il n'avait pas sur les tables"
+fichier = "database/migrations/030_vue_critiques_publiees.sql"
+avant = '''    'Aucun droit accordé. Migration 030.';'''
+apres = '''    'Aucun droit accordé. Migration 030.';
+GRANT SELECT ON application.v_critiques_publiees TO app_rw;'''
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_vue_critiques_publiees.py", "-k", "aucun_droit_de_la_base"]

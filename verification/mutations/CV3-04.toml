@@ -1,0 +1,7 @@
+id = "CV3-04"
+origine = "Corpus v3, spec 01, bloc C (2026-12-09) — le texte de la critique altéré (bords retirés) au lieu d'être rendu inchangé (05)"
+fichier = "05_nettoyage_agregation_bdd/src/corpus/construire_version.py"
+avant = '''"doc_text": entete(c, libraire=libraire, **champs) + "\n" + texte,'''
+apres = '''"doc_text": entete(c, libraire=libraire, **champs) + "\n" + texte.strip(),'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_corpus_version.py", "-k", "test_le_texte_de_la_critique_est_rendu_a_l_octet_pres"]
