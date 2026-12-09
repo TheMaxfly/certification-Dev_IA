@@ -1,0 +1,7 @@
+id = "CV3-16"
+origine = "Corpus v3, spec 01, bloc C (2026-12-09) — la table des critiques lue au lieu de la vue (05)"
+fichier = "05_nettoyage_agregation_bdd/src/corpus/construire_version.py"
+avant = '''FROM application.v_critiques_publiees v'''
+apres = '''FROM application.critiques v'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_corpus_version.py", "-k", "test_la_construction_ne_lit_application_que_par_la_vue"]

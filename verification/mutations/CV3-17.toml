@@ -1,0 +1,7 @@
+id = "CV3-17"
+origine = "Corpus v3, spec 01, bloc C (2026-12-09) — le filtre du v1 retiré : une entrée critique_libraire de la liste ferait échouer le constructeur du v1 (05)"
+fichier = "05_nettoyage_agregation_bdd/src/corpus/construire.py"
+avant = '''    siennes = [e for e in homonymes if e.doc_key.startswith(("ms_review:", "kitsu:"))]'''
+apres = '''    siennes = homonymes'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_corpus_version.py", "-k", "test_le_v1_ne_confronte_a_son_corpus_que_ses_propres_entrees"]
