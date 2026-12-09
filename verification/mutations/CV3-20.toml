@@ -1,0 +1,7 @@
+id = "CV3-20"
+origine = "Corpus v3, spec 02, bloc A0 (2026-12-09) — option (a) de l'arrêt 1 : la fidélité du schéma rejouerait aussi les migrations attendues en attente en production"
+fichier = "database/outils/fidelite.sh"
+avant = '''rejouees = [v for v in versions if v not in attendues]'''
+apres = '''rejouees = list(versions)'''
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_fidelite.py", "-k", "en_attente_n_est_pas_comparee"]
