@@ -30,6 +30,19 @@ remplie par un autre encodage ; encodage terminé dont le corpus a changé depui
 Surveillance (§6) : mémoire vidéo et vive de l'instance, et swap écrit. Si du
 swap s'écrit de façon continue, l'encodage s'arrête proprement (ce qui est écrit
 reste écrit) : on réduit le lot et on reprend.
+
+ENCODAGE DÉRIVÉ (`--parent <encodage_id>`, corpus v3, migration 031). Une version du
+corpus recopie les fragments de sa parente : leurs vecteurs sont REPRIS de l'encodage
+parent, à l'identique, et seuls les autres fragments partent au service. La reprise
+se fait par le contenu, jamais par la position : même clé de document, même rang,
+même condensé, même texte. Les conditions d'un parent sont vérifiées avant toute
+écriture (`parent_de`) ; outil, version et image peuvent différer, l'écart est dit au
+bilan. L'ordre : inscription avec le parent, reprise, encodage des restants, clôture.
+La clôture contrôle, à chaque passage, que chaque fragment repris porte un vecteur
+égal OCTET POUR OCTET à celui du parent (le `=` de pgvector confond `-0` et `0`).
+La parenté ne change pas à la relance. Sans `--parent`, rien de tout cela : le chemin
+d'un encodage ordinaire ne lit ni n'écrit les colonnes de la 031 et passe, comme
+avant, sur une base qui ne les a pas (la préproduction, copie de la production).
 """
 
 from __future__ import annotations
@@ -100,6 +113,96 @@ def image_du_conteneur(nom: str) -> str:
         text=True,
         check=True,
     ).stdout.strip()
+
+
+@dataclass(frozen=True)
+class Parent:
+    """L'encodage parent d'un encodage dérivé, ses conditions vérifiées."""
+
+    encodage_id: int
+    corpus_id: str
+    #: `{champ: [parent, instance]}` parmi outil, version, image, digest ;
+    #: `{}` sans écart.
+    ecarts: dict
+
+
+#: La correspondance d'un fragment `c` de la version et d'un fragment `pc` du corpus
+#: du parent, au-delà de la clé de document et du rang : PAR LE CONTENU. Un condensé
+#: nul ne correspond à rien (`=` strict). Partagée par la reprise et son contrôle.
+CORRESPONDANT = " AND pc.chunk_hash = c.chunk_hash AND pc.chunk_text = c.chunk_text"
+
+
+def parent_de(
+    cx, encodage_parent: int, instance: Instance, service: Service, corpus_id: str
+) -> Parent:
+    """L'encodage parent, s'il remplit les conditions d'un parent ; sinon refus,
+    la condition nommée."""
+    parent_lu = cx.execute(
+        "SELECT corpus_id, modele, revision, dimension, precision_calcul,"
+        " prefixe_document, prefixe_requete, outil, outil_version, image,"
+        " image_digest, termine_le FROM bench.encodages WHERE encodage_id = %s",
+        (encodage_parent,),
+    ).fetchone()
+    if parent_lu is None:
+        raise EncodageRefuse(
+            f"encodage parent {encodage_parent} inconnu de bench.encodages"
+        )
+    (
+        corpus_parent,
+        modele_parent,
+        revision_parent,
+        dimension_parent,
+        precision_parent,
+        prefixe_document_parent,
+        prefixe_requete_parent,
+        outil_parent,
+        version_parent,
+        image_parent,
+        digest_parent,
+        termine_parent,
+    ) = parent_lu
+    if termine_parent is None:
+        raise EncodageRefuse(f"encodage parent {encodage_parent} non terminé")
+    conditions = (
+        ("modèle", modele_parent, service.modele),
+        ("révision", revision_parent, service.revision),
+        ("dimension", dimension_parent, instance.dimension),
+        ("précision", precision_parent, service.precision),
+        ("préfixe de document", prefixe_document_parent, instance.prefixe_document),
+        ("préfixe de requête", prefixe_requete_parent, instance.prefixe_requete),
+    )
+    for nom, du_parent, de_l_instance in conditions:
+        if du_parent != de_l_instance:
+            raise EncodageRefuse(
+                f"encodage parent {encodage_parent} : {nom} {du_parent!r}, "
+                f"l'instance sert {de_l_instance!r}"
+            )
+    if corpus_parent == corpus_id:
+        raise EncodageRefuse(
+            f"encodage parent {encodage_parent} : même corpus ({corpus_id}) que "
+            "celui qu'on encode"
+        )
+    ecarts = {
+        champ: [du_parent, de_l_instance]
+        for champ, du_parent, de_l_instance in (
+            ("outil", outil_parent, OUTIL),
+            ("outil_version", version_parent, service.version),
+            ("image", image_parent, service.image),
+            ("image_digest", digest_parent, service.digest),
+        )
+        if du_parent != de_l_instance
+    }
+    return Parent(encodage_id=encodage_parent, corpus_id=corpus_parent, ecarts=ecarts)
+
+
+def parent_inscrit(cx, encodage_id: int) -> int | None:
+    """Le parent inscrit d'un encodage. Lu par `to_jsonb` : sur une base sans la
+    migration 031, nul — un encodage ordinaire y passe comme avant."""
+    return cx.execute(
+        "SELECT (to_jsonb(e) ->> 'encodage_parent_id')::bigint"
+        " FROM bench.encodages e WHERE encodage_id = %s",
+        (encodage_id,),
+    ).fetchone()[0]
 
 
 def verifier_service(instance: Instance, service: Service) -> None:
@@ -179,6 +282,75 @@ def ligne_encodage(
     ).fetchone()
 
 
+def reprendre(
+    lecture: psycopg.Connection,
+    ecriture: psycopg.Connection,
+    *,
+    table: str,
+    modele: str,
+    corpus_id: str,
+    encodage_id: int,
+    parent: Parent,
+    lot: int,
+    validation: int,
+    surveillance: mesures.Surveillance | None,
+    bilan: dict,
+) -> set[int]:
+    """Reprend le vecteur du parent de chaque fragment sans vecteur qui a un
+    correspondant (`CORRESPONDANT`) ; rend les fragments repris.
+
+    Lu par curseur nommé sur la connexion en LECTURE SEULE, par paquets du lot ;
+    chaque vecteur relu de son texte (`parse_int=float` : `-0` reste `-0.0`) et écrit
+    par `ecrire_vecteurs`, comme un vecteur encodé. Validation tous les `validation`
+    paquets ; la surveillance du swap est consultée à chaque paquet."""
+    repris: set[int] = set()
+    with lecture.cursor(name="reprise") as curseur:
+        curseur.execute(
+            "SELECT c.chunk_id, p.embedding::text FROM bench.corpus_chunks c"
+            " JOIN bench.corpus_chunks pc ON pc.corpus_id = %(corpus_parent)s"
+            "  AND pc.doc_key = c.doc_key AND pc.chunk_index = c.chunk_index"
+            + CORRESPONDANT
+            + f" JOIN {table} p ON p.encodage_id = %(parent)s"  # nosec B608
+            "  AND p.chunk_id = pc.chunk_id"
+            " WHERE c.corpus_id = %(corpus)s"
+            f" AND NOT EXISTS (SELECT 1 FROM {table} v"  # nosec B608
+            "                  WHERE v.encodage_id = %(encodage)s"
+            "                    AND v.chunk_id = c.chunk_id)"
+            " ORDER BY c.chunk_id",
+            {
+                "corpus_parent": parent.corpus_id,
+                "parent": parent.encodage_id,
+                "corpus": corpus_id,
+                "encodage": encodage_id,
+            },
+        )
+        numero = 0
+        while paquet := curseur.fetchmany(lot):
+            numero += 1
+            if surveillance is not None and surveillance.swap_continu:  # reprise
+                ecriture.commit()
+                raise ArretSwap(
+                    f"swap écrit {surveillance.secondes_continues} s d'affilée "
+                    f"pendant la reprise, après {bilan['vecteurs_repris']} vecteurs"
+                    " repris : réduire le lot"
+                )
+            n = ecrire_vecteurs(
+                ecriture,
+                corpus_id=corpus_id,
+                encodage_id=encodage_id,
+                modele=modele,
+                lignes=[(c, json.loads(t, parse_int=float)) for c, t in paquet],
+            )
+            repris.update(c for c, _ in paquet)
+            bilan["vecteurs_repris"] += n
+            bilan["vecteurs_ecrits"] += n
+            if numero % validation == 0:
+                ecriture.commit()
+    lecture.rollback()
+    ecriture.commit()
+    return repris
+
+
 def encoder_corpus(
     instance: Instance,
     client: ClientService,
@@ -189,9 +361,13 @@ def encoder_corpus(
     taille_lot: int | None = None,
     validation: int = 32,
     surveillance: mesures.Surveillance | None = None,
+    encodage_parent: int | None = None,
 ) -> dict:
     """Encode les fragments du corpus sans vecteur de cet encodage ; rend le bilan
-    (écritures comprises). `corpus_id` : voir `corpus_a_encoder`."""
+    (écritures comprises). `corpus_id` : voir `corpus_a_encoder`.
+
+    `encodage_parent` : un encodage dérivé — les vecteurs des fragments qui ont un
+    correspondant chez le parent en sont repris, seuls les autres sont encodés."""
     verifier_service(instance, service)
     table = TABLES[instance.model_id]
     lot = taille_lot or instance.taille_lot
@@ -216,6 +392,15 @@ def encoder_corpus(
             (corpus_id,),
         ).fetchone()
         bilan["fragments_corpus"] = corpus[0]
+        parent = None
+        if encodage_parent is not None:
+            parent = parent_de(lecture, encodage_parent, instance, service, corpus_id)
+            bilan |= {
+                "encodage_parent_id": parent.encodage_id,
+                "vecteurs_repris": 0,
+                "vecteurs_encodes": 0,
+                "ecarts_au_parent": parent.ecarts,
+            }
         autres = lecture.execute(
             f"SELECT count(*) FROM {table} v JOIN bench.encodages e"  # nosec B608
             " USING (encodage_id) WHERE e.corpus_id = %s AND NOT (e.revision = %s AND"
@@ -236,6 +421,13 @@ def encoder_corpus(
                 " autre encodage : un seul encodage par modèle et par corpus"
             )
         deja = ligne_encodage(lecture, instance, service, corpus_id)
+        if deja is not None:
+            inscrit = parent_inscrit(lecture, deja[0])
+            if inscrit != encodage_parent:
+                raise EncodageRefuse(
+                    f"encodage {deja[0]} inscrit avec le parent {inscrit}, relancé "
+                    f"avec le parent {encodage_parent} : la parenté ne change pas"
+                )
         a_faire = lecture.execute(
             "SELECT c.chunk_id, c.chunk_text FROM bench.corpus_chunks c"
             " WHERE c.corpus_id = %s"
@@ -256,6 +448,10 @@ def encoder_corpus(
         if not a_faire:
             ecriture.rollback()
             bilan |= {"encodage_id": existante[0] if existante else None}
+            if parent is not None:
+                return bilan | _cloture_derivee(
+                    ecriture, table, existante, bilan, parent
+                )
             return bilan | _cloture(ecriture, table, existante, bilan)
 
         if existante is None:
@@ -280,6 +476,14 @@ def encoder_corpus(
                     lot,
                 ),
             ).fetchone()[0]
+            if parent is not None:
+                # Le parent, dans la transaction de l'inscription : la ligne n'existe
+                # jamais sans lui.
+                ecriture.execute(
+                    "UPDATE bench.encodages SET encodage_parent_id = %s"
+                    " WHERE encodage_id = %s",
+                    (parent.encodage_id, encodage_id),
+                )
             bilan["encodage_cree"] = True
         else:
             encodage_id = existante[0]
@@ -294,7 +498,26 @@ def encoder_corpus(
         ecriture.commit()
         bilan["encodage_id"] = encodage_id
 
+        if parent is not None:
+            debut_reprise = time.monotonic()
+            repris = reprendre(
+                lecture,
+                ecriture,
+                table=table,
+                modele=instance.model_id,
+                corpus_id=corpus_id,
+                encodage_id=encodage_id,
+                parent=parent,
+                lot=lot,
+                validation=validation,
+                surveillance=surveillance,
+                bilan=bilan,
+            )
+            bilan["duree_reprise_s"] = round(time.monotonic() - debut_reprise, 1)
+            a_faire = [(c, t) for c, t in a_faire if c not in repris]
+
         debut = time.monotonic()
+        avant_encodage = bilan["vecteurs_ecrits"]
         lots = [a_faire[i : i + lot] for i in range(0, len(a_faire), lot)]
         for numero, paquet in enumerate(lots, start=1):
             if surveillance is not None and surveillance.swap_continu:
@@ -317,11 +540,15 @@ def encoder_corpus(
             if numero % validation == 0:
                 ecriture.commit()
         ecriture.commit()
+        encodes = bilan["vecteurs_ecrits"] - avant_encodage
         bilan["duree_encodage_s"] = round(time.monotonic() - debut, 1)
         bilan["debit_fragments_s"] = round(
-            bilan["vecteurs_ecrits"] / max(bilan["duree_encodage_s"], 1e-9), 1
+            encodes / max(bilan["duree_encodage_s"], 1e-9), 1
         )
         existante = ligne_encodage(ecriture, instance, service, corpus_id)
+        if parent is not None:
+            bilan["vecteurs_encodes"] = encodes
+            return bilan | _cloture_derivee(ecriture, table, existante, bilan, parent)
         return bilan | _cloture(ecriture, table, existante, bilan)
     finally:
         lecture.close()
@@ -352,6 +579,67 @@ def _cloture(cx, table: str, ligne: tuple | None, bilan: dict) -> dict:
     return {"termine": complet, "vecteurs_de_l_encodage": compte}
 
 
+def _cloture_derivee(
+    cx, table: str, ligne: tuple | None, bilan: dict, parent: Parent
+) -> dict:
+    """La clôture d'un encodage dérivé. Complet, d'abord le CONTRÔLE, à chaque
+    passage : chaque fragment qui a un correspondant chez le parent porte un vecteur
+    égal, octet pour octet, à celui du parent — sinon refus, sans clore. Puis
+    `termine_le`, `nb_fragments` et `nb_vecteurs_repris`, seulement s'ils changent."""
+    if ligne is None:
+        return {"termine": False}
+    encodage_id, termine_le, nb_fragments, _ = ligne
+    compte = cx.execute(
+        f"SELECT count(*) FROM {table} WHERE encodage_id = %s",  # nosec B608
+        (encodage_id,),
+    ).fetchone()[0]
+    if compte != bilan["fragments_corpus"]:
+        cx.rollback()
+        return {"termine": False, "vecteurs_de_l_encodage": compte}
+    repris, ecarts = cx.execute(
+        "SELECT count(*), count(*) FILTER (WHERE"
+        " public.vector_send(v.embedding) IS DISTINCT FROM"
+        " public.vector_send(p.embedding))"
+        " FROM bench.corpus_chunks c"
+        " JOIN bench.corpus_chunks pc ON pc.corpus_id = %(corpus_parent)s"
+        "  AND pc.doc_key = c.doc_key AND pc.chunk_index = c.chunk_index"
+        + CORRESPONDANT
+        + f" JOIN {table} p ON p.encodage_id = %(parent)s"  # nosec B608
+        "  AND p.chunk_id = pc.chunk_id"
+        f" JOIN {table} v ON v.encodage_id = %(encodage)s"  # nosec B608
+        "  AND v.chunk_id = c.chunk_id"
+        " WHERE c.corpus_id = %(corpus)s",
+        {
+            "corpus_parent": parent.corpus_id,
+            "parent": parent.encodage_id,
+            "corpus": bilan["corpus_id"],
+            "encodage": encodage_id,
+        },
+    ).fetchone()
+    if ecarts:
+        cx.rollback()
+        raise EncodageRefuse(
+            f"{ecarts} vecteurs repris diffèrent, octet pour octet, de ceux de "
+            f"l'encodage parent {parent.encodage_id} : clôture refusée"
+        )
+    inscrit = cx.execute(
+        "SELECT nb_vecteurs_repris FROM bench.encodages WHERE encodage_id = %s",
+        (encodage_id,),
+    ).fetchone()[0]
+    if termine_le is None or nb_fragments != compte or inscrit != repris:
+        cx.execute(
+            "UPDATE bench.encodages SET termine_le = now(),"
+            " nb_fragments = %(fragments)s,"
+            " nb_vecteurs_repris = %(repris)s WHERE encodage_id = %(encodage)s",
+            {"fragments": compte, "repris": repris, "encodage": encodage_id},
+        )
+        cx.commit()
+        bilan["encodage_mis_a_jour"] = True
+    else:
+        cx.rollback()
+    return {"termine": True, "vecteurs_de_l_encodage": compte}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("instance", choices=INSTANCES)
@@ -359,6 +647,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sortie", type=Path, required=True)
     parser.add_argument("--lot", type=int, default=None)
     parser.add_argument("--validation", type=int, default=32)
+    parser.add_argument(
+        "--parent",
+        type=int,
+        default=None,
+        help="encodage parent : reprendre ses vecteurs (encodage dérivé)",
+    )
     args = parser.parse_args(argv)
 
     dsn = os.environ.get("DATABASE_URL")
@@ -380,6 +674,7 @@ def main(argv: list[str] | None = None) -> int:
             taille_lot=args.lot,
             validation=args.validation,
             surveillance=surveillance,
+            encodage_parent=args.parent,
         )
     except ArretSwap as exc:
         bilan, code = {"arret": str(exc)}, 3
