@@ -73,6 +73,7 @@ uv run --extra dev pytest tests/         # suite sur base jetable (Docker)
 | `028_recherche_normalisation.sql` | **la normalisation de la recherche du catalogue** (E4, lot 2b) : l'extension `unaccent` (et `pg_trgm`, déjà là), la fonction `manga.normaliser(text)` — `lower(public.unaccent('public.unaccent'::regdictionary, …))`, `IMMUTABLE` parce que le dictionnaire est nommé et qualifié —, quatre index GIN de trigrammes sur ses valeurs (titre, autres titres, scénariste, dessinateur) ; aucune colonne, aucune donnée, aucun droit ; l'API data (02) la détecte et garde la table du lot 2a en repli |
 | `029_quota_comptes.sql` | **le compteur de questions par compte et par jour** (E4, lot 2b) : `application.questions_jour` (compte, jour civil UTC, nombre), le quota des comptes clients du conseiller ; aucun texte ; part avec le compte (`ON DELETE CASCADE`) ; `app_rw` : `SELECT`, `INSERT`, `UPDATE`, pas de `DELETE` |
 | `030_vue_critiques_publiees.sql` | **la vue des critiques publiées des libraires** (corpus v3, spec 01) : `application.v_critiques_publiees` — l'identifiant, `series_id`, le libellé du tome, le texte, la note, le label, les deux dates et le nom affiché du libraire, pour les seules critiques au statut `publiee` ; ni identifiant de compte, ni pseudo, ni empreinte de mot de passe. La seule porte par laquelle la construction du corpus (module 05, `corpus.construire_version`) lit le schéma `application` ; **aucun droit accordé** (élévation déclarée en tête, non `security_invoker`, comme `024`) ; **en attente** jusqu'à la mise en production du corpus v3 |
+| `031_encodages_derives.sql` | **le parent d'un encodage et ses vecteurs repris** (corpus v3, spec 02) : deux colonnes nullables sur `bench.encodages`, `encodage_parent_id` (clé `(encodage_parent_id, modele)` vers `(encodage_id, modele)` : le parent existe et encode avec le même modèle) et `nb_vecteurs_repris` (≥ 0, au plus `nb_fragments`) ; le nombre est présent si, et seulement si, l'encodage a un parent et est terminé. Écrites par l'encodage dérivé du module 09 (`--parent`) ; ni table, ni vue, ni donnée, ni droit, ni élévation ; **en attente** jusqu'à la mise en production du corpus v3 |
 
 ## `000` — la frontière héritage / versionné
 
@@ -126,10 +127,11 @@ l'admet, et refuserait toute autre migration absente (cf. `CONTRIBUTING.md`, « 
 d'`apimanga` »). Entre deux lots, la liste est vide : **0 migration en attente** depuis
 le 2026-11-11.
 
-Depuis le 2026-12-09, **`030` est en attente** (corpus v3, spec 01) : écrite et testée
-sur les bases jetables du harnais, elle n'est appliquée ni à `apimanga`, ni à
-`apimanga_preprod`, ni au serveur, et le reste jusqu'à la spec de mise en production du
-corpus v3.
+Depuis le 2026-12-09, **`030` est en attente** (corpus v3, spec 01), et **`031`** depuis le
+2026-12-10 (corpus v3, spec 02) : écrites et testées sur les bases jetables du harnais,
+elles ne sont appliquées ni à `apimanga`, ni à `apimanga_preprod`, ni au serveur, et le
+restent jusqu'à la spec de mise en production du corpus v3. **32 migrations** au dépôt
+(`000` à `031`), dont deux en attente.
 
 Depuis `021`, `bench` porte deux corpus clos, `v1` et `v2`, et trois encodages
 (1 et 2 sur le v1, 3 sur le v2). Le journal des promotions a deux lignes : la reprise
@@ -164,6 +166,17 @@ Depuis `020`, le contrôle compare aussi la **liste des extensions et leurs
 versions** (`pg_extension`) : elles vivent dans `public` ou `pg_catalog`, hors des
 schémas que lit `pg_dump -n`. Jusque-là, une base reconstruite **sans** `vector`
 passait le diff, alors qu'`apimanga` la portait.
+
+**Les migrations en attente ne sont pas rejouées** (depuis le 2026-12-10). `apimanga`
+ne les porte pas, volontairement. Le script lit la même liste que l'état d'`apimanga`
+(`verification/migrations_en_attente.tsv`), par le même moyen
+(`verification/migrations_en_attente.py`, chargé par `CONTROLE_ATTENTES`). Il rejoue
+jusqu'à la dernière migration qui n'est pas en attente et l'affiche : `rejeu jusqu'à
+029 ; en attente en production, non rejouées : 030, 031`. Les attentes doivent former la
+fin de la liste du dépôt, sinon le script refuse avant toute base jetable. Une migration
+absente de la référence **sans** être listée est rejouée, et le diff la montre.
+`tests/test_fidelite.py` (3 tests) joue le vrai script contre une base de référence
+jetable, jamais `apimanga`.
 
 ## Règles
 
@@ -508,7 +521,7 @@ paraisse, saisies différentes sans trace, rôle existant intact.
 
 ## Tests
 
-`uv run --extra dev pytest tests/` — 473 tests (2026-11-08). Le harnais lance un
+`uv run --extra dev pytest tests/` — 517 tests (2026-12-10). Le harnais lance un
 PostgreSQL **jetable** en conteneur — `pgvector/pgvector:0.6.0-pg16`, épinglée par
 digest (PostgreSQL 16 et pgvector 0.6.0, la version d'`apimanga`) : depuis `020`,
 la chaîne crée l'extension `vector`, que `postgres:16-alpine` n'embarque pas. La
@@ -547,6 +560,41 @@ fragment vectorisé ne se supprime ni directement ni par la cascade
 paramètres, même encodage. Vérifié par mutation, 4/4 : CHECK de norme retiré,
 `ON DELETE CASCADE` ajouté, clé composite réduite à `encodage_id`, contrainte
 d'image retirée — chaque fois, au moins un test vire au rouge.
+
+## Notes sur `031` — l'encodage dérivé
+
+Une version du corpus recopie les fragments de sa parente (module 05,
+`corpus.construire_version`). Son encodage **reprend** les vecteurs de l'encodage
+parent pour les fragments inchangés, et n'encode que les autres (module 09, `--parent`).
+La ligne de `bench.encodages` décrit ce qui a encodé les ajouts. Deux colonnes disent
+le reste :
+
+- `encodage_parent_id` : l'encodage dont les vecteurs ont été repris. La clé
+  `encodages_parent_fkey`, `(encodage_parent_id, modele)` vers `(encodage_id, modele)`
+  (la cible `encodages_id_modele_key` de `020`), impose un parent existant, du même
+  modèle ;
+- `nb_vecteurs_repris` : combien, posé à la clôture avec `nb_fragments`, jamais négatif
+  (`encodages_nb_vecteurs_repris_check`), au plus `nb_fragments`
+  (`encodages_repris_check`).
+
+**La règle, tenue par la base** (`encodages_derive_check`) : le nombre repris est
+présent si, et seulement si, l'encodage a un parent **et** est terminé. Un encodage
+ordinaire a les deux colonnes nulles. Un dérivé en cours a son parent, sans nombre :
+c'est ce qui permet à l'encodeur de refuser une relance qui changerait de parent.
+Terminé, il porte les deux. Les autres conditions d'un parent (terminé, même révision,
+dimension, précision et préfixes, autre corpus) sont celles de l'encodeur, vérifiées
+avant toute écriture.
+
+Les lignes existantes ont les deux colonnes nulles et restent valides ; `modele_ro`
+(`023`), qui lit la table entière, lit aussi les deux colonnes. L'encodeur ordinaire
+n'y touche pas : il passe aussi sur une base qui n'a pas la `031` (la préproduction,
+copie de la production, tant que la `031` attend).
+
+`tests/test_encodages_derives.py` (13 tests) couvre `031` : forme du fichier (ni droit,
+ni élévation, en attente), base vide, colonnes et commentaires, lignes existantes
+validées, les trois refus de la règle (un nombre sans parent, un dérivé terminé sans
+nombre, un nombre avant la clôture), un dérivé en cours puis clos, la borne, le nombre
+négatif, un parent inexistant, un parent d'un autre modèle. Vérifié par mutation, 5/5.
 
 ## Notes sur `021` — plusieurs corpus, plusieurs encodages, un encodage en service
 

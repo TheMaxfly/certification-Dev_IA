@@ -21,7 +21,7 @@ client de ce module, qui applique les préfixes.
 4. [Dépendances et interconnexions](#4-dépendances-et-interconnexions)
 5. [Données impliquées](#5-données-impliquées)
 6. [Monitorage : adresse des métriques et compteurs](#6-monitorage)
-7. [Référence : configuration, encodage du corpus, constats sur la version 1.9.4](#7-référence)
+7. [Référence : configuration, encodage du corpus (encodage dérivé compris), constats sur la version 1.9.4](#7-référence)
 
 ## 1. Gestion des accès
 
@@ -142,7 +142,7 @@ et l'épingler par digest.
 
 | Contrôle | Commande | Résultat attendu |
 |---|---|---|
-| Tests du module (80) | `uv run --extra dev pytest` | tous verts ; une base PostgreSQL + pgvector **jetable** est lancée par Docker ; le test d'équivalence contre le service réel saute sans instance (plafond de sautés : 1 ; `make verify-poste` le joue) |
+| Tests du module (138) | `uv run --extra dev pytest` | tous verts ; une base PostgreSQL + pgvector **jetable** est lancée par Docker ; le test d'équivalence contre le service réel saute sans instance (plafond de sautés : 1 ; `make verify-poste` le joue) |
 | Test de l'instance BGE-M3 réelle (manuel) | `uv run --extra dev pytest -m manuel`, instance levée (`docker compose --profile bge-m3 up -d`) | vert : trois fragments encodés de bout en bout ; ni joué ni compté par `make verify`, qui ne lance pas BGE-M3 |
 | Mémoire avant lancement | `uv run python -m service_embedding.controles etat` | code 0 et `"seuils_non_tenus": []` |
 | Contrôle d'une instance lancée | `uv run python -m service_embedding.controles instance bge-m3 --sortie mesures/controles_bge-m3.json` (avec `DATABASE_URL`) | voir le tableau suivant |
@@ -337,6 +337,53 @@ annonce. L'encodeur refuse de démarrer si les deux diffèrent.
 - **Refus** avant toute écriture : image non épinglée par digest, table qui porte
   déjà, pour ce corpus, les vecteurs d'un autre encodage, corpus modifié après un
   encodage terminé.
+
+**Encodage dérivé : une version depuis l'encodage de sa parente** (`--parent`,
+migration 031). Une version du corpus recopie les fragments de sa parente et en
+ajoute quelques-uns (module 05, `corpus.construire_version`). Avec `--parent`,
+l'encodeur reprend les vecteurs de l'encodage parent pour les fragments inchangés, et
+n'envoie au service que les autres :
+
+```bash
+uv run python -m service_embedding.encodage embeddinggemma --corpus <version> \
+    --parent <encodage_id du parent> --sortie mesures/encodage_<version>.json
+```
+
+- **La reprise se fait par le contenu, jamais par la position.** Un fragment reprend
+  le vecteur d'un fragment du corpus du parent si, et seulement si, les deux ont la
+  même clé de document, le même rang, le même condensé et le même texte. Un condensé
+  nul ne correspond à rien. Un fragment sans correspondant est encodé.
+- **À l'identique.** Le vecteur repris n'est ni recalculé, ni renormalisé, ni
+  arrondi. Il passe par la même porte que les vecteurs encodés : `ecrire_vecteurs`.
+  À chaque passage, la clôture contrôle que chaque fragment repris porte un vecteur
+  égal **octet pour octet** à celui du parent. Le contrôle compare les octets parce
+  que l'égalité de pgvector tient `-0` et `0` pour égaux. Un écart refuse la clôture.
+- **Conditions du parent**, vérifiées avant toute écriture ; chacune est nommée dans
+  son refus. Le parent est connu et terminé. Il a le modèle, la révision, la
+  dimension, la précision et les préfixes que sert l'instance. Il ne porte pas sur le
+  corpus qu'on encode. L'outil, sa version et l'image **peuvent différer** (vecteurs
+  repris de la carte, ajouts encodés sur processeur, par exemple) : le bilan le dit
+  dans `ecarts_au_parent`.
+- **Le registre** : la ligne de `bench.encodages` décrit ce qui a encodé les ajouts.
+  Ses champs d'outil et d'image sont ceux de l'instance en marche. Deux colonnes
+  disent le reste : `encodage_parent_id`, posé dès l'inscription, et
+  `nb_vecteurs_repris`, posé à la clôture avec `nb_fragments`. La base garantit que
+  le nombre repris est présent si, et seulement si, l'encodage a un parent et est
+  terminé. Elle garantit aussi que le parent encode avec le même modèle.
+- **L'ordre et la reprise après interruption** : inscription avec le parent, reprise,
+  encodage des restants, clôture. Une interruption, même pendant la reprise (swap
+  continu), se reprend par la même commande : rien n'est repris ni encodé deux fois.
+  Un rejeu complet n'écrit rien. La parenté ne change pas : relancer un dérivé sans
+  son parent ou avec un autre, ou nommer un parent pour un encodage inscrit
+  ordinaire, est refusé.
+- **Le bilan** garde ses champs. `vecteurs_ecrits` compte tous les vecteurs écrits par
+  le passage, repris et encodés : l'égalité que lit la chaîne (module 14) tient. Il
+  gagne `encodage_parent_id`, `vecteurs_repris`, `vecteurs_encodes`,
+  `ecarts_au_parent` et `duree_reprise_s`. La durée et le débit d'encodage portent
+  sur les encodés.
+- **Sans `--parent`, rien ne change** : même bilan, clé par clé, mêmes écritures.
+  L'encodeur ordinaire ne touche pas aux colonnes de la 031 et passe sur une base qui
+  ne l'a pas. Un encodage dérivé, lui, exige la 031.
 
 ### 7.3 Constats sur la version 1.9.4
 

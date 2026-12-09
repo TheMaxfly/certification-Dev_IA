@@ -445,7 +445,9 @@ défaut à `corpus_id`, pour que le chargeur du corpus v1 et les tests antérieu
    document (`bench.corpus_docs`), d'un fragment (`bench.corpus_chunks`) ou d'un
    vecteur (`bench.vecteurs_*`) passe par elle : ajouts, modifications et
    suppressions. Aujourd'hui : `corpus.ecriture.ecrire_corpus` (module 05) et
-   `service_embedding.encodage.ecrire_vecteurs` (module 09).
+   `service_embedding.encodage.ecrire_vecteurs` (module 09). Un vecteur repris d'un
+   encodage parent (encodage dérivé, `--parent`) passe par la même porte qu'un
+   vecteur encodé.
 2. **Le corpus y est un argument nommé, obligatoire, sans valeur par défaut** :
    `corpus_id=…`. Toute inscription d'un encodage (`bench.encodages`) nomme aussi
    son corpus.
