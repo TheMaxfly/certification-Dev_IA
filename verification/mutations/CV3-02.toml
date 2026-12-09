@@ -1,0 +1,7 @@
+id = "CV3-02"
+origine = "Corpus v3, spec 01, bloc B (2026-12-09) — 030 : la vue ne rend du compte que le nom affiché, jamais le pseudonyme de connexion"
+fichier = "database/migrations/030_vue_critiques_publiees.sql"
+avant = '''       k.nom_affiche'''
+apres = '''       k.nom_affiche, k.pseudo'''
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_vue_critiques_publiees.py", "-k", "colonnes_de_la_vue_exactement"]

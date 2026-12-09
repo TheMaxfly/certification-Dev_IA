@@ -1,0 +1,7 @@
+id = "CV3-01"
+origine = "Corpus v3, spec 01, bloc B (2026-12-09) — 030 : la vue ne rend que les critiques publiées ; une critique retirée n'en sort pas"
+fichier = "database/migrations/030_vue_critiques_publiees.sql"
+avant = '''WHERE c.statut = 'publiee';'''
+apres = '''WHERE c.statut IN ('publiee', 'retiree');'''
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_vue_critiques_publiees.py", "-k", "ne_rend_que_les_critiques_publiees"]
