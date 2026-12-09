@@ -72,6 +72,7 @@ uv run --extra dev pytest tests/         # suite sur base jetable (Docker)
 | `027_schema_application.sql` | **le schéma `application`** (E4) : les six tables de l'application du libraire — `comptes`, `critiques`, `journal_actions`, `listes`, `couts_jour`, `reglages` —, toutes en une migration ; le rôle de groupe `app_rw`, qui écrit là et n'a **rien** ailleurs, pas même en lecture ; journal en ajout seul et critiques sans suppression, **par les droits** ; aucune clé étrangère vers le catalogue (cf. « L'écriture de l'application ») |
 | `028_recherche_normalisation.sql` | **la normalisation de la recherche du catalogue** (E4, lot 2b) : l'extension `unaccent` (et `pg_trgm`, déjà là), la fonction `manga.normaliser(text)` — `lower(public.unaccent('public.unaccent'::regdictionary, …))`, `IMMUTABLE` parce que le dictionnaire est nommé et qualifié —, quatre index GIN de trigrammes sur ses valeurs (titre, autres titres, scénariste, dessinateur) ; aucune colonne, aucune donnée, aucun droit ; l'API data (02) la détecte et garde la table du lot 2a en repli |
 | `029_quota_comptes.sql` | **le compteur de questions par compte et par jour** (E4, lot 2b) : `application.questions_jour` (compte, jour civil UTC, nombre), le quota des comptes clients du conseiller ; aucun texte ; part avec le compte (`ON DELETE CASCADE`) ; `app_rw` : `SELECT`, `INSERT`, `UPDATE`, pas de `DELETE` |
+| `030_vue_critiques_publiees.sql` | **la vue des critiques publiées des libraires** (corpus v3, spec 01) : `application.v_critiques_publiees` — l'identifiant, `series_id`, le libellé du tome, le texte, la note, le label, les deux dates et le nom affiché du libraire, pour les seules critiques au statut `publiee` ; ni identifiant de compte, ni pseudo, ni empreinte de mot de passe. La seule porte par laquelle la construction du corpus (module 05, `corpus.construire_version`) lit le schéma `application` ; **aucun droit accordé** (élévation déclarée en tête, non `security_invoker`, comme `024`) ; **en attente** jusqu'à la mise en production du corpus v3 |
 
 ## `000` — la frontière héritage / versionné
 
@@ -124,6 +125,11 @@ lot et pas encore appliquée à la production se **déclare en attente** dans
 l'admet, et refuserait toute autre migration absente (cf. `CONTRIBUTING.md`, « L'état
 d'`apimanga` »). Entre deux lots, la liste est vide : **0 migration en attente** depuis
 le 2026-11-11.
+
+Depuis le 2026-12-09, **`030` est en attente** (corpus v3, spec 01) : écrite et testée
+sur les bases jetables du harnais, elle n'est appliquée ni à `apimanga`, ni à
+`apimanga_preprod`, ni au serveur, et le reste jusqu'à la spec de mise en production du
+corpus v3.
 
 Depuis `021`, `bench` porte deux corpus clos, `v1` et `v2`, et trois encodages
 (1 et 2 sur le v1, 3 sur le v2). Le journal des promotions a deux lignes : la reprise
@@ -421,6 +427,13 @@ listes, journal des actions, coûts du modèle de langage, réglages — dans un
 | séquences des colonnes d'identité | **rien** : l'insertion n'en demande aucun droit (éprouvé) |
 | `manga`, `bench`, `staging`, `public` | **rien**, pas même en lecture : aucune table, aucune colonne, aucune séquence (restent, comme pour tout rôle, ce que `PUBLIC` a par défaut : l'usage du schéma `public` et `TEMP` sur la base) |
 | objets créés plus tard | **rien** — aucun `ALTER DEFAULT PRIVILEGES` |
+
+**La vue `application.v_critiques_publiees` (`030`)** n'accorde rien : propriétaire
+`postgres`, liste de droits vide. `app_rw` lit les tables, **pas la vue** (refus `42501`) ;
+seuls la lisent le superutilisateur et le rôle prédéfini `pg_read_all_data`, qui lit déjà
+les deux tables qu'elle joint. `tests/test_vue_critiques_publiees.py` le prouve (droits de
+la base identiques de `029` à `030`, aucun rôle ne gagne une lecture), avec le filtre des
+critiques publiées et les colonnes exactement.
 
 `application.reglages` : une ligne par réglage que l'administrateur change, sa clé dans une
 liste fermée du code de l'application. E4, lot 5 : **`profil_actif`** — le nom du profil IA

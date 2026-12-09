@@ -136,6 +136,63 @@ uv run python -m corpus.construire_v2           # construit, contrôle, clôt le
   **v2** : un chiffre d'atteignabilité doit dire son corpus (v1 : 8 718 séries sur
   14 670 ; v2 : 11 155).
 
+**Construire une version depuis sa parente** (`corpus.construire_version`) : la
+commande est générale, la configuration nomme la version, son parent, sa règle (inscrite
+dans `bench.corpus.regle`) et la forme de l'en-tête des critiques de libraires.
+L'option `--config` est obligatoire : aucune version par défaut. `--donnees` désigne
+un autre dossier de listes des pseudonymes (défaut : `database/donnees`).
+
+```bash
+uv run python -m corpus.construire_version --config config/corpus_v3.toml --dry-run
+uv run python -m corpus.construire_version --config config/corpus_v3.toml
+```
+
+- **La version** : les documents du parent dont la source n'est pas
+  `critique_libraire`, et leurs fragments, recopiés en base tels quels (mêmes clés,
+  mêmes textes, mêmes bornes, mêmes condensés ; ni relus depuis les fichiers bruts, ni
+  redécoupés), plus un document `critique_libraire:<id>` par critique de libraire
+  **publiée**. Le parent doit être clos et découpé par `config/decoupage_phrases.toml`,
+  comme le seront les nouveaux documents. Une version suivante a pour parent celle qui
+  la précède, sans nouveau code : son propre fichier de configuration.
+- **Le document `critique_libraire`** : l'en-tête, un saut de ligne, puis le texte de
+  la critique, **inchangé**. L'en-tête, sur une ligne (forme dans
+  `config/corpus_v3.toml`) :
+  `Critique de libraire <nom affiché> — Manga <titre>[ <tome>] — note <note>/10[ — <label>]`.
+  Le tome et le label n'y paraissent que s'ils existent ; le label est son code, où
+  chaque tiret bas devient une espace (`coup_de_coeur` : « coup de coeur »).
+  Métadonnées : l'identifiant de la critique, `series_id`, le titre, `libraire` (le nom
+  affiché), la note, le label, le tome, les dates de publication et de modification (en
+  UTC), la longueur du texte. Une critique dont la série est absente du catalogue (ou
+  n'y a pas de titre) arrête la construction.
+- **Une critique retirée ou modifiée** : les `critique_libraire` du parent ne sont pas
+  héritées, elles sont relues dans la vue — une critique retirée sort, le texte courant
+  d'une critique modifiée entre, **à la version suivante**. Une version construite est
+  close : un rejeu sans écart n'écrit rien ; après une publication, un retrait ou une
+  modification (ou un nom affiché, un titre de série changés), le rejeu est refusé par
+  la base, et la commande dit que ces changements
+  demandent la version suivante.
+- **Les pseudonymes**, contrôlés avant toute écriture, pour le nouveau type (les
+  documents hérités l'ont été à la construction du parent ; l'égalité des nombres et
+  des empreintes héritées, contrôlée en base, prouve qu'ils n'ont pas changé) : dans le
+  texte du libraire, l'en-tête et les métadonnées, une occurrence d'un pseudonyme de
+  membre n'est admise que si le couple (document, empreinte) figure aux homonymes
+  admis ; une entrée `critique_libraire:` qui ne correspond plus à rien est une erreur.
+  **La liste blanche** : le nom affiché du libraire qui signe le document, pour ce
+  document seul et à l'endroit de sa signature (l'en-tête et le champ `libraire`) ; le
+  bilan compte ces signatures. Messages et rapport : des nombres, des identifiants et
+  des empreintes — ni texte de critique, ni nom de libraire.
+- **La liste des homonymes admis** (`database/donnees/corpus_homonymes_admis.csv`)
+  porte trois familles d'entrées : `ms_review:` et `kitsu:` (v1 et v2),
+  `critique_libraire:` (versions construites par `corpus.construire_version`). **Chaque
+  constructeur ne vérifie que les siennes.**
+- **Élévation déclarée** : le module 05 lit le schéma `application` — les critiques
+  des libraires — par la seule vue `application.v_critiques_publiees` (migration
+  `030`), sous le rôle qui construit ; aucun droit n'est accordé à un rôle.
+- La même porte d'écriture (`ecrire_corpus`, la version nommée) ; contrôles en base
+  avant validation (sources, rattachement des critiques, une critique par publication,
+  héritage égal au parent, parent inchangé, fragments) ; rapport
+  `data/rapports/corpus_<version>_<dryrun|execution>_<horodatage>.md`, hors dépôt.
+
 ### Jeu d'évaluation (bloc 2)
 
 Le jeu s'écrit à la main dans `database/donnees/jeu_evaluation/v1/` (mode
