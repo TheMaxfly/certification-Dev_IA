@@ -9,7 +9,12 @@ document rattaché à elle :
   - une critique (`ms_review`), par son `series_id` ;
   - un résumé de série (`ms_synopsis`, depuis le corpus v2), par son `series_id` ;
   - un synopsis Kitsu (`kitsu_synopsis`), dont le `kitsu_id` est rattaché à la
-    série par le moyeu d'identité (`manga.work_identity`) — la cascade.
+    série par le moyeu d'identité (`manga.work_identity`) — la cascade ;
+  - une critique de libraire (`critique_libraire`, depuis le corpus v3), par le
+    `series_id` de son document, comme une critique collectée.
+
+Une source qu'aucune de ces quatre branches ne nomme n'est rattachée à rien : la
+mesure s'arrête alors sur « fragment sans entité » (module 10), et c'est voulu.
 
 Le fragment, et non le document : c'est sur les fragments que la récupération
 opère. Un document sans fragment (plancher de 50 caractères du banc de
@@ -41,9 +46,10 @@ import typer
 #: LA définition, au grain fragment : une ligne par fragment de
 #: `bench.corpus_chunks`, avec la source de son document et ce à quoi il est
 #: rattaché —
-#:   - `series_id` : pour une critique, la série de son `series_id` ; pour un
-#:     synopsis Kitsu, la série que le moyeu rattache à son `kitsu_id`, s'il y en
-#:     a une (sinon NULL) ;
+#:   - `series_id` : pour une critique, un résumé de série ou une critique de
+#:     libraire, la série de son `series_id` ; pour un synopsis Kitsu, la série
+#:     que le moyeu rattache à son `kitsu_id`, s'il y en a une (sinon NULL) ; pour
+#:     une source inconnue, NULL — la mesure refuse alors le fragment ;
 #:   - `kitsu_id` : celui du synopsis, rattaché ou non (NULL pour une critique).
 #: Le moyeu porte `kitsu_id` et `series_id` UNIQUES : un synopsis est rattaché à
 #: une série au plus, et un fragment n'a qu'une ligne. L'ENTITÉ d'un fragment est
@@ -57,6 +63,7 @@ SELECT k.chunk_id,
          WHEN 'ms_review'      THEN d.series_id
          WHEN 'ms_synopsis'    THEN d.series_id
          WHEN 'kitsu_synopsis' THEN w.series_id::bigint
+         WHEN 'critique_libraire' THEN d.series_id
        END AS series_id,
        CASE d.source WHEN 'kitsu_synopsis' THEN d.kitsu_id END AS kitsu_id
 FROM bench.corpus_chunks k
@@ -75,14 +82,18 @@ FROM ({SQL_RATTACHEMENT}) AS r
 WHERE r.series_id IS NOT NULL
 """
 
-#: Décomposition de l'atteignabilité par source : `c` et `k` viennent du
-#: rattachement ; seul `au_niveau_document` (sans exiger de fragment) lit les
+#: Décomposition de l'atteignabilité par source : `c`, `k`, `s` et `l` viennent
+#: du rattachement ; seul `au_niveau_document` (sans exiger de fragment) lit les
 #: documents, puisque c'est précisément ce que le rattachement ne voit pas.
+#: Les critiques de libraires (`l`, corpus v3) sont comptées à part, et entrent
+#: dans l'union et dans le compte au niveau document : sur un corpus qui n'en
+#: porte pas, tous les autres nombres sont ceux d'avant (décision du 2026-12-10).
 SQL_DECOMPOSITION = f"""
 WITH r AS ({SQL_RATTACHEMENT}),
 critique_doc AS (
   SELECT DISTINCT series_id FROM bench.corpus_docs
-  WHERE corpus_id = %(corpus)s AND source IN ('ms_review', 'ms_synopsis')),
+  WHERE corpus_id = %(corpus)s
+    AND source IN ('ms_review', 'ms_synopsis', 'critique_libraire')),
 kitsu_doc AS (
   SELECT DISTINCT w.series_id::bigint AS series_id
   FROM bench.corpus_docs d
@@ -95,6 +106,8 @@ k AS (SELECT DISTINCT series_id FROM r
       WHERE source = 'kitsu_synopsis' AND series_id IS NOT NULL),
 s AS (SELECT DISTINCT series_id FROM r
       WHERE source = 'ms_synopsis' AND series_id IS NOT NULL),
+l AS (SELECT DISTINCT series_id FROM r
+      WHERE source = 'critique_libraire' AND series_id IS NOT NULL),
 docs AS (SELECT series_id FROM critique_doc UNION SELECT series_id FROM kitsu_doc)
 SELECT
   (SELECT count(*) FROM manga.ms_series_enriched)                 AS catalogue,
@@ -102,8 +115,10 @@ SELECT
   (SELECT count(*) FROM k)                                        AS par_kitsu,
   (SELECT count(*) FROM c JOIN k USING (series_id))               AS les_deux,
   (SELECT count(*) FROM s)                                        AS par_resume,
+  (SELECT count(*) FROM l)                                        AS par_libraire,
   (SELECT count(*) FROM (SELECT series_id FROM c UNION SELECT series_id FROM k
-                         UNION SELECT series_id FROM s) u)        AS atteignables,
+                         UNION SELECT series_id FROM s
+                         UNION SELECT series_id FROM l) u)        AS atteignables,
   (SELECT count(*) FROM docs)                                     AS au_niveau_document
 """
 
@@ -140,19 +155,22 @@ SELECT
 """
 
 #: Le marqueur « atteignable par synopsis anglais seulement » (décision du
-#: 2026-09-30) : aucun texte français à fragment (critique, ou résumé de série
-#: depuis le corpus v2), mais un synopsis Kitsu à fragment
+#: 2026-09-30) : aucun texte français à fragment (critique, résumé de série
+#: depuis le corpus v2, ou critique de libraire depuis le corpus v3), mais un
+#: synopsis Kitsu à fragment
 #: rattaché par la cascade. Comme l'atteignabilité, il dépend du CORPUS mesuré :
 #: CALCULÉ à chaque mesure, JAMAIS écrit dans le jeu. Il partage F3 (et toute
 #: famille) en deux sous-groupes — le lexical français se tait par la langue,
-#: pas par la paraphrase.
+#: pas par la paraphrase. Seuls les contrôles du jeu (`evaluation.controles`) le
+#: lisent, à titre d'information : ni la mesure ni l'API.
 SQL_SYNOPSIS_SEUL = f"""
 WITH r AS ({SQL_RATTACHEMENT})
 SELECT s.series_id
 FROM unnest(%(series)s::bigint[]) AS s(series_id)
 WHERE NOT EXISTS (SELECT 1 FROM r
                   WHERE r.series_id = s.series_id
-                    AND r.source IN ('ms_review', 'ms_synopsis'))
+                    AND r.source IN ('ms_review', 'ms_synopsis',
+                                     'critique_libraire'))
   AND EXISTS (SELECT 1 FROM r
               WHERE r.series_id = s.series_id AND r.source = 'kitsu_synopsis')
 """
@@ -236,7 +254,8 @@ def section(decomposition: dict, defaut: dict) -> str:
             "",
             "**Définition.** Une série du catalogue est atteignable si au moins un "
             "**fragment** du corpus appartient à un document rattaché à elle : une "
-            "critique ou un résumé de série par son `series_id`, ou un synopsis "
+            "critique, un résumé de série ou une critique de libraire par son "
+            "`series_id`, ou un synopsis "
             "Kitsu dont le `kitsu_id` "
             "est rattaché à la série par `manga.work_identity`. La requête exacte :",
             "",
@@ -250,6 +269,8 @@ def section(decomposition: dict, defaut: dict) -> str:
             f"| {n(t['par_kitsu'])} |",
             f"| dont par les deux | {n(t['les_deux'])} |",
             f"| atteintes par un résumé de série (corpus v2) | {n(t['par_resume'])} |",
+            f"| atteintes par une critique de libraire (corpus v3) "
+            f"| {n(t['par_libraire'])} |",
             f"| **atteignables (union)** | **{n(t['atteignables'])} — "
             f"{pct:.1f} %**".replace(".", ",")
             + " |",
