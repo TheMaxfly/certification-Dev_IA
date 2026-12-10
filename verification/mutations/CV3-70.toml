@@ -1,0 +1,7 @@
+id = "CV3-70"
+origine = "Corpus v3, spec 03, bloc G1 (2026-12-10) — le graphe de la vérification perd l'arête du 09 vers le code du 14 : un changement de la chaîne ne vérifie plus le module 09, dont un test l'importe"
+fichier = "verification/dependances.tsv"
+avant = '''09	09_service_embedding/ database/ 14_chaine/src/'''
+apres = '''09	09_service_embedding/ database/'''
+dossier = "."
+commande = ["bash", "verification/tester_perimetre.sh"]

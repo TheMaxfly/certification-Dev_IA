@@ -65,7 +65,7 @@ cas "un fichier du 12"                 "12 statique"                           1
 cas "les métriques du 12"              "12 13 statique"                        12_application/src/application/metriques.py
 cas "le Compose du 12"                 "12 13 15 statique"                     12_application/compose.yaml
 cas "un fichier du 13"                 "13 statique"                           13_monitorage/src/monitorage/x.py
-cas "un fichier du 14"                 "14 statique"                           14_chaine/src/chaine/x.py
+cas "un fichier du 14"                 "09 14 statique"                        14_chaine/src/chaine/x.py
 cas "le Compose des traces"            "13 statique"                           13_monitorage/traces/compose.yaml
 cas "un fichier du 15"                 "13 15 statique"                        15_livraison/src/livraison/x.py
 cas "un fichier de cible du 15"        "13 15 statique"                        15_livraison/cibles/staging.env
