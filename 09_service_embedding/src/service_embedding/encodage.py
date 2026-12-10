@@ -268,6 +268,36 @@ def ecrire_vecteurs(
     return n
 
 
+def retirer_encodage(
+    cx: psycopg.Connection, *, corpus_id: str, encodage_id: int, modele: str
+) -> int:
+    """La sœur de `ecrire_vecteurs`, sous la même règle : le retrait des vecteurs et
+    de la ligne d'un encodage NON TERMINÉ ; rend le nombre de vecteurs retirés.
+
+    Le corpus est NOMMÉ, comme à l'écriture. Appelée par `service_embedding.retrait`,
+    qui vérifie d'abord les quatre conditions (corpus v3, spec 04, P4) ; la ligne
+    d'un encodage terminé n'est jamais retirée, ici non plus : rien ne l'est alors.
+    """
+    retraits = {
+        "BAAI/bge-m3": "DELETE FROM bench.vecteurs_bge_m3"
+        " WHERE encodage_id = %s AND corpus_id = %s",
+        "google/embeddinggemma-300m": "DELETE FROM bench.vecteurs_embeddinggemma"
+        " WHERE encodage_id = %s AND corpus_id = %s",
+    }
+    n = cx.execute(retraits[modele], (encodage_id, corpus_id)).rowcount
+    retiree = cx.execute(
+        "DELETE FROM bench.encodages WHERE encodage_id = %s AND corpus_id = %s"
+        " AND modele = %s AND termine_le IS NULL",
+        (encodage_id, corpus_id, modele),
+    ).rowcount
+    if retiree != 1:
+        raise EncodageRefuse(
+            f"encodage {encodage_id} : aucune ligne non terminée du corpus"
+            f" {corpus_id} à retirer — rien n'est retiré"
+        )
+    return n
+
+
 def corpus_a_encoder(cx: psycopg.Connection, corpus_id: str | None) -> str:
     """Le corpus nommé ; sans nom, le seul corpus de la base — plusieurs : refus."""
     if corpus_id is not None:
