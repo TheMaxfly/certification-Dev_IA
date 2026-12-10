@@ -1,0 +1,7 @@
+id = "CV3-69"
+origine = "Corpus v3, spec 03, bloc E (2026-12-10) — un document rattaché à une entité hors catalogue (synopsis Kitsu sans série) est accepté (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/demonstration.py"
+avant = '''        serie = entite if ents.est_serie[entite] else None'''
+apres = '''        serie = entite'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_demonstration.py", "-k", "test_un_document_sans_fragment_de_serie_est_refuse"]

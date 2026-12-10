@@ -1,0 +1,7 @@
+id = "CV3-50"
+origine = "Corpus v3, spec 03, bloc B (2026-12-10) — le fragment d'une critique de libraire n'est plus rattaché à sa série (05)"
+fichier = "05_nettoyage_agregation_bdd/src/evaluation/atteignabilite.py"
+avant = '''         WHEN 'critique_libraire' THEN d.series_id'''
+apres = '''         WHEN 'critique_libraire_retiree' THEN d.series_id'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_rattachement_libraire.py", "-k", "test_un_fragment_de_libraire_est_rattache_a_la_serie_de_son_document"]

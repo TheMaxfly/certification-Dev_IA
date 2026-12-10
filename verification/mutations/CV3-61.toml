@@ -1,0 +1,7 @@
+id = "CV3-61"
+origine = "Corpus v3, spec 03, bloc D2 (2026-12-10) — un seuil de la règle du v3 changé dans le fichier après son commit (10)"
+fichier = "10_mesures_recherche/config/promotion_corpus_v3.toml"
+avant = '''global_min = 31'''
+apres = '''global_min = 30'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_promotion_v3.py", "-k", "test_la_regle_du_v3_ecrite_avant_la_mesure"]

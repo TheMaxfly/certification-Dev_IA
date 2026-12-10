@@ -179,6 +179,14 @@ def libelle_label(code: str) -> str:
     return code.replace("_", " ")
 
 
+def une_ligne(valeur: str) -> str:
+    """Toute suite de blancs — espaces, tabulations, sauts de ligne, séparateurs de
+    ligne Unicode, espace insécable : ce que `str.split` coupe — devient une espace,
+    et les bords tombent. Dans l'EN-TÊTE seulement (décision P1, 2026-12-10) : le
+    texte de la critique et les métadonnées gardent les valeurs de la base."""
+    return " ".join(valeur.split())
+
+
 def entete(
     c: dict,
     *,
@@ -189,11 +197,13 @@ def entete(
     label: str | None,
 ) -> str:
     """L'en-tête, sur une ligne ; sa forme est dans la configuration. Le tome et le
-    label n'y paraissent que s'ils existent."""
+    label n'y paraissent que s'ils existent. Le nom affiché, le titre et le libellé du
+    tome y passent par `une_ligne` : la base n'y interdit pas un saut de ligne."""
+    libelle = une_ligne(tome) if tome else ""
     return c["entete"].format(
-        libraire=libraire,
-        titre=titre,
-        tome=c["tome"].format(libelle=tome) if tome else "",
+        libraire=une_ligne(libraire),
+        titre=une_ligne(titre),
+        tome=c["tome"].format(libelle=libelle) if libelle else "",
         note=note,
         label=c["label"].format(label=libelle_label(label)) if label else "",
     )

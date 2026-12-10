@@ -1,0 +1,74 @@
+# La règle de promotion du corpus v3 et l'hypothèse écrite avant la mesure — corpus v3,
+# spec 03 (règle décidée par Max le 2026-12-09 ; hypothèse arrêtée le 2026-12-10).
+#
+# Commitée AVANT toute mesure du v3, dans un commit à elle : ce commit et son empreinte
+# font preuve qu'elle précède la mesure. Lue par `mesures_recherche.promotion --regle
+# config/promotion_corpus_v3.toml`, qui rend le verdict de la règle ; le journal des
+# promotions la lit de même (`--regle`). La règle du corpus v2
+# (`promotion_corpus_v2.toml`) reste celle que la commande lit sans désignation.
+#
+# L'HYPOTHÈSE N'EST PAS LE SEUIL. Le verdict ne lit que `global_min` et
+# `reconnaissance_min` ; l'hypothèse dit ce qu'on attend, pas ce qui est exigé. Un
+# global de 30 est dans l'hypothèse (30 à 32) et sous le seuil (31) : refus proposé.
+
+[mesure]
+# La configuration de la mesure 8 (par le sens seul ; meilleur fragment ; classement
+# limité au catalogue), sur un encodage du corpus v3, DÉSIGNÉ explicitement.
+numero = 8
+corpus = "v3"
+experience = "corpus-v3"
+spec = "corpus v3 — passage réel"
+# La référence : la mesure 8 de l'encodage en service (corpus v2, encodage 3).
+reference_run = "a3b7f0e025e4476ea4b60e7d0498876b"
+reference = { global = 31, reconnaissance = 21, proposition = 10 }
+
+[regle]
+# Questions où une série attendue est dans les dix premiers résultats
+# (hit_rate@10), sur les questions de rang.
+metrique = "hit_rate@10"
+# Promotion proposée si global ≥ global_min ET reconnaissance ≥ reconnaissance_min ;
+# refus proposé sinon.
+global_min = 31
+reconnaissance_min = 20
+texte = '''
+## La règle de promotion du corpus v3 — écrite avant la mesure (décidée par Max)
+
+Indicateur : nombre de questions où une série attendue est dans les dix premiers
+résultats (`hit_rate@10`), sur les 59 questions de rang (les 10 questions de refus
+attendent le modèle de langage). Mesure 8 : par le sens seul, meilleur fragment,
+classement limité au catalogue. Référence : la mesure 8 de l'encodage en service
+(run `a3b7f0e0…`, corpus v2, encodage 3) : **31 sur 59** ; reconnaissance **21 sur
+23** ; proposition **10 sur 36**.
+
+| Condition | Verdict |
+|---|---|
+| global ≥ 31 **et** reconnaissance ≥ 20 | **promotion proposée** |
+| global ≤ 30, **ou** reconnaissance ≤ 19 | **refus proposé** : l'application reste sur l'encodage en service |
+
+- Compté **en questions**, jamais en pourcentage.
+- Aucune perte nette n'est tolérée au global ; une question perdue est tolérée en
+  reconnaissance, parce qu'une question seule ne prouve rien.
+- Le contrôle de démonstration (les critiques visées remontent-elles ?) s'ajoute au
+  rapport et ne change pas ce verdict.
+- **La décision reste celle de Max.**
+'''
+
+[hypothese]
+# L'hypothèse, traduite à une question près : ce qui est attendu, pas ce qui est exigé.
+proposition_min = 9
+reconnaissance = [20, 22]
+global = [30, 32]
+texte = '''
+## L'hypothèse — écrite avant la mesure
+
+- Le v3 ajoute quelques documents aux 56 775 du v2 : les nombres attendus sont ceux
+  de la référence, **31, 21 et 10**.
+- Un écart d'une question dans un sens ou dans l'autre est possible, si un fragment de
+  libraire passe devant une série attendue ou la fait monter : proposition **9 au
+  moins**, reconnaissance **20 à 22**, global **30 à 32**.
+- Aucun gain n'est attendu du jeu gelé, qui ne vise aucune critique de libraire : c'est
+  le contrôle de démonstration qui dit si elles remontent.
+- **L'hypothèse n'est pas le seuil** : 30 au global est dans l'hypothèse et sous le
+  seuil de la règle (31) — le verdict serait un refus proposé.
+- Une hypothèse démentie est un résultat : elle s'écrit telle quelle au rapport.
+'''

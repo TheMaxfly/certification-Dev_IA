@@ -1,16 +1,20 @@
-"""La comparaison à la mesure 8 et le verdict de la règle (E3, étape 1, bloc G)."""
+"""La comparaison à la mesure 8 et le verdict de la règle (E3, étape 1, bloc G) ; la
+règle désignée (corpus v3, 2026-12-10)."""
 
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import subprocess
 import uuid
+from pathlib import Path
 
 import psycopg
 import pytest
+import verdict_fige
 
-from mesures_recherche import promotion
+from mesures_recherche import configuration, promotion
 from mesures_recherche.configuration import RACINE_DEPOT
 from mesures_recherche.enregistrement import uri_suivi
 
@@ -266,3 +270,105 @@ def test_aucun_verdict_pour_un_run_sans_commit(comparaison):
         )
     with pytest.raises(promotion.VerdictRefuse, match="sans commit"):
         promotion.comparer(dsn, sans, regle, stockage)
+
+
+# --------------------------------------------------------------------------- #
+#  La règle désignée (corpus v3, 2026-12-10) : sans désignation, celle du v2 et la
+#  sortie d'avant ; un fichier hors de config/ ou non suivi par git, refusé. Les
+#  dépôts git de ces essais sont jetables (`tmp_path`).
+# --------------------------------------------------------------------------- #
+
+#: La règle du v2, à l'octet : son empreinte ne change pas.
+EMPREINTE_V2 = "74dc6a10e1b210648e598aac477c80f308d1799eb44c2b6c90ff7f378dcd81f2"
+FIGEE = Path(__file__).parent / "sorties_figees" / "verdict_sans_regle_designee.json"
+
+
+def depot(tmp_path: Path) -> Path:
+    """Un dépôt git jetable, avec son dossier de configuration."""
+    racine = tmp_path / "depot"
+    (racine / "config").mkdir(parents=True)
+    for args in (
+        ["init", "-q"],
+        ["config", "user.email", "essai@example.invalid"],
+        ["config", "user.name", "essai"],
+    ):
+        subprocess.run(["git", *args], cwd=racine, check=True)
+    return racine
+
+
+def commiter(racine: Path, *chemins: Path) -> None:
+    subprocess.run(["git", "add", *map(str, chemins)], cwd=racine, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "essai"], cwd=racine, check=True)
+
+
+def test_sans_designation_la_regle_du_v2_inchangee():
+    r = promotion.charger_regle()
+    assert promotion.FICHIER.name == "promotion_corpus_v2.toml"
+    assert r["chemin"] == promotion.FICHIER.resolve()
+    assert hashlib.sha256(promotion.FICHIER.read_bytes()).hexdigest() == EMPREINTE_V2
+    assert r["empreinte"] == EMPREINTE_V2
+
+
+def test_sans_designation_la_sortie_d_avant(banc, monkeypatch, tmp_path, capsys):
+    """La commande sans `--regle` rend, à l'octet, ce que rendait le code d'avant
+    la désignation sur le même scénario : sortie standard, fichier écrit, et le
+    message de six refus (`verdict_fige`, sortie figée commitée avec son origine)."""
+    dsn, _, _ = banc
+    produit = verdict_fige.produire(dsn, HEAD, monkeypatch, tmp_path, capsys)
+    figee = verdict_fige.lire_figee(FIGEE)
+    assert produit["sortie_standard"] == figee["sortie_standard"]
+    assert produit["fichier"] == figee["fichier"]
+    assert produit["refus"] == figee["refus"]
+
+
+def test_une_regle_hors_du_dossier_de_configuration_est_refusee(tmp_path):
+    """Hors de `config/` du module : refusée, même suivie par git."""
+    suivie = promotion.FICHIER.parent / ".." / "pyproject.toml"
+    with pytest.raises(promotion.VerdictRefuse, match="hors du dossier"):
+        promotion.charger_regle(suivie)
+    copie = tmp_path / "promotion_corpus_v2.toml"
+    copie.write_bytes(promotion.FICHIER.read_bytes())
+    with pytest.raises(promotion.VerdictRefuse, match="hors du dossier"):
+        promotion.charger_regle(copie)
+
+
+def test_une_regle_non_suivie_par_git_est_refusee(tmp_path, monkeypatch):
+    racine = depot(tmp_path)
+    regle = racine / "config" / "regle.toml"
+    regle.write_bytes(promotion.FICHIER.read_bytes())
+    with pytest.raises(configuration.FichierRefuse, match="non suivi par git"):
+        configuration.exiger_suivi(regle, dossier=racine / "config", racine=racine)
+    # Et par la commande : le dossier de configuration et le dépôt sont ceux-ci.
+    monkeypatch.setattr(configuration, "RACINE_MODULE", racine)
+    monkeypatch.setattr(configuration, "RACINE_DEPOT", racine)
+    with pytest.raises(promotion.VerdictRefuse, match="non suivi par git"):
+        promotion.charger_regle(regle)
+
+
+def test_une_regle_suivie_par_git_est_acceptee(tmp_path, monkeypatch):
+    racine = depot(tmp_path)
+    regle = racine / "config" / "regle.toml"
+    regle.write_bytes(promotion.FICHIER.read_bytes())
+    commiter(racine, regle)
+    assert (
+        configuration.exiger_suivi(regle, dossier=racine / "config", racine=racine)
+        == regle.resolve()
+    )
+    monkeypatch.setattr(configuration, "RACINE_MODULE", racine)
+    monkeypatch.setattr(configuration, "RACINE_DEPOT", racine)
+    lue = promotion.charger_regle(regle)
+    assert (lue["chemin"], lue["empreinte"]) == (regle.resolve(), EMPREINTE_V2)
+
+
+def test_un_fichier_modifie_depuis_son_dernier_commit_refuse_sur_exigence(tmp_path):
+    """`commite` : suivi ne suffit plus, le fichier est celui du dernier commit."""
+    racine = depot(tmp_path)
+    fichier = racine / "config" / "questions.toml"
+    fichier.write_text("a = 1\n", encoding="utf-8")
+    commiter(racine, fichier)
+    garde = {"dossier": racine / "config", "racine": racine}
+    assert configuration.exiger_suivi(fichier, commite=True, **garde)
+    fichier.write_text("a = 2\n", encoding="utf-8")
+    assert configuration.exiger_suivi(fichier, **garde) == fichier.resolve()
+    with pytest.raises(configuration.FichierRefuse, match="modifié depuis"):
+        configuration.exiger_suivi(fichier, commite=True, **garde)

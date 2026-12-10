@@ -10,6 +10,7 @@ trois sources."""
 from __future__ import annotations
 
 import copy
+import json
 import re
 import subprocess
 import sys
@@ -660,3 +661,70 @@ def test_le_v2_accepte_une_entree_critique_libraire(jeu_v2):  # noqa: F811
     assert r["issue"].endswith("ANNULÉ (aucune écriture validée)"), r["issue"]
     assert r["pseudonymes"]["ecarts"] == {}
     assert batir(jeu_v2)["issue"].endswith("VALIDÉ")
+
+
+# --------------------------------------------------------------------------- #
+#  L'en-tête sur une ligne, quels que soient le nom, le titre et le tome (spec 03)
+# --------------------------------------------------------------------------- #
+
+#: Ce que la base n'interdit pas dans un nom affiché, un titre ou un libellé de tome.
+BLANCS = {
+    "saut de ligne": "\n",
+    "retour chariot": "\r\n",
+    "tabulation": "\t",
+    "séparateur de ligne Unicode": " ",
+    "espace insécable": " ",
+    "espaces multiples": "   ",
+}
+
+
+def critique(titre="Serie Un", libraire=ESSAI, tome=None, texte="Un texte factice."):
+    moment = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    return (1, 1, titre, libraire, 7, None, tome, texte, moment, moment)
+
+
+@pytest.mark.parametrize("blanc", BLANCS.values(), ids=BLANCS.keys())
+@pytest.mark.parametrize("champ", ["libraire", "titre", "tome"])
+def test_l_entete_tient_sur_une_ligne(champ, blanc):
+    """Toute suite de blancs devient une espace, et les bords tombent : dans
+    l'en-tête seulement."""
+    valeurs = {"libraire": ESSAI, "titre": "Serie Un", "tome": "Tome 3"}
+    valeurs[champ] = f"{blanc}{valeurs[champ].replace(' ', blanc)}{blanc}"
+    c = charger_config(CONFIG)["critiques_libraires"]
+    (doc,) = construire_version.documents_critiques([critique(**valeurs)], c)
+    attendu = "Critique de libraire Librairie Essai — Manga Serie Un Tome 3 — note 7/10"
+    assert doc["doc_text"].splitlines()[0] == attendu
+    assert doc["doc_text"] == attendu + "\nUn texte factice."
+    assert doc["hors_signature"][0] == attendu.replace("Librairie Essai", "")
+
+
+def test_un_libelle_de_tome_fait_de_blancs_ne_parait_pas():
+    c = charger_config(CONFIG)["critiques_libraires"]
+    (doc,) = construire_version.documents_critiques([critique(tome=" \n\t")], c)
+    assert doc["doc_text"].split("\n", 1)[0] == (
+        "Critique de libraire Librairie Essai — Manga Serie Un — note 7/10"
+    )
+
+
+def test_le_texte_et_les_metadonnees_gardent_les_valeurs_de_la_base():
+    """L'en-tête est normalisé ; le texte de la critique, les métadonnées et les
+    champs du contrôle des pseudonymes gardent les valeurs de la base, à l'octet."""
+    titre = "Serie\nUn "
+    libraire = "Librairie Essai"
+    tome = "\tTome\r\n3 "
+    texte = "  Une lecture agréable, au dessin\tsoigné.\r\n\nLa suite.  \n"
+    c = charger_config(CONFIG)["critiques_libraires"]
+    (doc,) = construire_version.documents_critiques(
+        [critique(titre=titre, libraire=libraire, tome=tome, texte=texte)], c
+    )
+    entete, reste = doc["doc_text"].split("\n", 1)
+    assert entete == (
+        "Critique de libraire Librairie Essai — Manga Serie Un Tome 3 — note 7/10"
+    )
+    assert reste == texte
+    assert reste.encode() == texte.encode()
+    meta = json.loads(doc["metadata_json"])
+    assert (meta["title"], meta["libraire"], meta["tome"]) == (titre, libraire, tome)
+    assert meta["texte_len"] == len(texte)
+    assert (doc["title"], doc["libraire"], doc["texte"]) == (titre, libraire, texte)
+    assert doc["hors_signature"][1] == titre

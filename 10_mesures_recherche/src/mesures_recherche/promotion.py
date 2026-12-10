@@ -1,17 +1,24 @@
 """Comparer une mesure à la mesure 8 et rendre le verdict de la règle — E3, étape 1.
 
     uv run python -m mesures_recherche.promotion --run <run_id> --sortie c.json
+    uv run python -m mesures_recherche.promotion --run <run_id> --sortie c.json \\
+        --regle config/<règle>.toml
 
-La règle de promotion et l'hypothèse de gain sont lues dans
-`config/promotion_corpus_v2.toml`, commitée AVANT la mesure ; la référence est le
-run de la mesure 8 (corpus v1, encodage 2).
+La règle de promotion et l'hypothèse de gain sont lues dans le fichier désigné
+(`--regle`), commité AVANT la mesure ; sans désignation, dans
+`config/promotion_corpus_v2.toml`, dont la référence est le run de la mesure 8
+(corpus v1, encodage 2) — la même règle, la même sortie qu'avant la désignation.
+
+LA RÈGLE DÉSIGNÉE (corpus v3, 2026-12-10) : un fichier sous `config/` du module,
+suivi par git (`configuration.exiger_suivi`) ; sinon refusé, nommé, avant toute
+lecture de la base. Les garde-fous ci-dessous valent pour toute règle.
 
 GARDE-FOUS (décision de Max, 2026-10-10) — sinon, AUCUN verdict :
-  - le run mesuré a sa ligne `bench.eval_runs`, sur le corpus de la règle (v2), avec
-    un encodage ;
+  - le run mesuré a sa ligne `bench.eval_runs`, sur le corpus de la règle, avec un
+    encodage ;
   - cet encodage n'est PAS celui en service (`bench.v_encodage_en_service`) : on ne
     compare pas l'application à elle-même ;
-  - la référence rend bien les nombres de la règle (31, 21, 10) ;
+  - la référence rend bien les nombres de la règle (31, 21, 10 pour le v2) ;
   - la règle lue est celle du commit de la mesure (paramètre `commit` du run) :
     commitée avant la mesure, inchangée depuis — son empreinte est COMPARÉE.
 
@@ -34,7 +41,12 @@ from pathlib import Path
 
 import psycopg
 
-from mesures_recherche.configuration import RACINE_DEPOT, RACINE_MODULE
+from mesures_recherche.configuration import (
+    RACINE_DEPOT,
+    RACINE_MODULE,
+    FichierRefuse,
+    exiger_suivi,
+)
 from mesures_recherche.enregistrement import STOCKAGE, uri_suivi
 
 FICHIER = RACINE_MODULE / "config/promotion_corpus_v2.toml"
@@ -46,6 +58,12 @@ class VerdictRefuse(RuntimeError):
 
 
 def charger_regle(chemin: Path = FICHIER) -> dict:
+    """La règle du fichier désigné, son empreinte et son chemin résolu ; un fichier
+    hors de `config/` ou non suivi par git : `VerdictRefuse`, rien n'est lu."""
+    try:
+        chemin = exiger_suivi(chemin)
+    except FichierRefuse as e:
+        raise VerdictRefuse(f"règle refusée — {e}") from e
     brut = chemin.read_bytes()
     r = tomllib.loads(brut.decode("utf-8"))
     r["empreinte"] = hashlib.sha256(brut).hexdigest()
@@ -248,11 +266,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run", required=True, help="run_id MLflow de la mesure")
     parser.add_argument("--sortie", type=Path, required=True)
+    parser.add_argument(
+        "--regle",
+        type=Path,
+        default=FICHIER,
+        help="fichier de la règle, sous config/, commité (défaut : celle du v2)",
+    )
     args = parser.parse_args(argv)
     dsn = os.environ.get("DATABASE_URL")
     if not dsn:
         raise SystemExit("DATABASE_URL absente")
-    r = comparer(dsn, args.run, charger_regle())
+    r = comparer(dsn, args.run, charger_regle(args.regle))
     args.sortie.parent.mkdir(parents=True, exist_ok=True)
     args.sortie.write_text(json.dumps(r, ensure_ascii=False, indent=1), "utf-8")
     print(

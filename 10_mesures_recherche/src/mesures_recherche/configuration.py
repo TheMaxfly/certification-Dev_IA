@@ -1,8 +1,10 @@
-"""Lecture de `config/mesures.toml` — la seule source des réglages."""
+"""Lecture de `config/mesures.toml` — la seule source des réglages ; et la garde des
+fichiers qu'une commande lit sur désignation (`exiger_suivi`)."""
 
 from __future__ import annotations
 
 import hashlib
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -69,3 +71,49 @@ def tour(m: dict) -> int:
 
 def empreinte(chemin: Path = FICHIER) -> str:
     return hashlib.sha256(chemin.read_bytes()).hexdigest()
+
+
+# --------------------------------------------------------------------------- #
+#  Un fichier lu sur désignation : sous config/, suivi par git
+# --------------------------------------------------------------------------- #
+
+
+class FichierRefuse(Exception):
+    """Un fichier désigné n'est pas recevable : rien n'en est lu."""
+
+
+def _git(racine: Path, *args: str) -> int:
+    return subprocess.run(  # nosec B603 B607 — commande fixe, sans shell
+        ["git", *args], cwd=racine, capture_output=True, check=False
+    ).returncode
+
+
+def exiger_suivi(
+    chemin: Path,
+    *,
+    commite: bool = False,
+    dossier: Path | None = None,
+    racine: Path | None = None,
+) -> Path:
+    """Un fichier qu'une commande lit sur désignation (une règle de promotion, un
+    fichier de questions) : sous le dossier de configuration du module, et suivi par
+    git — il s'écrit, se relit et se commite avant de servir. Avec `commite`, il
+    n'est pas non plus modifié depuis le dernier commit. Rend son chemin résolu ;
+    sinon `FichierRefuse`, nommé. `dossier` et `racine` : ceux du module et du
+    dépôt, sauf dans les tests (un dépôt jetable)."""
+    racine = (racine or RACINE_DEPOT).resolve()
+    dossier = (dossier or RACINE_MODULE / "config").resolve()
+    resolu = Path(chemin).resolve()
+    if not resolu.is_relative_to(dossier):
+        raise FichierRefuse(
+            f"{chemin} : hors du dossier de configuration du module"
+            f" ({dossier.relative_to(racine).as_posix()}/)"
+        )
+    relatif = resolu.relative_to(racine).as_posix()
+    if _git(racine, "ls-files", "--error-unmatch", "--", relatif) != 0:
+        raise FichierRefuse(f"{relatif} : non suivi par git — il se commite d'abord")
+    if commite and _git(racine, "diff", "--quiet", "HEAD", "--", relatif) != 0:
+        raise FichierRefuse(
+            f"{relatif} : modifié depuis le dernier commit — il se commite d'abord"
+        )
+    return resolu
