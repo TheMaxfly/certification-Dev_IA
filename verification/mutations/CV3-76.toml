@@ -1,0 +1,7 @@
+id = "CV3-76"
+origine = "Corpus v3, spec 04, bloc B2 (2026-12-10) — les ajouts reconnus par la clé et le rang seuls, sans le contenu : un fragment au texte changé passerait pour repris"
+fichier = "09_service_embedding/src/service_embedding/equivalence.py"
+avant = '''+ CORRESPONDANT'''
+apres = '''+ ""'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_equivalence_derivee.py", "-k", "test_un_fragment_de_meme_cle_au_texte_change_est_un_ajout"]
