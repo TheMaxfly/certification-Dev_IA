@@ -16,6 +16,32 @@ CLE = "cle-factice-de-l-application-0123456789abcdef"
 RUN = "a" * 32
 
 
+def journal_etat(*lignes: tuple[int, str, int, int | None, str | None]) -> Sortie:
+    """La sortie de `journal_promotions etat` : des lignes (n°, décision, encodage,
+    précédent, run) ; la dernière est la décision en service."""
+    journal = [
+        {
+            "promotion_id": n,
+            "decide_le": "2026-11-07 04:00:00+01",
+            "decision": decision,
+            "encodage_id": encodage,
+            "encodage_precedent_id": precedent,
+            "run_id": run,
+            "decide_par": "Max",
+            "derogation": False,
+        }
+        for n, decision, encodage, precedent, run in lignes
+    ]
+    en_service = {"promotion_id": lignes[-1][0], "encodage_id": lignes[-1][2]}
+    return Sortie(0, json.dumps({"en_service": en_service, "journal": journal}))
+
+
+#: Le journal de la préproduction : l'encodage 2, puis le 3 promu par-dessus.
+JOURNAL_2_PUIS_3 = journal_etat(
+    (1, "promu", 2, None, None), (2, "promu", 3, 2, "a3b7f0e025e4476ea4b60e7d0498876b")
+)
+
+
 @pytest.fixture
 def max_(monde: Monde, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Monde:
     """Le monde de la promotion : rapport poussé, clé, copie du pgpass, API factice."""
@@ -46,6 +72,7 @@ def max_(monde: Monde, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Monde
         "11.egalite": Sortie(0, "1 passed"),
         "docker.image": Sortie(0, f"{IMAGE}\n"),
         "10.executer.rejeu": rejeu_rend(True),
+        "10.journal.etat": JOURNAL_2_PUIS_3,
     }
     monde.http.reponses = {
         "http://127.0.0.1:8011/v1/sante": (200, '{"statut": "ok"}'),
@@ -110,6 +137,7 @@ def test_la_promotion_suit_l_ordre_et_verifie_l_api(max_: Monde):
     assert f"{NOM}.md (c0ffee1111" in motif
     assert journal[journal.index("--par") + 1] == "Max"
     assert journal[journal.index("--encodage") + 1] == "3"
+    assert "--regle" not in journal, "la règle par défaut : rien à désigner"
     api = max_.lanceur.une("11.api.up")
     assert api.env["API_MODELE_DSN_CONTENEUR"].endswith("/apimanga_preprod")
     assert api.env["API_MODELE_PORT_PUBLIE"] == "8011"
@@ -257,14 +285,39 @@ def test_un_rejeu_non_identique_apres_le_retour_rend_70(max_: Monde):
     assert e.value.code == Code.MESURE
 
 
-def test_un_retour_vers_un_encodage_sans_verification_rend_70(max_: Monde):
+def test_un_retour_vers_un_encodage_sans_verification_rend_20_sans_rien_ecrire(
+    max_: Monde,
+):
+    """Point 12, correction d'un défaut : le retour arrière écrivait au journal et
+    redéployait avant de constater qu'il ne savait pas vérifier l'encodage remis en
+    service (70) ; il le constate désormais avant toute écriture (20)."""
+    max_.lanceur.reponses["10.journal.etat"] = journal_etat(
+        (1, "promu", 1, None, None), (2, "promu", 3, 1, "b" * 32)
+    )
+    with pytest.raises(Arret) as e:
+        deployer.revenir("m", max_.environ, max_.outils)
+    assert e.value.code == Code.PREREQUIS and "encodage 1" in e.value.motif
+    assert "rien n'est écrit" in e.value.motif
+    noms = max_.lanceur.noms()
+    assert "10.journal.revenir" not in noms and "11.api.up" not in noms
+
+
+def test_un_retour_sans_precedent_rend_20_sans_rien_ecrire(max_: Monde):
+    max_.lanceur.reponses["10.journal.etat"] = journal_etat((1, "promu", 2, None, None))
+    with pytest.raises(Arret) as e:
+        deployer.revenir("m", max_.environ, max_.outils)
+    assert e.value.code == Code.PREREQUIS and "précédent" in e.value.motif
+    assert "10.journal.revenir" not in max_.lanceur.noms()
+
+
+def test_un_retour_que_le_module_10_porte_ailleurs_rend_90(max_: Monde):
     max_.lanceur.reponses["10.journal.revenir"] = Sortie(
         0, '{"apres": {"encodage_id": 1}}'
     )
-    max_.http.reponses["http://127.0.0.1:8011/v1/info"] = (200, '{"encodage_id": 1}')
     with pytest.raises(Arret) as e:
         deployer.revenir("m", max_.environ, max_.outils)
-    assert e.value.code == Code.MESURE
+    assert e.value.code == Code.INTERNE
+    assert "11.api.up" not in max_.lanceur.noms()
 
 
 def test_l_etat_montre_le_journal_avec_ses_motifs_et_les_livraisons(max_: Monde):
@@ -384,3 +437,123 @@ def test_sans_image_de_preproduction_rien_n_est_ecrit_au_journal(
     assert e.value.code == Code.PREREQUIS
     assert "est absente du poste" in e.value.motif
     assert f"10.journal.{geste}" not in max_.lanceur.noms()
+
+
+# --------------------------------------------------------------------------- #
+#  Une version dérivée (corpus v3, spec 04) : règle, vérification, P2, retour
+# --------------------------------------------------------------------------- #
+
+RUN_DERIVE = "b" * 32
+REGLE_V3 = "10_mesures_recherche/config/promotion_corpus_v3.toml"
+NOM_DERIVE = "20261210T030000Z_critiques_libraires_v3"
+
+
+def livrer_derive(m: Monde, demonstration: dict | None = None) -> str:
+    """Le rapport d'un passage dérivé allé au bout : encodage 4, mesure 8, règle du
+    v3, instance EmbeddingGemma ; la démonstration si donnée."""
+    derivee: dict = {"corpus_parent": "v2", "encodage_parent": 3}
+    if demonstration is not None:
+        derivee["demonstration"] = demonstration
+    d = {
+        "verdict": "promotion proposée",
+        "encodage": 4,
+        "run": RUN_DERIVE,
+        "image": IMAGE,
+        "code": 0,
+        "candidat": {"nom": "critiques_libraires_v3", "corpus": "v3", "mesure": 8},
+        "regle": {"fichier": REGLE_V3, "commit": "c" * 40, "date": "2026-12-10"},
+        "etapes": [{"numero": 0, "details": {"instance": "embeddinggemma"}}],
+        "version_derivee": derivee,
+    }
+    m.outils.livraisons.mkdir(parents=True, exist_ok=True)
+    (m.outils.livraisons / f"{NOM_DERIVE}.json").write_text(json.dumps(d))
+    (m.outils.livraisons / f"{NOM_DERIVE}.md").write_text("# rapport\n")
+    return NOM_DERIVE
+
+
+@pytest.fixture
+def derive_(max_: Monde) -> Monde:
+    livrer_derive(max_)
+    max_.lanceur.reponses["09.instance.embeddinggemma.processeur"] = Sortie(0)
+    max_.http.reponses["http://127.0.0.1:8011/v1/info"] = (200, '{"encodage_id": 4}')
+    return max_
+
+
+def test_la_promotion_d_un_derive_passe_sa_regle_et_rejoue_sa_mesure(derive_: Monde):
+    code = deployer.promouvoir(
+        NOM_DERIVE, "Règle du v3 tenue.", derive_.environ, derive_.outils
+    )
+    assert code == Code.PROMOTION_PROPOSEE
+    journal = derive_.lanceur.une("10.journal.promouvoir").argv
+    assert journal[journal.index("--regle") + 1] == str(
+        deployer.RACINE_DEPOT / REGLE_V3
+    )
+    assert journal[journal.index("--encodage") + 1] == "4"
+    noms = derive_.lanceur.noms()
+    assert "09.instance.embeddinggemma.processeur" in noms, "l'image processeur"
+    assert "09.instance.embeddinggemma" not in noms and "11.egalite" not in noms
+    rejeu = derive_.lanceur.une("10.executer.rejeu").argv
+    assert RUN_DERIVE in rejeu[rejeu.index("--rejeu-de") + 1]
+    assert rejeu[rejeu.index("--encodage") + 1] == "4"
+    assert rejeu[rejeu.index("mesures_recherche.executer") + 1] == "8"
+    lever = derive_.lanceur.une("09.instance.embeddinggemma.processeur").argv
+    assert str(deployer.COMPOSE_PROCESSEUR) in lever
+    entree = json.loads(deployer.JOURNAL.read_text("utf-8").splitlines()[-1])
+    assert entree["mention"] == deployer.EGALITE_DERIVEE
+    assert f"Non jouée : {deployer.EGALITE_DERIVEE}." in derive_.ecran
+
+
+def test_un_rejeu_non_identique_d_un_derive_rend_70(derive_: Monde):
+    derive_.lanceur.reponses["10.executer.rejeu"] = rejeu_rend(False)
+    with pytest.raises(Arret) as e:
+        deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+    assert e.value.code == Code.MESURE
+
+
+@pytest.mark.parametrize(
+    "demonstration",
+    [
+        {"tenue": False, "tenues": 1, "sur": 2, "questions": []},
+        {"tenue": False, "refus": "x"},
+    ],
+    ids=["non tenue", "refusée"],
+)
+def test_une_demonstration_non_tenue_refuse_la_promotion_sans_rien_ecrire(
+    derive_: Monde, demonstration
+):
+    livrer_derive(derive_, demonstration)
+    with pytest.raises(Arret) as e:
+        deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+    assert e.value.code == Code.PREREQUIS and "démonstration" in e.value.motif
+    assert "10.journal.promouvoir" not in derive_.lanceur.noms()
+
+
+def test_une_demonstration_tenue_laisse_promouvoir(derive_: Monde):
+    livrer_derive(derive_, {"tenue": True, "tenues": 2, "sur": 2, "questions": []})
+    code = deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+    assert code == Code.PROMOTION_PROPOSEE
+
+
+def test_le_retour_vers_un_derive_rejoue_la_mesure_de_son_rapport(derive_: Monde):
+    derive_.lanceur.reponses |= {
+        "10.journal.etat": journal_etat(
+            (1, "promu", 3, 2, "a" * 32),
+            (2, "promu", 4, 3, RUN_DERIVE),
+            (3, "promu", 5, 4, "e" * 32),
+        ),
+        "10.journal.revenir": Sortie(0, '{"apres": {"encodage_id": 4}}'),
+    }
+    code = deployer.revenir("Retour au v3.", derive_.environ, derive_.outils)
+    assert code == Code.PROMOTION_PROPOSEE
+    noms = derive_.lanceur.noms()
+    assert noms.index("10.journal.etat") < noms.index("10.journal.revenir")
+    assert "09.instance.embeddinggemma.processeur" in noms
+    rejeu = derive_.lanceur.une("10.executer.rejeu").argv
+    assert RUN_DERIVE in rejeu[rejeu.index("--rejeu-de") + 1]
+
+
+def test_verification_de_choisit_selon_l_encodage():
+    d = json.loads(json.dumps({"encodage": 4, "run": RUN_DERIVE}))
+    assert deployer.verification_de(3, None) is deployer.VERIFICATIONS[3]
+    assert deployer.verification_de(4, None) is None
+    assert deployer.verification_de(4, d) is None, "sans mesure ni instance"
