@@ -1,0 +1,7 @@
+id = "CV3-26"
+origine = "Corpus v3, spec 02, bloc B (2026-12-09) — 031 : un parent d'un autre modèle admis (clé réduite à l'identifiant)"
+fichier = "database/migrations/031_encodages_derives.sql"
+avant = "FOREIGN KEY (encodage_parent_id, modele)\n        REFERENCES bench.encodages (encodage_id, modele)"
+apres = "FOREIGN KEY (encodage_parent_id)\n        REFERENCES bench.encodages (encodage_id)"
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodages_derives.py", "-k", "test_un_parent_d_un_autre_modele_est_refuse"]

@@ -1,0 +1,7 @@
+id = "CV3-27"
+origine = "Corpus v3, spec 02, bloc C et D (2026-12-09) — la reprise par la position (clé et rang) au lieu du contenu (09)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = '''CORRESPONDANT = " AND pc.chunk_hash = c.chunk_hash AND pc.chunk_text = c.chunk_text"'''
+apres = '''CORRESPONDANT = ""'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodage_derive.py", "-k", "test_un_fragment_qui_ressemble_a_celui_du_parent_est_encode and position"]

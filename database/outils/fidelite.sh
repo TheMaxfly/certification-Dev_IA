@@ -2,11 +2,20 @@
 # Preuve de fidélité : la base reconstruite depuis le dépôt est-elle identique
 # à la base réelle ?
 #
-# Rejoue TOUTES les migrations sur un PostgreSQL jetable, puis compare son
+# Rejoue les migrations du dépôt sur un PostgreSQL jetable, puis compare son
 # schéma à celui d'apimanga, et la liste de leurs extensions avec leurs
 # versions. Un diff vide signifie que le dépôt sait reconstruire la base. Un
 # diff non vide signifie que la baseline ment — ce contrôle existe pour que ça
 # se voie.
+#
+# Hors des migrations ATTENDUES EN ATTENTE en production : la liste de l'état
+# d'apimanga (`verification/migrations_en_attente.tsv`), lue par le même moyen
+# (`verification/migrations_en_attente.py`, chargé par `CONTROLE_ATTENTES`). La
+# référence ne les porte pas, volontairement : elles ne sont pas rejouées. Le
+# rejeu ne retranche qu'une fin de liste (`migrate.py up --target`) : une
+# attente suivie d'une migration rejouée est refusée. Une migration absente de
+# la référence SANS être listée est rejouée ; le diff la montre si elle touche
+# les schémas comparés (SCHEMAS : manga, bench, staging), pas sinon.
 #
 #   bash outils/fidelite.sh [DSN_REFERENCE]
 #
@@ -24,6 +33,36 @@ RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${IMAGE_POSTGRES:-$(awk '/^IMAGE_POSTGRES = \(/ { f = 1; next }
     f && /^\)/ { exit } f { gsub(/[ "]/, ""); printf "%s", $0 }' "$RACINE/harnais_tests/__init__.py")}"
 [[ $IMAGE == *@sha256:* ]] || { echo "image introuvable dans harnais_tests/__init__.py" >&2; exit 1; }
+
+# La dernière migration rejouée, et les attentes écartées — avant tout conteneur.
+ATTENTES="${CONTROLE_ATTENTES:-$RACINE/../verification/migrations_en_attente.py}"
+PLAN="$(cd "$RACINE" && CONTROLE_ATTENTES="$ATTENTES" uv run python - <<'PY'
+import importlib.util
+import os
+import sys
+
+import migrate
+
+spec = importlib.util.spec_from_file_location("attentes", os.environ["CONTROLE_ATTENTES"])
+assert spec is not None and spec.loader is not None
+attentes = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(attentes)
+attendues = attentes.lire()
+versions = [m.version for m in migrate.decouvrir()]
+rejouees = [v for v in versions if v not in attendues]
+if not rejouees or rejouees != versions[: len(rejouees)]:
+    sys.exit(
+        "migrations en attente qui ne sont pas les dernières du dépôt ("
+        + ", ".join(sorted(attendues))
+        + ") : le rejeu ne peut pas les écarter"
+    )
+ecartees = ", ".join(v for v in versions if v in attendues) or "aucune"
+print(f"{rejouees[-1]}\t{ecartees}")
+PY
+)"
+IFS=$'\t' read -r CIBLE ECARTEES <<<"$PLAN"
+echo "=== rejeu jusqu'à $CIBLE ; en attente en production, non rejouées : $ECARTEES ==="
+
 TRAVAIL="$(mktemp -d)"
 NOM="fidelite-$$"
 
@@ -44,7 +83,7 @@ sleep 1
 JETABLE="postgresql://postgres:postgres@127.0.0.1:$PORT/postgres"
 
 echo "=== rejeu du dépôt sur base vierge ==="
-(cd "$RACINE" && DATABASE_URL="$JETABLE" uv run python migrate.py up)
+(cd "$RACINE" && DATABASE_URL="$JETABLE" uv run python migrate.py up --target "$CIBLE")
 (cd "$RACINE" && DATABASE_URL="$JETABLE" uv run python migrate.py status)
 
 # Le même binaire pg_dump des deux côtés : seul le contenu doit différer.
