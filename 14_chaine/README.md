@@ -16,9 +16,10 @@ préproduction, sur une copie de la base, et ne touche jamais la production. Ell
 
 | Mot | Ce qu'il veut dire ici |
 |---|---|
-| corpus | l'ensemble des textes (critiques, synopsis, résumés) découpés en fragments, dans la base ; il a des versions (v1, v2) |
+| corpus | l'ensemble des textes (critiques, synopsis, résumés) découpés en fragments, dans la base ; il a des versions (v1, v2, v3) |
 | encodage | les vecteurs de tous les fragments d'un corpus, calculés par un modèle d'embedding ; chaque encodage a un numéro |
-| instance | le service d'embedding qui tourne sur la carte graphique, pour un modèle (EmbeddingGemma, BGE-M3) |
+| version dérivée, parent | une version du corpus qui hérite d'une autre, son parent, à l'identique, et y ajoute des documents (le v3 : le v2 et les critiques des libraires) ; son encodage reprend les vecteurs de l'encodage parent et n'encode que les ajouts |
+| instance | le service d'embedding qui tourne sur la carte graphique, pour un modèle (EmbeddingGemma, BGE-M3) ; pour une version dérivée, l'instance EmbeddingGemma tourne sur l'image processeur du serveur |
 | préproduction | une copie de la base de production, sur le même serveur, où la chaîne a le droit d'écrire |
 | promotion, retour arrière | une ligne au journal des promotions, qui choisit l'encodage en service ; jamais d'effacement |
 | run MLflow | une mesure enregistrée dans MLflow, l'outil qui garde les paramètres et les chiffres de chaque mesure |
@@ -29,6 +30,7 @@ préproduction, sur une copie de la base, et ne touche jamais la production. Ell
 | test d'équivalence, cosinus minimal | on réencode 200 fragments et on compare aux vecteurs en base ; le cosinus minimal est l'accord le plus faible (1 = identique) |
 | reconnaissance, proposition, nDCG@10 | deux familles de questions du jeu (retrouver une œuvre décrite, proposer des œuvres) et une mesure de la qualité du classement des 10 premiers |
 | rejeu, run de référence | rejouer une mesure et la comparer, chiffre par chiffre, à un run déjà enregistré |
+| contrôle de démonstration | une à trois questions écrites avant la mesure, pour une version : le document visé remonte-t-il dans sa série ? Rapporté, il ne change pas le verdict de la règle |
 | sonde, pile du monitorage | la pile lance l'API, l'application et le monitorage ; la sonde y vérifie l'équivalence toutes les 15 minutes |
 | E3, E4 | deux épreuves de la certification ; la chaîne a été construite à l'étape 6 d'E3 (à ne pas confondre avec l'étape 6 de la chaîne, « Valider ») |
 
@@ -89,18 +91,18 @@ et R, revenir en arrière ; chacun est suivi de 10, vérifier.
 
 | N° | Étape | Tâche | Commande appelée | S'exécute si | Code d'arrêt | Produit |
 |---|---|---|---|---|---|---|
-| 0 | Préalables | cible = préproduction ; dossier d'export de la préproduction ; arbre propre et poussé ; candidat commité et conforme ; pile du monitorage arrêtée ; instance d'embedding en marche, `/info` conforme ; état de départ de la préproduction | git, docker, `/info`, psql | toujours | 20, 21 | — |
-| 1 | Tester les données | jeu d'évaluation gelé ; empreintes du corpus ; corpus reconstruit à blanc contre sa règle, pseudonymes compris | `corpus.construire_v2 --dry-run` (05) | toujours | 30 | lignes du rapport |
-| 2 | Construire | la nouvelle version du corpus | `corpus.construire_v2` (05) | le candidat déclare une nouvelle version | 40 | la version du corpus |
-| 3 | Encoder | un nouvel encodage du corpus, sur la carte graphique | `service_embedding.encodage` (09) | le candidat demande un nouvel encodage | 50 | un encodage inscrit, non promu |
-| 4 | Tester le modèle | échantillon exporté dans le dossier de la préproduction, puis test d'équivalence | `service_embedding.equivalence exporter`, `comparer` (09) | toujours | 60 | le cosinus minimal, un verdict |
+| 0 | Préalables | cible = préproduction ; dossier d'export de la préproduction ; arbre propre et poussé ; candidat commité et conforme ; les deux fichiers de sa version (construction, règle) suivis et inchangés ; pile du monitorage arrêtée ; instance d'embedding en marche, `/info` conforme ; état de départ de la préproduction. Pour une version dérivée, en plus : toutes les migrations du dépôt appliquées à la préproduction ; l'encodage parent terminé, du corpus parent, servi par l'instance ; l'instance sur l'image processeur | git, docker, `/info`, psql | toujours | 20, 21 | — |
+| 1 | Tester les données | jeu d'évaluation gelé ; empreintes du corpus ; corpus reconstruit à blanc contre sa règle, pseudonymes compris. Pour une version dérivée, qui n'existe pas encore : les empreintes de son parent ; la version construite à blanc, sans rien retirer ni modifier de ce qu'elle hérite | `corpus.construire_v2 --dry-run` (05) ; version dérivée : `corpus.construire_version --dry-run` (05) | toujours | 30 | lignes du rapport |
+| 2 | Construire | la nouvelle version du corpus, dérivée de son parent : son héritage intact, ce qu'elle ajoute, par type | `corpus.construire_version` (05) | le candidat déclare une nouvelle version | 40 | la version du corpus |
+| 3 | Encoder | un nouvel encodage du corpus, sur la carte graphique ; pour une version dérivée, sur l'image processeur, en reprenant les vecteurs de l'encodage parent (repris + encodés = écrits) | `service_embedding.encodage` (09), avec `--parent` pour une version dérivée | le candidat demande un nouvel encodage | 50 | un encodage inscrit, non promu |
+| 4 | Tester le modèle | échantillon exporté dans le dossier de la préproduction, puis test d'équivalence ; pour un encodage dérivé, deux groupes (tous les ajouts, un échantillon des repris), le verdict au plus bas des deux | `service_embedding.equivalence exporter`, `comparer` (09) | toujours | 60 | le cosinus minimal, un verdict |
 | 5 | Évaluer | mesure sur le jeu gelé ; rejeu d'une référence si le candidat en déclare une | `mesures_recherche.executer` (10) | toujours | 70 | un run MLflow, une ligne `eval_runs`, des `eval_mesures` (préproduction) |
-| 6 | Valider | la règle de promotion, commitée avant la mesure | `mesures_recherche.promotion` (10) | toujours | 10, 11 | un verdict |
+| 6 | Valider | la règle de promotion de la version, commitée avant la mesure ; puis le contrôle de démonstration, si le candidat en déclare un (au rapport, sans changer le code) | `mesures_recherche.promotion` (10), avec `--regle` hors de la règle du v2 ; `mesures_recherche.demonstration` (10) | toujours | 10, 11 | un verdict |
 | 7 | Packaging | l'image de l'API de préproduction (`api-modele:<version>-preprod`), construite au commit ; son empreinte ; ce qui sort du cache | `docker compose build api` (11, avec `compose.preprod.yml`) | verdict « promotion proposée » | 80 | l'empreinte de l'image |
 | 8 | Rapport et arrêt | le rapport de livraison, attaché au run MLflow ; la chaîne s'arrête là | `mlflow artifacts log-artifact` (10) | toujours, même après un arrêt | — | le rapport `.md` et `.json`, un code de sortie |
-| 9 | Déployer (Max) | la promotion au journal de la préproduction ; l'API de préproduction levée ; `/v1/info` désigne l'encodage promu | `journal_promotions promouvoir` (10) ; Compose du 11 | geste de Max, sur « promotion proposée » | 20, 80 | une ligne au journal ; l'API vérifiée |
-| 10 | Vérifier | encodage 3 : équivalence de l'API, 69 questions sur 69 ; encodage 2 : la mesure 8 rejouée, 104 métriques sur 104 | `tests/test_egalite_banc.py` (11) ; `mesures_recherche.executer --rejeu-de` (10) | après 9 et après R | 70 | le résultat, au journal d'exécution |
-| R | Revenir (Max) | le retour arrière au journal de la préproduction ; l'API levée ; la vérification | `journal_promotions revenir` (10) | geste de Max | 20, 70, 80 | une ligne au journal ; la vérification |
+| 9 | Déployer (Max) | la vérification choisie avant toute écriture ; une démonstration non tenue refusée ; la promotion au journal de la préproduction, avec la règle du rapport ; l'API de préproduction levée ; `/v1/info` désigne l'encodage promu | `journal_promotions promouvoir` (10) ; Compose du 11 | geste de Max, sur « promotion proposée » | 20, 80 | une ligne au journal ; l'API vérifiée |
+| 10 | Vérifier | encodage 3 : équivalence de l'API, 69 questions sur 69 ; encodage 2 : la mesure 8 rejouée, 104 métriques sur 104 ; un autre encodage : la mesure de son rapport de livraison rejouée sur lui, identique à son run (une version dérivée : sur l'instance de l'image processeur, et l'égalité de l'API non jouée, ce que la commande dit) | `tests/test_egalite_banc.py` (11) ; `mesures_recherche.executer --rejeu-de` (10) | après 9 et après R | 70 | le résultat, au journal d'exécution |
+| R | Revenir (Max) | l'encodage à remettre en service et sa vérification, connus avant toute écriture ; le retour arrière au journal de la préproduction ; l'API levée ; la vérification | `journal_promotions revenir` (10) | geste de Max | 20, 70, 80 | une ligne au journal ; la vérification |
 
 Aucune logique des modules appelés n'est recopiée : chaque étape lance leur commande, dans
 leur environnement (`uv run` dans le module), et lit leur sortie.
@@ -176,7 +178,11 @@ règle a changé.
    l'encodage en service ; le nombre de migrations. Le 7 novembre 2026, la copie a pris
    186,9 s pour 2 011 Mo. Si la préproduction existe, elle
    est supprimée et recréée : c'est une réinstallation de l'environnement. Aucun autre nom
-   de base n'est admis.
+   de base n'est admis. La copie porte les migrations de la production, et elles
+   seules : une version dérivée exige toutes celles du dépôt (aujourd'hui, la 030 et la
+   031 manquent à la production). Max les applique ensuite à la préproduction : sa
+   sauvegarde, puis `migrate.py up` dans `database/`, `DATABASE_URL` désignant
+   `apimanga_preprod`.
 7. **L'image de l'API de préproduction** : la chaîne la construit sous le nom
    `api-modele:<version>-preprod` (la version est lue dans le Compose du module 11), grâce à
    `14_chaine/compose.preprod.yml`, posé sur ce Compose. L'image de la production garde son
@@ -184,6 +190,12 @@ règle a changé.
    promotion et du retour arrière : sur un poste neuf, un premier passage jusqu'à l'étape 7
    la construit (sinon, les deux gestes refusent, sans rien écrire). Chaque passage qui
    arrive à l'étape 7 la reconstruit : seul le rapport du dernier passage peut être promu.
+8. **L'instance d'une version dérivée** : EmbeddingGemma sur l'image processeur du
+   serveur, levée dans `09_service_embedding/` par
+   `docker compose -f compose.yml -f compose.processeur.yml --profile embeddinggemma up -d`
+   (le README du module 09 le décrit). L'image attendue est lue dans
+   `11_api_modele/compose.cpu.yml`, jamais recopiée. Même conteneur et même port que
+   l'instance de la carte : les deux ne tournent jamais ensemble.
 
 ## Configuration : le fichier de candidat
 
@@ -196,18 +208,36 @@ la chaîne (code 21). Il doit être commité et identique à `HEAD` (sinon, code
 |---|---|---|
 | `nom` | texte | le nom du candidat, égal au nom du fichier |
 | `motif` | texte | pourquoi on le lance |
-| `[corpus] version` | texte | la version du corpus jugée (`v2`) |
-| `[corpus] nouvelle_version` | booléen | `true` : l'étape 2 construit cette version |
+| `[corpus] version` | texte | la version du corpus jugée (`v2`, `v3`) |
+| `[corpus] nouvelle_version` | booléen | `true` : l'étape 2 construit cette version, dérivée de son parent |
+| `[corpus] parent` | texte, facultatif | le corpus parent, celui que nomme le fichier de construction de la version ; exigé pour une nouvelle version, refusé sinon |
 | `[encodage] nouveau` | booléen | `true` : l'étape 3 encode ; `false` : un encodage existant est réutilisé |
 | `[encodage] instance` | texte | l'instance du service d'embedding (`bge-m3`, `embeddinggemma`) |
 | `[encodage] numero` | entier | l'encodage existant (seulement si `nouveau = false`) |
 | `[encodage] modele`, `revision`, `precision` | texte | ce que l'instance doit servir (seulement si `nouveau = true`) |
+| `[encodage] parent` | entier, facultatif | l'encodage dont le nouvel encodage reprend les vecteurs : terminé, du corpus parent (seulement si `nouveau = true`) |
 | `[mesure] numero` | entier | le numéro de la configuration dans `10_mesures_recherche/config/mesures.toml` |
 | `[mesure] reference_run` | texte, facultatif | un run MLflow que la mesure doit reproduire à l'identique |
-| `[regle] fichier` | texte | la règle, le fichier unique du module 10 |
+| `[regle] fichier` | texte | la règle de la version : `10_mesures_recherche/config/promotion_corpus_<version>.toml` |
+| `[regle] demonstration` | texte, facultatif | le fichier de questions du contrôle de démonstration (module 10, sous `config/`) |
 | `[preproduction] encodage_en_service` | entier | l'encodage que la préproduction doit servir au départ |
 
-**La règle** est `10_mesures_recherche/config/promotion_corpus_v2.toml`, commitée le
+**Les versions admises** ne sont pas une liste : une version est admise par ses
+deux fichiers, son fichier de construction
+(`05_nettoyage_agregation_bdd/config/corpus_<version>.toml`) et sa règle, qui doit
+porter sur ce corpus et que le candidat désigne ; sinon, code 21. À l'étape 0, les deux
+fichiers sont suivis par git et identiques à `HEAD`, pour tout candidat (sinon, code 20).
+
+**Une version dérivée** déclare son parent (`[corpus] parent`) et, pour un nouvel
+encodage, l'encodage dont il reprend les vecteurs (`[encodage] parent`). Sont
+refusés à la lecture du fichier (code 21) : une nouvelle version sans parent ; un
+parent autre que celui du fichier de construction ; un parent de corpus sans nouvelle
+version ; un encodage parent sans nouvel encodage. **Reconstruire le v2 comme une
+nouvelle version est donc refusé** (code 21) : le v2 n'a pas de parent. Ce qui se
+constate dans la préproduction (l'encodage parent terminé et du corpus parent, les
+migrations, l'image de l'instance) est un préalable de l'étape 0 : code 20.
+
+**La règle du v2** est `10_mesures_recherche/config/promotion_corpus_v2.toml`, commitée le
 10 octobre 2026 (commit `b6c081c`), avant toute mesure de la chaîne : au moins 31 questions
 sur 59 au global et 20 sur 23 en reconnaissance. Le seuil de 31 est le score de la
 référence : aucune perte nette n'est admise au global. En reconnaissance, la référence fait
@@ -219,6 +249,15 @@ qui doit refuser, pas le classement (d'où aussi 23 questions de reconnaissance,
 Elle ne juge que le corpus v2, et jamais
 l'encodage en service. Elle est réutilisée telle quelle : aucune règle
 n'a été écrite pour la chaîne.
+
+**La règle du v3** est `10_mesures_recherche/config/promotion_corpus_v3.toml`,
+commitée le 10 décembre 2026 (commit `9b0be7d`), avant toute mesure du v3 : les mêmes
+seuils, 31 sur 59 au global et 20 sur 23 en reconnaissance, et une hypothèse écrite à
+part, qui n'est pas un seuil. La chaîne la passe au module 10 par `--regle`, à l'étape 6
+comme à la promotion. La règle du v2, que le module 10 lit sans désignation, se juge
+sans `--regle`, comme avant : les commandes des deux candidats du v2 n'ont pas changé
+(un test les compare à celles d'avant la version dérivée ; seules s'y ajoutent, à
+l'étape 0, les lectures git des deux fichiers de la version).
 
 **Les candidats réels** (les deux du v2, faits pendant l'étape 6 d'E3 ; celui du v3, écrit à la spec 04 du corpus v3) :
 
@@ -233,7 +272,9 @@ n'a été écrite pour la chaîne.
 - **Les tests** : `make verify MODULE=14`. Ils tournent avec des étapes factices : aucun
   service, aucune base. Ils prouvent l'ordre des étapes, l'arrêt au premier échec, les
   refus, le refus de la production, que `lancer` ne promeut jamais, et la lecture des
-  vraies sorties des modules (dossier `tests/sorties_reelles/`).
+  vraies sorties des modules (dossier `tests/sorties_reelles/`). Une version dérivée y
+  est conduite de bout en bout, sur les sorties d'un essai fait hors dépôt, sur une base
+  jetable.
 - **Le passage à blanc** : `make chaine CANDIDAT=14_chaine/candidats/refus_bgem3_v2.toml A_BLANC=1`.
   Il affiche les commandes, leurs arguments, la base visée et ce que chaque commande
   écrirait, sans rien lancer.
@@ -292,6 +333,52 @@ Le [rapport de livraison de la requalification, le 7 novembre 2026](livraisons/2
 | Les étapes | 0 à 7 : statut, durée, détail (à l'étape 4, le cosinus minimal 0,99999940 ; à l'étape 5, le rejeu contre `a3b7f0e0`, identique) | ce que chaque étape a fait ou pourquoi elle n'a pas été lancée |
 | Ensuite | commiter et pousser le rapport, puis la commande de promotion | le geste suivant |
 
+## Juger une version dérivée
+
+Le candidat `critiques_libraires_v3` en est une : le corpus v3, dérivé du v2, encodé
+depuis l'encodage 3. Son passage réel n'a pas encore eu lieu : ce qui suit est ce que
+la chaîne fait, et ce que ses tests prouvent.
+
+- **Avant de lancer** (étape 0 ; sinon code 20, et rien n'est écrit) : toutes les
+  migrations du dépôt appliquées à la préproduction (voir l'installation, point 6) ;
+  l'encodage parent terminé, du corpus parent, et servi par l'instance en marche ; cette
+  instance levée sur l'image processeur du serveur (installation, point 8). Un candidat
+  du v2 ne demande rien de cela : il passe comme avant, même sur une préproduction sans
+  la 030 ni la 031.
+- **Tester les données, construire** : la version n'existe pas encore ; l'étape 1
+  confronte donc les empreintes de son parent à la référence, puis construit la version
+  à blanc (tout est exécuté, contrôles compris, puis annulé). Elle exige que la
+  construction ne retire ni ne modifie rien de ce que la version hérite, et rapporte
+  ce qu'elle ajoute, par type. L'étape 2 construit pour de bon et exige la même
+  issue, validée.
+- **Encoder** : l'encodeur reprend, à l'octet près, les vecteurs de l'encodage parent
+  pour les fragments hérités, et n'encode que les ajouts. La chaîne exige que le bilan
+  nomme le parent déclaré et que repris + encodés = écrits.
+- **Les deux groupes** : à l'étape 4, le test d'équivalence juge tous les ajouts, sans
+  tirage, et un échantillon des fragments repris ; le verdict est le plus bas des deux.
+  Le rapport écrit le second groupe comme ce qu'il est : la mesure de la cohabitation
+  des deux origines, des vecteurs calculés ailleurs avec l'instance en marche. Une sortie
+  sans ses deux groupes arrête la chaîne (code 90).
+- **La démonstration** : si le candidat en déclare une (`[regle] demonstration`), elle
+  tourne à l'étape 6, après la règle, et va au rapport question par question : rang,
+  document, tenue ; jamais un texte. Elle ne change pas le code du passage. Mais la
+  promotion par la chaîne refuse une démonstration non tenue (code 20) : une dérogation
+  passe par le module 10, pas par la chaîne.
+- **Le rapport** gagne une section « La version dérivée » : parent du corpus, encodage
+  parent, vecteurs repris et encodés, les deux groupes, la démonstration.
+
+**Un passage interrompu.** Deux cas, deux gestes de Max :
+
+1. **L'encodage s'est interrompu** (ou sa clôture a été refusée) : il reste non terminé,
+   et un nouveau passage s'arrête au code 50 : il demande un encodage nouveau, pas la
+   reprise d'un encodage commencé. Max retire cet encodage par la commande du module 09
+   (`service_embedding.retrait`, à quatre conditions : non terminé, jamais nommé au
+   journal des promotions, parent d'aucun autre, cité par aucune mesure), puis relance
+   le passage.
+2. **La chaîne s'est arrêtée après l'étape 3** (la version et son encodage existent) :
+   la préproduction se recrée, `make preprod-creer`, puis Max y applique la 030 et la
+   031, et le passage repart de zéro.
+
 ## Déployer en préproduction : la promotion
 
 ```bash
@@ -304,16 +391,22 @@ et poussé, d'un passage au code 0, au verdict « promotion proposée ». Elle e
 motif écrit par Max. Ce motif n'a pas de valeur par défaut et ne porte pas de guillemet droit.
 La commande le complète par le rapport et son commit. Puis, dans l'ordre :
 
-1. avant toute écriture, les préalables : rapport commité et poussé, verdict, mots de
-   passe, pile arrêtée, et l'image de préproduction présente et égale à celle du rapport
-   (une autre empreinte : refus, rien n'est écrit) ;
-2. une ligne `promu` au journal des promotions de la préproduction (en ajout seul), puis
-   l'instance du service d'embedding du module 09 arrêtée ;
+1. avant toute écriture, les préalables : rapport commité et poussé, verdict, la
+   vérification connue pour l'encodage (sinon, refus, code 20), la démonstration du
+   rapport tenue s'il en porte une, mots de passe, pile arrêtée, et l'image de
+   préproduction présente et égale à celle du rapport (une autre empreinte : refus, rien
+   n'est écrit) ;
+2. une ligne `promu` au journal des promotions de la préproduction (en ajout seul), avec
+   la règle du rapport (`--regle`, quand ce n'est pas celle du v2), puis l'instance du
+   service d'embedding du module 09 arrêtée ;
 3. l'API de préproduction levée avec cette image, sur le port 8011 ; `/v1/sante` doit
    répondre 200 et `/v1/info` désigner l'encodage promu ; puis l'API arrêtée ;
 4. la vérification (étape 10) : pour l'encodage 3, l'équivalence de l'API avec le banc,
    69 questions sur 69. Elle joue le code du module 11 contre la base de préproduction et
-   l'instance du module 09, pas le conteneur qui vient d'être arrêté.
+   l'instance du module 09, pas le conteneur qui vient d'être arrêté. Pour un autre
+   encodage, la mesure de son rapport de livraison rejouée sur lui, identique à son run ;
+   pour une version dérivée, sur l'instance levée par l'image processeur. L'égalité de
+   l'API d'une version dérivée n'est pas jouée : la commande l'écrit, « Non jouée ».
 
 Exemple réel : le 7 novembre 2026 à 13:07 UTC, Max a promu l'encodage 3 en préproduction,
 d'après le rapport de la requalification ; `/v1/info` désignait l'encodage 3, et
@@ -329,9 +422,13 @@ export PREPROD_PGPASS_CONTENEUR=<chemin absolu de la copie du fichier de mots de
 make chaine-revenir MOTIF="…"
 ```
 
-Le retour arrière est un geste de Max. Après ses préalables (mots de passe, pile arrêtée,
-image de préproduction présente), il écrit une ligne `retour_arriere` au journal de la
-préproduction, qui remet en service l'encodage précédent ; aucun vecteur n'est effacé. Puis
+Le retour arrière est un geste de Max. Avant toute écriture, il lit l'encodage qu'il
+remettrait en service (le précédent de la décision en service) et sa vérification : le 2
+et le 3 ont la leur ; un autre encodage, celle du rapport de livraison qui porte son run.
+Sans encodage précédent ou sans vérification connue : refus, code 20, rien n'est écrit.
+Après ses autres préalables (mots de passe, pile arrêtée, image de préproduction
+présente), il écrit une ligne `retour_arriere` au journal de la préproduction, qui remet
+en service l'encodage précédent ; aucun vecteur n'est effacé. Puis
 l'API de préproduction est levée, `/v1/info` doit désigner l'encodage revenu, et la
 vérification tourne : pour l'encodage 2, la mesure 8 rejouée contre le run `28aa0e60`,
 104 métriques sur 104.
@@ -345,6 +442,12 @@ production : le nom propre à la préproduction est venu après, et c'est lui qu
 aujourd'hui. Le journal de la préproduction lit depuis : 2, 3, retour au 2, promotion du 3
 (`make chaine-etat`). La base de production n'a pas bougé.
 
+**Un défaut corrigé** (décembre 2026). Le retour arrière écrivait sa ligne au journal
+avant de constater qu'il ne savait pas vérifier l'encodage remis en service : la
+préproduction changeait d'encodage, l'API était redéployée, puis la commande
+s'arrêtait sans vérification (code 70).
+Il refuse désormais avant toute écriture (code 20), comme la promotion.
+
 ## Les codes de sortie, et que faire
 
 | Code | Nom | Sens | Que faire |
@@ -352,8 +455,8 @@ aujourd'hui. Le journal de la préproduction lit depuis : 2, 3, retour au 2, pro
 | 0 | `PROMOTION_PROPOSEE` | toutes les étapes tenues, règle tenue | commiter le rapport ; Max lit, et promeut ou non |
 | 10 | `REFUS_REGLE` | la règle n'est pas tenue | commiter le rapport ; aucune promotion : le rapport nomme les conditions qui manquent |
 | 11 | `PAS_DE_VERDICT` | la règle refuse de juger (encodage en service, autre corpus) | changer l'état de départ (retour arrière en préproduction) ou le candidat |
-| 20 | `PREREQUIS` | un préalable manque | lire le motif : cible, dossier, arbre, candidat, pile, instance, état de départ, mot de passe, image de préproduction |
-| 21 | `CANDIDAT_INVALIDE` | le candidat ne suit pas son schéma | corriger le fichier, le commiter |
+| 20 | `PREREQUIS` | un préalable manque | lire le motif : cible, dossier, arbre, candidat et fichiers de sa version, pile, instance, état de départ, mot de passe, image de préproduction ; pour une version dérivée, migrations, encodage parent, image processeur ; pour un geste de Max, la vérification ou la démonstration |
+| 21 | `CANDIDAT_INVALIDE` | le candidat ne suit pas son schéma, ou sa version n'est pas admise | corriger le fichier, le commiter |
 | 30 | `DONNEES` | le test des données a échoué | ne pas passer outre : lire le rapport du module 05 |
 | 40 | `CONSTRUCTION` | la construction du corpus a échoué | lire le rapport du module 05 |
 | 50 | `ENCODAGE` | l'encodage a échoué, ou n'a rien créé | lire le bilan de l'encodeur (dossier de travail du passage) |
@@ -392,15 +495,18 @@ validé, et la chaîne refuse de la viser. Pour un futur candidat (un corpus v3,
    production (point 3), `make chaine-revenir` la remet en service, sans effacer de
    vecteur.
 
-Pourquoi pas maintenant : aucune nouvelle version ne le demande, la règle actuelle ne juge que
-le corpus v2, et la séparation des machines (préproduction et production sur deux serveurs)
-est prévue en E4.
+Pourquoi pas maintenant : le passage réel du v3, puis sa mise en production, sont l'objet
+d'étapes à part, décidées par Max ; et la séparation des machines (préproduction et
+production sur deux serveurs) est prévue en E4.
 
 ## Les rôles et les secrets
 
-Chaque étape qui écrit le fait **en préproduction, sous le rôle `postgres`** : l'encodeur
-(module 09 : l'encodage et ses vecteurs), le banc (module 10 : `eval_runs`,
-`eval_mesures`), le journal des promotions (module 10). Les lectures de contrôle se font
+Chaque étape qui écrit le fait **en préproduction, sous le rôle `postgres`** : la
+construction d'une version (module 05), l'encodeur (module 09 : l'encodage et ses
+vecteurs), le banc (module 10 : `eval_runs`, `eval_mesures`), le journal des
+promotions (module 10). Le contrôle de démonstration n'écrit rien (session en lecture
+seule). Le retrait d'un encodage non terminé (module 09) est un geste de Max, hors de
+la chaîne. Les lectures de contrôle se font
 sous `verif_lecture`, en lecture seule ; la vérification de l'API sous `modele_api`. MLflow
 écrit dans son magasin local (`10_mesures_recherche/mlflow/`), expérience
 `E3-chaine-preprod`. Un rôle limité à l'insertion dans `eval_runs` et `eval_mesures` est
@@ -425,15 +531,17 @@ jamais affichée ni écrite.
 - Pas de registre d'images distant : l'image de l'API est locale, et son empreinte fait foi.
   Une construction reprise du cache peut changer d'empreinte sans changer de contenu (mêmes
   couches) : le rapport dit ce qui sort du cache.
-- La règle de promotion est celle du 10 octobre 2026, réutilisée ; elle ne juge que le
-  corpus v2. Une nouvelle version du corpus demandera une règle qui la juge, écrite avant sa
-  mesure.
+- Chaque version a sa règle, écrite avant sa mesure : celle du v2 (10 octobre 2026),
+  réutilisée ; celle du v3 (10 décembre 2026).
 - Les deux passages réels (le refus de BGE-M3, la requalification), faits pendant
   l'étape 6 d'E3, ont été lancés pour démontrer la chaîne, pas parce qu'une règle avait
   changé.
-- La vérification ne connaît que deux encodages : le 3 (équivalence de l'API, contre le run
-  `a3b7f0e0`) et le 2 (mesure 8 rejouée, contre le run `28aa0e60`). Promouvoir ou ramener
-  un autre encodage est refusé : ses références restent à écrire.
+- La vérification a deux références écrites : le 3 (équivalence de l'API, contre le run
+  `a3b7f0e0`) et le 2 (mesure 8 rejouée, contre le run `28aa0e60`). Un autre encodage
+  se vérifie par la mesure de son rapport de livraison, rejouée ; sans rapport qui la
+  porte, promouvoir ou ramener cet encodage est refusé, avant toute écriture.
+- Pour une version dérivée, l'égalité de l'API n'est pas jouée par la chaîne : elle
+  viendra avec son passage réel.
 - Dans la requalification, l'encodage est sauté par conception : le candidat réutilise
   l'encodage 3. L'encodage a tourné pour de vrai dans le passage de BGE-M3.
 - La mise en production d'un candidat n'est pas faite par la chaîne (voir
