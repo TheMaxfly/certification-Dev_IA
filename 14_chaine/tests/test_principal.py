@@ -9,7 +9,7 @@ from conftest import CANDIDATS, Monde
 from test_environnement import connexions, etat_conforme
 
 from chaine import __main__ as principal
-from chaine import deployer
+from chaine import candidat, deployer
 from chaine.codes import Code
 from chaine.environnement import Sortie
 
@@ -73,7 +73,8 @@ def test_les_gestes_de_max_passent_par_le_deployeur(monde: Monde, arguments):
 
 
 def test_les_candidats_reels_sont_dans_le_module():
-    assert sorted(p.name for p in CANDIDATS.glob("*.toml")) == [
-        "refus_bgem3_v2.toml",
-        "requalification_v2.toml",
-    ]
+    """Tous les candidats du module se lisent sans refus ; ceux du v2 y sont."""
+    noms = sorted(p.name for p in CANDIDATS.glob("*.toml"))
+    assert {"refus_bgem3_v2.toml", "requalification_v2.toml"} <= set(noms)
+    for chemin in CANDIDATS.glob("*.toml"):
+        assert candidat.lire(chemin).nom == chemin.stem

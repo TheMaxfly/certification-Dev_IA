@@ -44,6 +44,34 @@ REGISTRE = (
 )
 IMAGE = "sha256:" + "ab" * 32
 
+#: Un candidat de version dérivée, factice (le candidat réel se lit à part).
+DERIVE = """\
+nom = "critiques_libraires_v3"
+motif = "une version dérivée : le parent, ses vecteurs repris, la règle de sa version"
+
+[corpus]
+version = "v3"
+nouvelle_version = true
+parent = "v2"
+
+[encodage]
+nouveau = true
+instance = "embeddinggemma"
+modele = "google/embeddinggemma-300m"
+revision = "57c266a740f537b4dc058e1b0cda161fd15afa75"
+precision = "float32"
+parent = 3
+
+[mesure]
+numero = 8
+
+[regle]
+fichier = "10_mesures_recherche/config/promotion_corpus_v3.toml"
+
+[preproduction]
+encodage_en_service = 3
+"""
+
 Reponse = Sortie | Callable[[Commande], Sortie]
 
 

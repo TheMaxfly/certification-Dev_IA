@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from chaine import candidat as module_candidat
-from chaine import etapes
+from chaine import environnement, etapes
 from chaine.candidat import Candidat
 from chaine.codes import SENS, Arret, Code
 from chaine.environnement import (
@@ -100,6 +100,9 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
     p.candidat = module_candidat.lire(p.chemin_candidat)
     p.commit = exiger_arbre_propre_et_pousse(o.lanceur)
     suivi_et_inchange(o.lanceur, p.chemin_candidat)
+    # Les deux fichiers de la version (P1) : suivis par git, identiques à HEAD.
+    for fichier in (p.candidat.construction, p.candidat.regle):
+        suivi_et_inchange(o.lanceur, environnement.RACINE_DEPOT / fichier)
     pile = pile_en_marche(o.lanceur)
     if pile:
         raise Arret(

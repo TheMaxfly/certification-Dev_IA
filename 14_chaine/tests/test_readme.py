@@ -173,7 +173,7 @@ def test_les_hooks_du_tableau_existent():
 
 def test_les_candidats_du_readme_sont_ceux_du_dossier():
     texte = section("Configuration : le fichier de candidat")
-    lignes = lignes_du_tableau(texte[texte.index("**Les deux candidats") :])
+    lignes = lignes_du_tableau(texte[texte.index("**Les candidats réels") :])
     noms = {m for ligne in lignes for m in re.findall(r"^`([a-z0-9_]+)`$", ligne[0])}
     fichiers = {p.stem for p in (MODULE / "candidats").glob("*.toml")}
     assert noms == fichiers

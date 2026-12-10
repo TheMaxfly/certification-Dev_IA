@@ -150,7 +150,7 @@ ETAPES: tuple[Etape, ...] = (
 
 
 def dry_run(c: Candidat, cible: Cible, travail: Path) -> Commande:
-    del c  # le seul corpus jugé est le v2 (candidat.CORPUS)
+    del c  # le v2 se construit par son module ; une version dérivée : bloc D
     return Commande(
         "05.construire_v2.dry_run",
         uv_run(

@@ -1,11 +1,27 @@
-"""Le fichier de candidat : lecture, schéma fermé, contrôle git.
+"""Le fichier de candidat : lecture, schéma fermé, versions admises, contrôle git.
 
 Un candidat dit ce que la chaîne doit juger : le corpus, l'encodage (nouveau, avec son
 modèle, ou existant, par son numéro), le **numéro** de la mesure du module 10, la règle
-(le fichier unique du module 10), une référence de rejeu facultative et l'état attendu
-de la préproduction au départ. Schéma fermé : une clé inconnue, une clé manquante ou un
-type faux → `CANDIDAT_INVALIDE` (21). Le fichier doit être suivi par git et identique
-à `HEAD`, sinon `PREREQUIS` (20).
+de sa version, une référence de rejeu facultative et l'état attendu de la
+préproduction au départ. Schéma fermé : une clé inconnue, une clé manquante, une clé de
+trop pour le cas déclaré ou un type faux → `CANDIDAT_INVALIDE` (21). Le fichier doit
+être suivi par git et identique à `HEAD`, sinon `PREREQUIS` (20).
+
+LES VERSIONS ADMISES (corpus v3, spec 04, P1) ne sont plus une liste : une version est
+admise quand son fichier de construction (`05_…/config/corpus_<version>.toml`) et son
+fichier de règle (`10_…/config/promotion_corpus_<version>.toml`) existent, que la règle
+porte sur ce même corpus et que le candidat la désigne (21 sinon, à la lecture) ; les
+deux fichiers sont suivis par git et identiques à `HEAD` (20 sinon, à l'étape 0).
+
+UNE VERSION DÉRIVÉE déclare trois clés facultatives : `[corpus] parent` (le corpus
+parent, celui que nomme le fichier de construction), `[encodage] parent` (l'encodage
+dont un nouvel encodage reprend les vecteurs), `[regle] demonstration` (le fichier de
+questions du contrôle de démonstration du module 10). Refusés à la lecture (21) : une
+nouvelle version sans parent (reconstruire le v2 comme une nouvelle version, donc) ; un
+parent qui n'est pas celui du fichier de construction ; un parent de corpus sans
+nouvelle version ; un encodage parent sans nouvel encodage. Ce qui se constate dans la
+préproduction — l'encodage parent terminé, du corpus parent — est un préalable de
+l'étape 0 (20) : le code 21 est réservé à ce qui se décide à la lecture du fichier.
 """
 
 from __future__ import annotations
@@ -19,8 +35,12 @@ from typing import Any
 from chaine.codes import Arret, Code
 from chaine.environnement import RACINE_DEPOT
 
-REGLE = "10_mesures_recherche/config/promotion_corpus_v2.toml"
-CORPUS = ("v2",)
+#: La règle que le module 10 lit sans désignation (`promotion.FICHIER`) : un candidat
+#: qui la désigne est jugé sans `--regle`, comme avant (les commandes du v2 inchangées).
+REGLE_PAR_DEFAUT = "10_mesures_recherche/config/promotion_corpus_v2.toml"
+CONSTRUCTION = "05_nettoyage_agregation_bdd/config/corpus_{version}.toml"
+REGLE_DU_CORPUS = "10_mesures_recherche/config/promotion_corpus_{version}.toml"
+VERSION = re.compile(r"^v[0-9]+$")
 MODELES = {"BAAI/bge-m3": "bge-m3", "google/embeddinggemma-300m": "embeddinggemma"}
 RUN = re.compile(r"^[0-9a-f]{32}$")
 REVISION = re.compile(r"^[0-9a-f]{40}$")
@@ -28,7 +48,11 @@ REVISION = re.compile(r"^[0-9a-f]{40}$")
 # table → clé → (type, obligatoire)
 SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {
     "": {"nom": (str, True), "motif": (str, True)},
-    "corpus": {"version": (str, True), "nouvelle_version": (bool, True)},
+    "corpus": {
+        "version": (str, True),
+        "nouvelle_version": (bool, True),
+        "parent": (str, False),
+    },
     "encodage": {
         "nouveau": (bool, True),
         "instance": (str, True),
@@ -36,9 +60,10 @@ SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {
         "modele": (str, False),
         "revision": (str, False),
         "precision": (str, False),
+        "parent": (int, False),
     },
     "mesure": {"numero": (int, True), "reference_run": (str, False)},
-    "regle": {"fichier": (str, True)},
+    "regle": {"fichier": (str, True), "demonstration": (str, False)},
     "preproduction": {"encodage_en_service": (int, True)},
 }
 
@@ -60,6 +85,24 @@ class Candidat:
     reference_run: str | None
     regle: str
     encodage_en_service: int
+    corpus_parent: str | None = None
+    encodage_parent: int | None = None
+    demonstration: str | None = None
+
+    @property
+    def derivee(self) -> bool:
+        """Une version dérivée : une nouvelle version, qui déclare son parent."""
+        return self.corpus_parent is not None
+
+    @property
+    def construction(self) -> str:
+        """Le fichier de construction de la version, relatif au dépôt."""
+        return CONSTRUCTION.format(version=self.corpus)
+
+    @property
+    def regle_par_defaut(self) -> bool:
+        """La règle est celle que le module 10 lit sans `--regle`."""
+        return self.regle == REGLE_PAR_DEFAUT
 
 
 def invalide(chemin: Path, motif: str) -> Arret:
@@ -96,8 +139,60 @@ def verifier_schema(chemin: Path, donnees: dict[str, Any]) -> None:
                 raise invalide(chemin, f"{nom}{cle} : {attendu.__name__} attendu")
 
 
-def lire(chemin: Path) -> Candidat:
-    """Le candidat, ou un refus (21) — sans contrôle git (voir `exiger_suivi`)."""
+def toml_du_depot(depot: Path, relatif: str) -> dict[str, Any] | None:
+    """Un fichier TOML du dépôt ; `None` s'il est absent ou illisible."""
+    chemin = depot / relatif
+    if not chemin.is_file():
+        return None
+    try:
+        return tomllib.loads(chemin.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError:
+        return None
+
+
+def verifier_version(chemin: Path, donnees: dict[str, Any], depot: Path) -> None:
+    """La version admise par ses deux fichiers (P1), et les cohérences d'une version
+    dérivée qui se décident à la lecture du fichier seul (21)."""
+    c: dict[str, Any] = donnees["corpus"]
+    version: str = c["version"]
+    if not VERSION.match(version):
+        raise invalide(chemin, f"corpus {version!r} : une version vN attendue")
+    fichier_construction = CONSTRUCTION.format(version=version)
+    construction = toml_du_depot(depot, fichier_construction)
+    if construction is None:
+        raise invalide(
+            chemin,
+            f"corpus {version} : fichier de construction absent ou illisible"
+            f" ({fichier_construction})",
+        )
+    regle = REGLE_DU_CORPUS.format(version=version)
+    if donnees["regle"]["fichier"] != regle:
+        raise invalide(chemin, f"la règle du corpus {version} est {regle}")
+    lue = toml_du_depot(depot, regle)
+    if lue is None:
+        raise invalide(chemin, f"règle absente ou illisible : {regle}")
+    if lue.get("mesure", {}).get("corpus") != version:
+        raise invalide(chemin, f"la règle {regle} ne porte pas sur le corpus {version}")
+    parent_construction = construction.get("corpus", {}).get("parent")
+    if c["nouvelle_version"] and "parent" not in c:
+        raise invalide(
+            chemin, "une nouvelle version déclare son parent ([corpus] parent)"
+        )
+    if "parent" in c and not c["nouvelle_version"]:
+        raise invalide(chemin, "[corpus] parent : seulement pour une nouvelle version")
+    if "parent" in c and c["parent"] != parent_construction:
+        raise invalide(
+            chemin,
+            f"[corpus] parent {c['parent']!r} : le fichier de construction dit"
+            f" {parent_construction!r}",
+        )
+    if "parent" in donnees["encodage"] and not donnees["encodage"]["nouveau"]:
+        raise invalide(chemin, "[encodage] parent : seulement pour un nouvel encodage")
+
+
+def lire(chemin: Path, depot: Path = RACINE_DEPOT) -> Candidat:
+    """Le candidat, ou un refus (21) — sans contrôle git (voir `suivi_et_inchange`,
+    à l'étape 0, pour le candidat et les deux fichiers de sa version)."""
     try:
         donnees = tomllib.loads(chemin.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
@@ -131,12 +226,7 @@ def lire(chemin: Path) -> Candidat:
     m: dict[str, Any] = donnees["mesure"]
     if "reference_run" in m and not RUN.match(m["reference_run"]):
         raise invalide(chemin, "reference_run : un identifiant de run MLflow (32 hex)")
-    if donnees["corpus"]["version"] not in CORPUS:
-        raise invalide(
-            chemin, f"corpus {donnees['corpus']['version']!r} : {CORPUS} seul"
-        )
-    if donnees["regle"]["fichier"] != REGLE:
-        raise invalide(chemin, f"la règle est le fichier unique du module 10 : {REGLE}")
+    verifier_version(chemin, donnees, depot)
     if donnees["nom"] != chemin.stem:
         raise invalide(chemin, f"nom {donnees['nom']!r} ≠ nom du fichier")
     return Candidat(
@@ -155,6 +245,9 @@ def lire(chemin: Path) -> Candidat:
         reference_run=m.get("reference_run"),
         regle=donnees["regle"]["fichier"],
         encodage_en_service=donnees["preproduction"]["encodage_en_service"],
+        corpus_parent=donnees["corpus"].get("parent"),
+        encodage_parent=e.get("parent"),
+        demonstration=donnees["regle"].get("demonstration"),
     )
 
 

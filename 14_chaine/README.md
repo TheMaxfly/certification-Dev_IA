@@ -220,7 +220,7 @@ Elle ne juge que le corpus v2, et jamais
 l'encodage en service. Elle est réutilisée telle quelle : aucune règle
 n'a été écrite pour la chaîne.
 
-**Les deux candidats réels** (faits pendant l'étape 6 d'E3) :
+**Les candidats réels** (les deux du v2, faits pendant l'étape 6 d'E3) :
 
 | Candidat | Ce qu'il fait | Attendu |
 |---|---|---|
