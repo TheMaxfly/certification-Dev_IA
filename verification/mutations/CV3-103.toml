@@ -1,0 +1,7 @@
+id = "CV3-103"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — les empreintes du corpus parent non confrontées à la référence : la version dériverait d'un parent altéré"
+fichier = "14_chaine/src/chaine/executer.py"
+avant = '''    juge = c.corpus_parent or c.corpus'''
+apres = '''    juge = c.corpus'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "juge_les_empreintes_du_parent"]

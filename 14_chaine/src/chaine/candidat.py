@@ -104,6 +104,12 @@ class Candidat:
         """La règle est celle que le module 10 lit sans `--regle`."""
         return self.regle == REGLE_PAR_DEFAUT
 
+    @property
+    def regle_designee(self) -> str | None:
+        """La règle à passer par `--regle` : aucune pour celle que le module 10 lit
+        sans désignation (les commandes du v2 inchangées, point 10)."""
+        return None if self.regle_par_defaut else self.regle
+
 
 def invalide(chemin: Path, motif: str) -> Arret:
     return Arret(Code.CANDIDAT_INVALIDE, f"candidat {chemin.name} : {motif}")

@@ -1,0 +1,7 @@
+id = "CV3-102"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — une démonstration non tenue rapportée tenue"
+fichier = "14_chaine/src/chaine/etapes.py"
+avant = '''        tenue = bool(questions) and all(q["tenue"] is True for q in questions)'''
+apres = '''        tenue = bool(questions)'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "au_rapport_sans_changer_le_code"]
