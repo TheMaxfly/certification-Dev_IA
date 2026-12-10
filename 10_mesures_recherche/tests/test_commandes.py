@@ -19,6 +19,7 @@ import sys
 import time
 import uuid
 import warnings
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -409,6 +410,101 @@ def test_journal_la_commande_promouvoir_suit_la_regle(
     assert r["avant"]["encodage_id"] == e1 and r["apres"]["encodage_id"] == e2
     with psycopg.connect(dsn) as cx:
         assert cx.execute("SELECT count(*) FROM bench.promotions").fetchone()[0] == 2
+
+
+# --------------------------------------------------------------------------- #
+#  La règle désignée (`--regle`, corpus v3) : la commande de verdict et le journal
+#  lisent la règle désignée ; sans option, celle du v2. Une commande arrêtée
+#  (`Arret`) après le chargement de la règle ne touche aucune base.
+# --------------------------------------------------------------------------- #
+
+
+class Arret(Exception):
+    """Arrête la commande après le chargement de la règle, avant toute base."""
+
+
+FICHIER_V2 = promotion.FICHIER
+DECISION = ["--encodage", "2", "--run", "0" * 32, "--motif", "essai", "--par", "Max"]
+
+
+def test_promotion_la_commande_lit_la_regle_designee(monkeypatch, tmp_path):
+    lues = []
+
+    def charger(chemin=FICHIER_V2):
+        lues.append(chemin)
+        raise Arret
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://essai.invalid/essai")
+    monkeypatch.setattr(promotion, "charger_regle", charger)
+    designee = tmp_path / "config" / "regle.toml"
+    sortie = str(tmp_path / "s.json")
+    with pytest.raises(Arret):
+        promotion.main(
+            ["--run", "0" * 32, "--sortie", sortie, "--regle", str(designee)]
+        )
+    with pytest.raises(Arret):
+        promotion.main(["--run", "0" * 32, "--sortie", sortie])
+    assert lues == [designee, FICHIER_V2]
+
+
+def test_promotion_la_commande_refuse_une_regle_hors_de_config_sans_rien_ecrire(
+    monkeypatch, tmp_path
+):
+    copie = tmp_path / "regle.toml"
+    copie.write_bytes(FICHIER_V2.read_bytes())
+    sortie = tmp_path / "sortie.json"
+    monkeypatch.setenv("DATABASE_URL", "postgresql://essai.invalid/essai")
+    with pytest.raises(promotion.VerdictRefuse, match="hors du dossier"):
+        promotion.main(
+            ["--run", "0" * 32, "--sortie", str(sortie), "--regle", str(copie)]
+        )
+    assert not sortie.exists()
+
+
+@pytest.fixture
+def regles_comparees(monkeypatch) -> list:
+    """Les règles que le journal confronte au run ; la comparaison s'arrête là."""
+    vues = []
+
+    def comparer(dsn, run_id, regle, stockage=None):
+        vues.append(regle)
+        raise Arret
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://essai.invalid/essai")
+    monkeypatch.setattr(promotion, "comparer", comparer)
+    return vues
+
+
+@pytest.mark.parametrize("decision", ["promouvoir", "refuser"])
+def test_journal_sans_option_compare_avec_la_regle_du_v2(regles_comparees, decision):
+    with pytest.raises(Arret):
+        journal_promotions.main([decision, *DECISION])
+    (regle,) = regles_comparees
+    assert regle["chemin"] == FICHIER_V2.resolve()
+    assert regle == promotion.charger_regle()
+
+
+@pytest.mark.parametrize("decision", ["promouvoir", "refuser"])
+def test_journal_lit_la_regle_designee(regles_comparees, monkeypatch, decision):
+    lues = []
+
+    def charger(chemin=FICHIER_V2):
+        lues.append(chemin)
+        return {"chemin": chemin}
+
+    monkeypatch.setattr(promotion, "charger_regle", charger)
+    with pytest.raises(Arret):
+        journal_promotions.main([decision, *DECISION, "--regle", "config/r.toml"])
+    assert lues == [Path("config/r.toml")]
+    assert regles_comparees == [{"chemin": Path("config/r.toml")}]
+
+
+def test_journal_refuse_une_regle_hors_de_config(monkeypatch, tmp_path):
+    copie = tmp_path / "regle.toml"
+    copie.write_bytes(FICHIER_V2.read_bytes())
+    monkeypatch.setenv("DATABASE_URL", "postgresql://essai.invalid/essai")
+    with pytest.raises(promotion.VerdictRefuse, match="hors du dossier"):
+        journal_promotions.main(["promouvoir", *DECISION, "--regle", str(copie)])
 
 
 # --------------------------------------------------------------------------- #
