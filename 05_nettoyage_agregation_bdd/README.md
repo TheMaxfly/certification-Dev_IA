@@ -135,6 +135,18 @@ uv run python -m corpus.construire_v2           # construit, contrôle, clôt le
   ils refusent. Depuis la promotion du 2026-10-10, le corpus en service est le
   **v2** : un chiffre d'atteignabilité doit dire son corpus (v1 : 8 718 séries sur
   14 670 ; v2 : 11 155).
+- **Le rattachement d'un fragment à sa série** (`SQL_RATTACHEMENT`,
+  `evaluation/atteignabilite.py`, que les modules 10 et 11 chargent par son chemin) :
+  quatre sources — une critique (`ms_review`) et un résumé de série (`ms_synopsis`) par
+  leur `series_id`, un synopsis Kitsu par le moyeu d'identité, et, depuis le corpus v3,
+  une **critique de libraire** (`critique_libraire`) par le `series_id` de son
+  document, comme une critique collectée. Une source qu'aucune branche ne nomme n'est
+  rattachée à rien : la mesure s'arrête sur « fragment sans entité », voulu. La
+  décomposition de l'atteignabilité compte les critiques de libraires à part (« par
+  une critique de libraire ») sans changer les trois autres nombres ; sur un corpus
+  qui n'en contient pas, rien ne change : sur le v2 réel (préproduction, lecture
+  seule, 2026-12-10), le code d'avant et celui d'après rendent les mêmes 77 006
+  lignes, de même empreinte.
 
 **Construire une version depuis sa parente** (`corpus.construire_version`) : la
 commande est générale, la configuration nomme la version, son parent, sa règle (inscrite
@@ -159,7 +171,11 @@ uv run python -m corpus.construire_version --config config/corpus_v3.toml
   `config/corpus_v3.toml`) :
   `Critique de libraire <nom affiché> — Manga <titre>[ <tome>] — note <note>/10[ — <label>]`.
   Le tome et le label n'y paraissent que s'ils existent ; le label est son code, où
-  chaque tiret bas devient une espace (`coup_de_coeur` : « coup de coeur »).
+  chaque tiret bas devient une espace (`coup_de_coeur` : « coup de coeur »). L'en-tête
+  tient sur une ligne : dans le nom affiché, le titre et le tome, chaque suite de
+  blancs (saut de ligne, tabulation, espace insécable, séparateur de ligne Unicode)
+  devient une espace, et un tome fait de blancs seulement n'y paraît pas ; le texte de
+  la critique et les métadonnées gardent les valeurs de la base, à l'octet.
   Métadonnées : l'identifiant de la critique, `series_id`, le titre, `libraire` (le nom
   affiché), la note, le label, le tome, les dates de publication et de modification (en
   UTC), la longueur du texte. Une critique dont la série est absente du catalogue (ou
