@@ -174,7 +174,9 @@ ne les porte pas, volontairement. Le script lit la même liste que l'état d'`ap
 jusqu'à la dernière migration qui n'est pas en attente et l'affiche : `rejeu jusqu'à
 029 ; en attente en production, non rejouées : 030, 031`. Les attentes doivent former la
 fin de la liste du dépôt, sinon le script refuse avant toute base jetable. Une migration
-absente de la référence **sans** être listée est rejouée, et le diff la montre.
+absente de la référence **sans** être listée est rejouée ; le diff la montre si elle
+touche les schémas comparés (`manga`, `bench`, `staging`), pas sinon (rôles, schéma
+`application`).
 `tests/test_fidelite.py` (3 tests) joue le vrai script contre une base de référence
 jetable, jamais `apimanga`.
 
@@ -587,8 +589,9 @@ avant toute écriture.
 
 Les lignes existantes ont les deux colonnes nulles et restent valides ; `modele_ro`
 (`023`), qui lit la table entière, lit aussi les deux colonnes. L'encodeur ordinaire
-n'y touche pas : il passe aussi sur une base qui n'a pas la `031` (la préproduction,
-copie de la production, tant que la `031` attend).
+n'en écrit aucune et ne lit que le parent inscrit, par `to_jsonb` (nul sans la `031`) :
+il passe aussi sur une base qui n'a pas la `031` (la préproduction, copie de la
+production, tant que la `031` attend).
 
 `tests/test_encodages_derives.py` (13 tests) couvre `031` : forme du fichier (ni droit,
 ni élévation, en attente), base vide, colonnes et commentaires, lignes existantes

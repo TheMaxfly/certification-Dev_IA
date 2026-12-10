@@ -357,13 +357,17 @@ uv run python -m service_embedding.encodage embeddinggemma --corpus <version> \
   arrondi. Il passe par la même porte que les vecteurs encodés : `ecrire_vecteurs`.
   À chaque passage, la clôture contrôle que chaque fragment repris porte un vecteur
   égal **octet pour octet** à celui du parent. Le contrôle compare les octets parce
-  que l'égalité de pgvector tient `-0` et `0` pour égaux. Un écart refuse la clôture.
+  que l'égalité de pgvector tient `-0` et `0` pour égaux. Un écart refuse la clôture :
+  les vecteurs écrits restent, l'encodage reste non terminé, et une relance retombe
+  sur le même refus. Aucune commande du module ne retire des vecteurs : ce cas n'a pas
+  d'issue prévue, il s'examine à la main.
 - **Conditions du parent**, vérifiées avant toute écriture ; chacune est nommée dans
   son refus. Le parent est connu et terminé. Il a le modèle, la révision, la
   dimension, la précision et les préfixes que sert l'instance. Il ne porte pas sur le
-  corpus qu'on encode. L'outil, sa version et l'image **peuvent différer** (vecteurs
-  repris de la carte, ajouts encodés sur processeur, par exemple) : le bilan le dit
-  dans `ecarts_au_parent`.
+  corpus qu'on encode. L'outil, sa version et l'image **peuvent différer** : le bilan
+  le dit dans `ecarts_au_parent`. La ligne de commande lit l'image du seul conteneur
+  `tei-<instance>` du Compose de ce module, qui sert la carte : encoder les ajouts sur
+  une autre image passe par la bibliothèque, pas par cette commande.
 - **Le registre** : la ligne de `bench.encodages` décrit ce qui a encodé les ajouts.
   Ses champs d'outil et d'image sont ceux de l'instance en marche. Deux colonnes
   disent le reste : `encodage_parent_id`, posé dès l'inscription, et
@@ -375,15 +379,22 @@ uv run python -m service_embedding.encodage embeddinggemma --corpus <version> \
   continu), se reprend par la même commande : rien n'est repris ni encodé deux fois.
   Un rejeu complet n'écrit rien. La parenté ne change pas : relancer un dérivé sans
   son parent ou avec un autre, ou nommer un parent pour un encodage inscrit
-  ordinaire, est refusé.
+  ordinaire, est refusé. Cette garde vaut pour la ligne que la relance retrouve, celle
+  de la même instance (version de l'outil et image) ; une autre image inscrit une
+  autre ligne, comme pour un encodage ordinaire.
 - **Le bilan** garde ses champs. `vecteurs_ecrits` compte tous les vecteurs écrits par
   le passage, repris et encodés : l'égalité que lit la chaîne (module 14) tient. Il
-  gagne `encodage_parent_id`, `vecteurs_repris`, `vecteurs_encodes`,
-  `ecarts_au_parent` et `duree_reprise_s`. La durée et le débit d'encodage portent
-  sur les encodés.
+  gagne `encodage_parent_id`, `vecteurs_repris`, `vecteurs_encodes` et
+  `ecarts_au_parent` ; `duree_reprise_s` quand la reprise a tourné (un rejeu complet
+  ne l'a pas, comme il n'a pas `duree_encodage_s`). `fragments_a_encoder` compte,
+  pour un dérivé, les fragments sans vecteur avant la reprise : repris et encodés. La
+  durée et le débit d'encodage portent sur les encodés.
 - **Sans `--parent`, rien ne change** : même bilan, clé par clé, mêmes écritures.
-  L'encodeur ordinaire ne touche pas aux colonnes de la 031 et passe sur une base qui
-  ne l'a pas. Un encodage dérivé, lui, exige la 031.
+  L'encodeur ordinaire n'écrit aucune colonne de la 031. Il ne lit que le parent
+  inscrit d'une ligne qu'il retrouve, par `to_jsonb`, nul sur une base sans la 031 :
+  il y passe donc comme avant. Un encodage dérivé, lui, exige la 031 ; lancé sur une
+  base qui ne l'a pas, il échoue sans rien écrire, sur une erreur de colonne absente
+  et non sur un refus nommé.
 
 ### 7.3 Constats sur la version 1.9.4
 

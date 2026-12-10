@@ -14,7 +14,8 @@
 # référence ne les porte pas, volontairement : elles ne sont pas rejouées. Le
 # rejeu ne retranche qu'une fin de liste (`migrate.py up --target`) : une
 # attente suivie d'une migration rejouée est refusée. Une migration absente de
-# la référence SANS être listée est rejouée, et le diff la montre.
+# la référence SANS être listée est rejouée ; le diff la montre si elle touche
+# les schémas comparés (SCHEMAS : manga, bench, staging), pas sinon.
 #
 #   bash outils/fidelite.sh [DSN_REFERENCE]
 #

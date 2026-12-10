@@ -41,8 +41,10 @@ bilan. L'ordre : inscription avec le parent, reprise, encodage des restants, cl�
 La clôture contrôle, à chaque passage, que chaque fragment repris porte un vecteur
 égal OCTET POUR OCTET à celui du parent (le `=` de pgvector confond `-0` et `0`).
 La parenté ne change pas à la relance. Sans `--parent`, rien de tout cela : le chemin
-d'un encodage ordinaire ne lit ni n'écrit les colonnes de la 031 et passe, comme
-avant, sur une base qui ne les a pas (la préproduction, copie de la production).
+d'un encodage ordinaire n'écrit aucune colonne de la 031 ; il ne lit que le parent
+inscrit d'une ligne retrouvée (`parent_inscrit`, par `to_jsonb`, nul sans la 031), et
+passe comme avant sur une base qui ne les a pas (la préproduction, copie de la
+production).
 """
 
 from __future__ import annotations
