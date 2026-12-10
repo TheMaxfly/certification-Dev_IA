@@ -220,12 +220,13 @@ Elle ne juge que le corpus v2, et jamais
 l'encodage en service. Elle est réutilisée telle quelle : aucune règle
 n'a été écrite pour la chaîne.
 
-**Les candidats réels** (les deux du v2, faits pendant l'étape 6 d'E3) :
+**Les candidats réels** (les deux du v2, faits pendant l'étape 6 d'E3 ; celui du v3, écrit à la spec 04 du corpus v3) :
 
 | Candidat | Ce qu'il fait | Attendu |
 |---|---|---|
 | `refus_bgem3_v2` | encode le corpus v2 avec BGE-M3, l'autre modèle du banc, et le mesure (configuration 7) | un refus (code 10) : sur le corpus v1, ce modèle rendait 22 sur 59 et 16 sur 23 |
 | `requalification_v2` | réutilise l'encodage 3, retiré du service en préproduction, et rejoue sa mesure (configuration 8) | une promotion proposée (code 0) : 31 sur 59, 21 sur 23, identique au run de référence |
+| `critiques_libraires_v3` | la version dérivée : construit le corpus v3 (le v2 hérité à l'identique, les critiques des libraires ajoutées), encode les ajouts en reprenant les vecteurs de l'encodage 3, sur l'image processeur, et mesure la configuration 8, sans rejeu | pas encore lancé : son passage réel est l'objet d'une spec à part ; le verdict sera celui de la règle du v3 |
 
 ## Tester la chaîne
 
