@@ -35,11 +35,13 @@ ENCODAGE DÉRIVÉ (`--parent <encodage_id>`, corpus v3, migration 031). Une vers
 corpus recopie les fragments de sa parente : leurs vecteurs sont REPRIS de l'encodage
 parent, à l'identique, et seuls les autres fragments partent au service. La reprise
 se fait par le contenu, jamais par la position : même clé de document, même rang,
-même condensé, même texte. Les conditions d'un parent sont vérifiées avant toute
-écriture (`parent_de`) ; outil, version et image peuvent différer, l'écart est dit au
-bilan. L'ordre : inscription avec le parent, reprise, encodage des restants, clôture.
-La clôture contrôle, à chaque passage, que chaque fragment repris porte un vecteur
-égal OCTET POUR OCTET à celui du parent (le `=` de pgvector confond `-0` et `0`).
+même condensé, même texte. Sur une base sans la migration 031, refus nommé avant
+toute écriture (`exiger_parente`). Les conditions d'un parent sont vérifiées avant
+toute écriture (`parent_de`) ; outil, version et image peuvent différer, l'écart est
+dit au bilan. L'ordre : inscription avec le parent, reprise, encodage des restants,
+clôture. La clôture contrôle, à chaque passage, que chaque fragment repris porte un
+vecteur égal OCTET POUR OCTET à celui du parent (le `=` de pgvector confond `-0` et
+`0`).
 La parenté ne change pas à la relance. Sans `--parent`, rien de tout cela : le chemin
 d'un encodage ordinaire n'écrit aucune colonne de la 031 ; il ne lit que le parent
 inscrit d'une ligne retrouvée (`parent_inscrit`, par `to_jsonb`, nul sans la 031), et
@@ -205,6 +207,31 @@ def parent_inscrit(cx, encodage_id: int) -> int | None:
         " FROM bench.encodages e WHERE encodage_id = %s",
         (encodage_id,),
     ).fetchone()[0]
+
+
+#: Les colonnes de parenté du registre, que la migration 031 ajoute.
+COLONNES_DE_PARENTE = ("encodage_parent_id", "nb_vecteurs_repris")
+
+
+def exiger_parente(cx) -> None:
+    """Un encodage dérivé exige les colonnes de parenté du registre : sur une base
+    sans la migration 031, refus nommé, avant toute écriture (dette 8)."""
+    presentes = {
+        nom
+        for (nom,) in cx.execute(
+            "SELECT attname FROM pg_attribute"
+            " WHERE attrelid = 'bench.encodages'::regclass AND attnum > 0"
+            "   AND NOT attisdropped AND attname = ANY(%s)",
+            (list(COLONNES_DE_PARENTE),),
+        )
+    }
+    manquent = [c for c in COLONNES_DE_PARENTE if c not in presentes]
+    if manquent:
+        raise EncodageRefuse(
+            "encodage dérivé : le registre bench.encodages n'a pas "
+            f"{', '.join(manquent)} — appliquer d'abord la migration 031 "
+            "(031_encodages_derives.sql)"
+        )
 
 
 def verifier_service(instance: Instance, service: Service) -> None:
@@ -396,6 +423,7 @@ def encoder_corpus(
         bilan["fragments_corpus"] = corpus[0]
         parent = None
         if encodage_parent is not None:
+            exiger_parente(lecture)
             parent = parent_de(lecture, encodage_parent, instance, service, corpus_id)
             bilan |= {
                 "encodage_parent_id": parent.encodage_id,

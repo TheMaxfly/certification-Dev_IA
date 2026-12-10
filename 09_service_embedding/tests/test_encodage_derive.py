@@ -140,36 +140,42 @@ class Versions:
 def versions(base, doublure) -> Versions:  # noqa: F811
     instance, client, service = doublure("bge-m3")
     with psycopg.connect(base) as cx:
-        for corpus, fragments in (("v2", PARENT), ("v3", VERSION)):
-            cx.execute(
-                "INSERT INTO bench.corpus (corpus_id, regle, chunking_id)"
-                " SELECT %s, 'essai', chunking_id FROM bench.chunking_strategies"
-                " WHERE name = 'char_1200_overlap_200'",
-                (corpus,),
-            )
-            for doc in sorted({d for _, d, *_ in fragments}):
-                cx.execute(
-                    "INSERT INTO bench.corpus_docs (corpus_id, doc_key, source,"
-                    " doc_text) VALUES (%s, %s, %s, 'x')",
-                    (corpus, doc, doc.split(":")[0]),
-                )
-            cx.cursor().executemany(
-                "INSERT INTO bench.corpus_chunks (corpus_id, chunk_id, doc_key,"
-                " chunk_index, chunk_text, chunk_hash) VALUES (%s, %s, %s, %s, %s, %s)",
-                [(corpus, *f) for f in fragments],
-            )
-        parent = inscrire(cx, instance)
-        ecrire_vecteurs(
-            cx,
-            corpus_id="v2",
-            encodage_id=parent,
-            modele=instance.model_id,
-            lignes=[
-                (c, vecteur_parent(4 * i, instance.dimension))
-                for i, (c, *_) in enumerate(PARENT)
-            ],
-        )
+        parent = peupler(cx, instance)
     return Versions(base, instance, client, service, parent)
+
+
+def peupler(cx, instance: Instance) -> int:
+    """Les corpus `v2` et `v3` ; l'encodage parent du `v2`, terminé, rendu."""
+    for corpus, fragments in (("v2", PARENT), ("v3", VERSION)):
+        cx.execute(
+            "INSERT INTO bench.corpus (corpus_id, regle, chunking_id)"
+            " SELECT %s, 'essai', chunking_id FROM bench.chunking_strategies"
+            " WHERE name = 'char_1200_overlap_200'",
+            (corpus,),
+        )
+        for doc in sorted({d for _, d, *_ in fragments}):
+            cx.execute(
+                "INSERT INTO bench.corpus_docs (corpus_id, doc_key, source,"
+                " doc_text) VALUES (%s, %s, %s, 'x')",
+                (corpus, doc, doc.split(":")[0]),
+            )
+        cx.cursor().executemany(
+            "INSERT INTO bench.corpus_chunks (corpus_id, chunk_id, doc_key,"
+            " chunk_index, chunk_text, chunk_hash) VALUES (%s, %s, %s, %s, %s, %s)",
+            [(corpus, *f) for f in fragments],
+        )
+    parent = inscrire(cx, instance)
+    ecrire_vecteurs(
+        cx,
+        corpus_id="v2",
+        encodage_id=parent,
+        modele=instance.model_id,
+        lignes=[
+            (c, vecteur_parent(4 * i, instance.dimension))
+            for i, (c, *_) in enumerate(PARENT)
+        ],
+    )
+    return parent
 
 
 class SwapAuPaquet:
@@ -531,6 +537,28 @@ def test_un_encodage_ordinaire_passe_sur_une_base_sans_la_031(conteneur, doublur
         bilan["encodage_id"]
     )
     assert rejeu["vecteurs_ecrits"] == 0 and inchange
+
+
+def test_un_encodage_derive_est_refuse_sur_une_base_sans_la_031(conteneur, doublure):  # noqa: F811
+    """Dette 8 (spec 04 du corpus v3) : sans les colonnes de parenté, un encodage
+    dérivé est refusé par un message qui nomme la migration, avant toute écriture —
+    rien d'inscrit, rien d'écrit, rien d'envoyé au service."""
+    instance, client, service = doublure("bge-m3")
+    with harnais.base_vide(conteneur) as dsn:
+        harnais.migrer(dsn, "030")
+        with psycopg.connect(dsn) as cx:
+            parent = peupler(cx, instance)
+        avant = etat(dsn, TABLE)
+
+        with pytest.raises(EncodageRefuse) as refus:
+            encoder_corpus(
+                instance, client, service, dsn, corpus_id="v3", encodage_parent=parent
+            )
+        apres = etat(dsn, TABLE)
+
+    assert "migration 031 (031_encodages_derives.sql)" in str(refus.value)
+    assert "encodage_parent_id, nb_vecteurs_repris" in str(refus.value)
+    assert apres == avant and envoyes() == []
 
 
 # --------------------------------------------------------------------------- #
