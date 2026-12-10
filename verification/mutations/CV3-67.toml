@@ -1,0 +1,7 @@
+id = "CV3-67"
+origine = "Corpus v3, spec 03, bloc E (2026-12-10) — la borne des questions de démonstration relevée à quatre (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/demonstration.py"
+avant = '''QUESTIONS_MAX = 3'''
+apres = '''QUESTIONS_MAX = 4'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_demonstration.py", "-k", "test_une_a_trois_questions"]

@@ -1,0 +1,7 @@
+id = "CV3-64"
+origine = "Corpus v3, spec 03, bloc E (2026-12-10) — un document absent du corpus n'est plus refusé comme tel (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/demonstration.py"
+avant = '''    if present is None:'''
+apres = '''    if False:'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_demonstration.py", "-k", "test_un_document_absent_du_corpus_est_refuse"]

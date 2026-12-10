@@ -36,6 +36,7 @@ from test_promotion import HEAD, comparaison  # noqa: F401 — la fixture des de
 from mesures_recherche import (
     comparaisons,
     configuration,
+    demonstration,
     diagnostic,
     enregistrement,
     etudes,
@@ -103,6 +104,18 @@ SANS_BASE = [
         promotion, ["--run", "0" * 32, "--sortie", "{sortie}"], id="promotion"
     ),
     pytest.param(journal_promotions, ["etat"], id="journal_promotions"),
+    pytest.param(
+        demonstration,
+        [
+            "--encodage",
+            "1",
+            "--questions",
+            "config/demonstration_exemple.toml",
+            "--sortie",
+            "{sortie}",
+        ],
+        id="demonstration",
+    ),
     pytest.param(etudes, ["tfidf", "--sortie", "{sortie}"], id="etudes-tfidf"),
     pytest.param(
         etudes,
@@ -133,6 +146,7 @@ def test_sans_database_url_la_commande_s_arrete(module, argv, monkeypatch, tmp_p
 
 COMMANDES = [
     "comparaisons",
+    "demonstration",
     "diagnostic",
     "etudes",
     "executer",

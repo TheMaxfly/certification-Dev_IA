@@ -1,0 +1,7 @@
+id = "CV3-68"
+origine = "Corpus v3, spec 03, bloc E (2026-12-10) — le départage des passages inversé : à score égal, le plus grand chunk_id passe devant (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/recherche.py"
+avant = '''    return ids[np.lexsort((ids, -scores_fragments[positions]))]'''
+apres = '''    return ids[np.lexsort((-ids, -scores_fragments[positions]))]'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_demonstration.py", "-k", "test_a_egalite_de_score_le_plus_petit_chunk_id_passe_devant"]
