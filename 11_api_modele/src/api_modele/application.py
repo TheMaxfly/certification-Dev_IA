@@ -1,7 +1,9 @@
 """L'application : routes `/v1/`, cycle de vie, enveloppe, erreurs.
 
-Au démarrage, le pool est ouvert, la cohérence vérifiée (`demarrage.verifier`) et
-le classement du banc chargé (rattachement et vecteurs de l'encodage en service) ;
+Au démarrage, le pool est ouvert, la cohérence vérifiée (`demarrage.verifier`), les
+sources du corpus contrôlées (chacune a son type au contrat :
+`recherche.controler_sources`) et le classement du banc chargé (rattachement et
+vecteurs de l'encodage en service) ;
 puis la liste des pseudonymes est lue (`manga.v_pseudonymes`, gardée en mémoire) et
 la couche des fournisseurs du modèle de langage est posée (son contrôle
 d'exploitation, s'il est demandé : `/v1/models`) ; un écart, et l'API ne démarre pas.
@@ -240,6 +242,7 @@ def creer_application(
                     f" {reglages.pool_attente_s} s"
                 ) from exc
             coherence = demarrage.verifier(pool, client, inst, reglages)
+            recherche.controler_sources(pool, reglages, coherence.encodage.corpus_id)
             classeur = charger_classement(pool, reglages, coherence)
             noms = pseudonymes.charger(pool, reglages, homonymes)
             try:

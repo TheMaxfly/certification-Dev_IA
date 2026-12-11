@@ -57,6 +57,9 @@ SQL_METADONNEES = (
     " demographie, annee_fr, auteurs FROM manga.v_metadonnees_serie"
     " WHERE series_id = ANY(%s)"
 )
+#: Les sources des documents du corpus, contrôlées au démarrage contre la table des
+#: types (`recherche.controler_sources`).
+SQL_SOURCES = "SELECT DISTINCT source FROM bench.corpus_docs WHERE corpus_id = %s"
 SQL_PASSAGES = """
 SELECT k.chunk_id, k.doc_key, d.source, k.chunk_text
   FROM bench.corpus_chunks k
@@ -160,6 +163,11 @@ def lire_corpus(
         None if ligne[1] is None else int(ligne[1]),
         None if ligne[2] is None else int(ligne[2]),
     )
+
+
+def lire_sources(cx: Connection[TupleRow], corpus_id: str) -> set[str]:
+    """Les sources des documents du corpus."""
+    return {str(s) for (s,) in cx.execute(SQL_SOURCES, (corpus_id,)).fetchall()}
 
 
 def lire_titres(

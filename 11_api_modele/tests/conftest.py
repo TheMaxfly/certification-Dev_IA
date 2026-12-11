@@ -395,9 +395,33 @@ AXES = {701: 0, 702: 1, 703: 2, 704: 3}
 #: Un encodage leurre, non promu, du même corpus : d'autres vecteurs.
 AXES_LEURRE = {701: 0, 702: 0, 703: 1, 704: 3}
 
+#: Le jeu du libraire (corpus v3) : le jeu d'essai, plus une critique de libraire de la
+#: série 1 en deux fragments, comme la construction les pose (l'en-tête en première
+#: ligne du document, donc du premier fragment seulement ; le nom dans les
+#: métadonnées). Le libraire porte le nom d'un membre factice : un homonyme voulu.
+#: Textes neutres, inventés.
+LIBRAIRE = AUTEURS[0]
+DOCUMENT_LIBRAIRE = "critique_libraire:1"
+ENTETE_LIBRAIRE = f"Critique de libraire {LIBRAIRE} — Manga Série 1 — note 8/10"
+TEXTES_LIBRAIRE = (
+    "Un récit d'aventure au rythme soutenu.",
+    "La suite tient ses promesses.",
+)
+FRAGMENTS_LIBRAIRE = {
+    705: (DOCUMENT_LIBRAIRE, f"{ENTETE_LIBRAIRE}\n{TEXTES_LIBRAIRE[0]}"),
+    706: (DOCUMENT_LIBRAIRE, TEXTES_LIBRAIRE[1]),
+}
+AXES_LIBRAIRE = {705: 4, 706: 5}
+#: La question du libraire : 706 (0,9) devant 705 (0,2) ; les autres fragments à 0.
+QUESTION_LIBRAIRE = "une critique de libraire"
+VECTEURS_QUESTIONS[QUESTION_LIBRAIRE] = vecteur(0, 0, 0, 0, 0.2, 0.9)
+
 
 def inscrire_encodage(
-    cx: psycopg.Connection, instance: Instance, outil_version: str = "1.9.4"
+    cx: psycopg.Connection,
+    instance: Instance,
+    outil_version: str = "1.9.4",
+    nb_fragments: int = len(FRAGMENTS),
 ) -> int:
     return cx.execute(
         "INSERT INTO bench.encodages (corpus_id, modele, revision, dimension,"
@@ -415,7 +439,7 @@ def inscrire_encodage(
             instance.prefixe_requete,
             outil_version,
             "sha256:" + "b" * 64,
-            len(FRAGMENTS),
+            nb_fragments,
         ),
     ).fetchone()[0]
 
@@ -447,9 +471,15 @@ class BaseApi:
     encodage_id: int
 
 
-def garnir(dsn: str, instance: Instance, *, clore: bool = True) -> int:
+def garnir(
+    dsn: str, instance: Instance, *, clore: bool = True, libraire: str | None = None
+) -> int:
     """Un corpus `v7` (clos par défaut), un encodage leurre et l'encodage à promouvoir,
-    vectorisés ; rend ce dernier."""
+    vectorisés ; rend ce dernier. `libraire` : la source sous laquelle la critique de
+    libraire entre au corpus (`critique_libraire`, ou une source inventée) ; aucune
+    par défaut."""
+    fragments = FRAGMENTS | (FRAGMENTS_LIBRAIRE if libraire else {})
+    nb_documents = len(DOCUMENTS) + (1 if libraire else 0)
     with psycopg.connect(dsn) as cx:
         for sid in (1, 2):
             cx.execute(
@@ -478,7 +508,22 @@ def garnir(dsn: str, instance: Instance, *, clore: bool = True) -> int:
                 " kitsu_id, doc_text, title) VALUES (%s, %s, %s, %s, %s, 'x', %s)",
                 (CORPUS, doc_key, source, series_id, kitsu_id, titre),
             )
-        for index, (chunk_id, (doc_key, texte)) in enumerate(FRAGMENTS.items()):
+        if libraire:
+            cx.execute(
+                "INSERT INTO bench.corpus_docs (corpus_id, doc_key, source, series_id,"
+                " doc_text, metadata_json, title)"
+                " VALUES (%s, %s, %s, 1, %s, %s::jsonb, 'Série 1')",
+                (
+                    CORPUS,
+                    DOCUMENT_LIBRAIRE,
+                    libraire,
+                    f"{ENTETE_LIBRAIRE}\n{' '.join(TEXTES_LIBRAIRE)}",
+                    json.dumps(
+                        {"critique_id": 1, "series_id": 1, "libraire": LIBRAIRE}
+                    ),
+                ),
+            )
+        for index, (chunk_id, (doc_key, texte)) in enumerate(fragments.items()):
             cx.execute(
                 "INSERT INTO bench.corpus_chunks (corpus_id, chunk_id, doc_key,"
                 " chunk_index, chunk_text) VALUES (%s, %s, %s, %s, %s)",
@@ -488,18 +533,27 @@ def garnir(dsn: str, instance: Instance, *, clore: bool = True) -> int:
             cx.execute(
                 "UPDATE bench.corpus SET clos_le = now(), nb_documents = %s,"
                 " nb_fragments = %s WHERE corpus_id = %s",
-                (len(DOCUMENTS), len(FRAGMENTS), CORPUS),
+                (nb_documents, len(fragments), CORPUS),
             )
         leurre = inscrire_encodage(cx, instance, outil_version="1.9.3")
         vectoriser(cx, leurre, AXES_LEURRE)
-        encodage = inscrire_encodage(cx, instance)
-        vectoriser(cx, encodage, AXES)
+        encodage = inscrire_encodage(cx, instance, nb_fragments=len(fragments))
+        vectoriser(cx, encodage, AXES | (AXES_LIBRAIRE if libraire else {}))
         return encodage
 
 
 @pytest.fixture
 def base_api(base: str, service_doublure: ServiceDoublure) -> BaseApi:
     encodage_id = garnir(base, service_doublure.instance)
+    with psycopg.connect(base) as cx:
+        promouvoir(cx, encodage_id)
+    return BaseApi(base, encodage_id)
+
+
+@pytest.fixture
+def base_libraire(base: str, service_doublure: ServiceDoublure) -> BaseApi:
+    """La base du jeu du libraire : la critique de libraire sous sa source."""
+    encodage_id = garnir(base, service_doublure.instance, libraire="critique_libraire")
     with psycopg.connect(base) as cx:
         promouvoir(cx, encodage_id)
     return BaseApi(base, encodage_id)
@@ -814,6 +868,28 @@ def api_reponse(
     """L'API démarrée sur les deux profils factices (`factice-a` actif), chacun sur sa
     doublure : la route de réponse ne joint que le bouclage."""
     env = environnement(dsn_du_role(base_api.dsn_admin)) | CLES_FACTICES
+    reglages = replace(
+        charger(env, reglages_factices(tmp_path, doublures)), pool_attente_s=2.0
+    )
+    application = creer_application(
+        reglages, instance=service_doublure.instance, horloge=horloge, environ=env
+    )
+    with TestClient(application, client=("127.0.0.1", 50000)) as client:
+        yield client
+
+
+@pytest.fixture
+def api_libraire(
+    base_libraire: BaseApi,
+    pgpass: Path,
+    service_doublure: ServiceDoublure,
+    doublures: Doublures,
+    horloge: Horloge,
+    tmp_path: Path,
+) -> Iterator[TestClient]:
+    """L'API démarrée sur le jeu du libraire, avec les profils factices de
+    `api_reponse` : recherche et réponse."""
+    env = environnement(dsn_du_role(base_libraire.dsn_admin)) | CLES_FACTICES
     reglages = replace(
         charger(env, reglages_factices(tmp_path, doublures)), pool_attente_s=2.0
     )

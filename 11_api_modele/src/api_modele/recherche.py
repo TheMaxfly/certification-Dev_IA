@@ -10,7 +10,9 @@
    (sinon 503 `encodage_en_service_change`) ; les titres et les métadonnées ; le texte
    des passages.
 
-Aucune écriture en base.
+Chaque source du corpus a son type au contrat (`TYPES_DOCUMENT`) : une source sans
+type refuse le démarrage, nommée (`controler_sources`), avant le chargement du
+classement. Aucune écriture en base.
 """
 
 from __future__ import annotations
@@ -21,8 +23,9 @@ from psycopg import Error as ErreurBase
 from psycopg.errors import QueryCanceled
 from psycopg_pool import PoolTimeout
 
-from api_modele import __version__, base, service
+from api_modele import __version__, base, demarrage, service
 from api_modele.classement import EntiteClassee
+from api_modele.configuration import Reglages
 from api_modele.erreurs import ErreurApi
 from api_modele.etat import EtatApi
 from api_modele.modeles import (
@@ -37,11 +40,31 @@ from api_modele.modeles import (
 )
 from api_modele.service import ErreurService, ServiceNonConforme
 
+#: La source d'un document du corpus → son type au contrat. Une critique de libraire
+#: (corpus v3) est une critique : le contrat n'a pas de type de plus.
 TYPES_DOCUMENT: dict[str, TypeDocument] = {
     "ms_review": "critique",
     "ms_synopsis": "resume_serie",
     "kitsu_synopsis": "synopsis_kitsu",
+    "critique_libraire": "critique",
 }
+
+
+def controler_sources(pool: base.Pool, reglages: Reglages, corpus_id: str) -> None:
+    """Chaque source du corpus en service a son type au contrat ; sinon l'API ne
+    démarre pas, et le refus nomme les sources inconnues et celles qu'elle sert."""
+    try:
+        with base.transaction(pool, reglages, reglages.delai_chargement_s) as cx:
+            sources = base.lire_sources(cx, corpus_id)
+    except (ErreurBase, PoolTimeout) as exc:
+        raise demarrage.DemarrageRefuse(f"sources du corpus : {exc}") from exc
+    inconnues = sorted(sources - TYPES_DOCUMENT.keys())
+    if inconnues:
+        raise demarrage.DemarrageRefuse(
+            f"corpus {corpus_id} : source(s) sans type au contrat :"
+            f" {', '.join(inconnues)} (sources servies :"
+            f" {', '.join(sorted(TYPES_DOCUMENT))})"
+        )
 
 
 def encoder(etat: EtatApi, question: str) -> list[float]:
