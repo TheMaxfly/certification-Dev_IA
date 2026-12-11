@@ -60,10 +60,13 @@ def test_listes_du_depot_valides():
     assert len(masquage) == 20
     assert len({e.doc_key for e in masquage}) == 19
     # 27 homonymes de critiques, qualifiés à la lecture ; les homonymes Kitsu sont
-    # régénérés par provenance (`corpus.homonymes`) depuis le raw de juillet.
-    assert len(homonymes) == 155
+    # régénérés par provenance (`corpus.homonymes`) depuis le raw de juillet ; 2
+    # homonymes de critiques de libraires (corpus v3), qualifiés, motif `personnage`.
+    assert len(homonymes) == 157
     assert Counter(e.valeur for e in homonymes)["provenance_kitsu"] == 128
     assert sum(1 for e in homonymes if e.doc_key.startswith("ms_review:")) == 27
+    libraires = [e for e in homonymes if e.doc_key.startswith("critique_libraire:")]
+    assert [e.valeur for e in libraires] == ["personnage", "personnage"]
 
 
 def test_listes_du_depot_sans_pseudonyme_en_clair():
@@ -72,7 +75,11 @@ def test_listes_du_depot_sans_pseudonyme_en_clair():
     for nom in (p.FICHIER_MASQUAGE, p.FICHIER_HOMONYMES):
         with (DONNEES / nom).open(encoding="utf-8") as f:
             for ligne in csv.DictReader(f):
-                assert ligne["doc_key"].split(":")[0] in ("ms_review", "kitsu")
+                assert ligne["doc_key"].split(":")[0] in (
+                    "ms_review",
+                    "kitsu",
+                    "critique_libraire",
+                )
                 assert ligne["doc_key"].split(":")[1].isdigit()
 
 
