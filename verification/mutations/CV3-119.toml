@@ -1,0 +1,7 @@
+id = "CV3-119"
+origine = "Corpus v3, spec 05, bloc D2 (2026-12-11) — la signature du libraire non admise par le contrôle des pseudonymes des passages servis : l'en-tête d'un libraire homonyme d'un membre ferait échouer verify-poste"
+fichier = "verification/pseudonymes_passages.py"
+avant = '''    admis = set(connus) | signes(trouves, pseudos, signatures or {}, motif)'''
+apres = '''    admis = set(connus)'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "verification/tester_pseudonymes_passages.py"]
