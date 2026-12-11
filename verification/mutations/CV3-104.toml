@@ -1,0 +1,11 @@
+id = "CV3-104"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — le rapport d'une version dérivée sans les vecteurs repris ni encodés"
+fichier = "14_chaine/src/chaine/executer.py"
+avant = '''        p.derivee |= {
+            "vecteurs_repris": bilan["vecteurs_repris"],
+            "vecteurs_encodes": bilan["vecteurs_encodes"],
+        }
+'''
+apres = ''''''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "repris_et_encodes"]

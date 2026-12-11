@@ -64,18 +64,37 @@ def litteraux() -> list[tuple[Path, int, int, str]]:
 # --------------------------------------------------------------------------- #
 
 
+#: Les portes des vecteurs : leur écriture, et sa sœur, leur retrait avec la ligne
+#: d'un encodage non terminé (corpus v3, spec 04, P4). Aucune autre.
+PORTES = ("ecrire_vecteurs", "retirer_encodage")
+
+
 def test_toute_ecriture_de_vecteur_passe_par_ecrire_vecteurs():
-    lignes, debut = inspect.getsourcelines(encodage.ecrire_vecteurs)
-    fin = debut + len(lignes)
-    dans_la_porte, hors_porte = 0, []
+    """… ou par sa sœur `retirer_encodage`, sous la même règle."""
+    portes = {}
+    for nom in PORTES:
+        lignes, debut = inspect.getsourcelines(getattr(encodage, nom))
+        portes[nom] = (debut, debut + len(lignes))
+    source = Path(encodage.__file__).resolve()
+    dans_la_porte, hors_porte = dict.fromkeys(PORTES, 0), []
     for f, a, b, texte in litteraux():
         if ECRITURE.search(texte):
-            if f == Path(encodage.__file__).resolve() and debut <= a and b <= fin:
-                dans_la_porte += 1
-            else:
+            porte = next(
+                (
+                    n
+                    for n, (d, fin) in portes.items()
+                    if f == source and d <= a <= b <= fin
+                ),
+                None,
+            )
+            if porte is None:
                 hors_porte.append(f"{f.name}:{a}")
-    assert not hors_porte, f"écriture hors de ecrire_vecteurs : {hors_porte}"
-    assert dans_la_porte == 2, "témoin : les deux tables de vecteurs"
+            else:
+                dans_la_porte[porte] += 1
+    assert not hors_porte, f"écriture hors des portes {PORTES} : {hors_porte}"
+    assert dans_la_porte == dict.fromkeys(PORTES, 2), (
+        "témoin : les deux tables de vecteurs, à chaque porte"
+    )
 
 
 def test_aucune_ecriture_a_table_dynamique():
@@ -91,8 +110,9 @@ def test_tout_encodage_inscrit_nomme_son_corpus():
     assert inscriptions and all("corpus_id" in t for t in inscriptions)
 
 
-def test_le_corpus_est_nomme_sans_defaut():
-    corpus = inspect.signature(encodage.ecrire_vecteurs).parameters["corpus_id"]
+@pytest.mark.parametrize("porte", PORTES)
+def test_le_corpus_est_nomme_sans_defaut(porte):
+    corpus = inspect.signature(getattr(encodage, porte)).parameters["corpus_id"]
     assert corpus.kind is inspect.Parameter.KEYWORD_ONLY
     assert corpus.default is inspect.Parameter.empty
 

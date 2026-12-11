@@ -4,7 +4,15 @@ DÉPLOYER = PROMOUVOIR PUIS RECHARGER. L'API charge les fragments de l'encodage 
 service au démarrage : une ligne au journal ne change ce qu'elle sert qu'après un
 lever. Le déploiement est fait quand `/v1/info` désigne l'encodage promu ; la
 vérification suit, selon l'encodage : 3 → équivalence de l'API contre `a3b7f0e0`
-(69 / 69) ; 2 → mesure 8 rejouée contre `28aa0e60` (104 / 104).
+(69 / 69) ; 2 → mesure 8 rejouée contre `28aa0e60` (104 / 104) ; un autre → la mesure
+de son rapport de livraison rejouée sur lui, identique à son run — pour une version
+dérivée, sur l'instance levée par l'image processeur, et l'égalité de l'API dite non
+jouée (spec 05). La vérification est choisie AVANT toute écriture : sans elle, rien
+n'est écrit (20), à la promotion comme au retour arrière (corpus v3, spec 04, point
+12 : le retour arrière écrivait au journal avant de constater qu'il ne savait pas
+vérifier l'encodage remis en service). La promotion par la chaîne passe la règle du
+rapport au journal (`--regle`, hors règle par défaut) et refuse une démonstration non
+tenue (P2).
 
 UNE INSTANCE À LA FOIS SUR LA CARTE. L'ordre : préalables (aucune écriture) → ligne au
 journal → instances du 09 arrêtées → API de préproduction levée (son propre service
@@ -27,8 +35,10 @@ from pathlib import Path
 from typing import Any
 
 from chaine import etapes
+from chaine.candidat import REGLE_PAR_DEFAUT
 from chaine.codes import Arret, Code
 from chaine.environnement import (
+    RACINE_DEPOT,
     RACINE_MODULE,
     Cible,
     Commande,
@@ -43,6 +53,8 @@ from chaine.environnement import (
 from chaine.executer import Outils
 
 COMPOSE_09 = etapes.M09 / "compose.yml"
+#: La surcharge du 09 : l'instance sur l'image processeur du serveur (P3).
+COMPOSE_PROCESSEUR = etapes.M09 / "compose.processeur.yml"
 ENV_11 = etapes.M11 / ".env"
 PORT_PREPROD = 8011
 VARIABLE_PGPASS = "PREPROD_PGPASS_CONTENEUR"
@@ -57,6 +69,11 @@ class Verification:
     run: str
     libelle: str
     mesure: int = 8
+    instance: str = "embeddinggemma"
+    #: L'instance levée sur l'image processeur : une version dérivée (point 7).
+    processeur: bool = False
+    #: Ce que la chaîne dit au lieu de le jouer.
+    mention: str = ""
 
 
 VERIFICATIONS: dict[int, Verification] = {
@@ -67,6 +84,49 @@ VERIFICATIONS: dict[int, Verification] = {
         "rejeu", "28aa0e60e8014b078bf48f5c7c2ce78a", "mesure 8 rejouée, 104 / 104"
     ),
 }
+EGALITE_DERIVEE = "égalité de l'API d'une version dérivée : spec 05, non jouée"
+
+
+def verification_de(encodage: int, d: dict[str, Any] | None) -> Verification | None:
+    """La vérification d'un encodage, choisie avant toute écriture : 3 et 2, les
+    leurs ; un autre, la mesure de son rapport de livraison `d` rejouée sur lui,
+    identique à son run, sur l'instance de son passage (image processeur pour une
+    version dérivée). Sans rapport qui la porte : aucune."""
+    if encodage in VERIFICATIONS:
+        return VERIFICATIONS[encodage]
+    if d is None or d.get("encodage") != encodage:
+        return None
+    candidat: dict[str, Any] = d.get("candidat") or {}
+    mesure, run = candidat.get("mesure"), d.get("run")
+    etapes_du_rapport: list[dict[str, Any]] = d.get("etapes") or []
+    vide: dict[str, Any] = {}
+    etape_0 = next((e for e in etapes_du_rapport if e.get("numero") == 0), vide)
+    details: dict[str, Any] = etape_0.get("details") or {}
+    instance = details.get("instance")
+    if not isinstance(mesure, int) or not run or not isinstance(instance, str):
+        return None
+    derivee = bool(d.get("version_derivee"))
+    return Verification(
+        "rejeu",
+        str(run),
+        f"mesure {mesure} du rapport rejouée sur l'encodage {encodage}, identique à"
+        " son run",
+        mesure=mesure,
+        instance=instance,
+        processeur=derivee,
+        mention=EGALITE_DERIVEE if derivee else "",
+    )
+
+
+def rapport_du_run(o: Outils, encodage: int, run: str | None) -> dict[str, Any] | None:
+    """Le rapport de livraison qui porte cet encodage et ce run, s'il y en a un."""
+    if not run:
+        return None
+    for js in sorted(o.livraisons.glob("*.json"), reverse=True):
+        d: dict[str, Any] = json.loads(js.read_text(encoding="utf-8"))
+        if d.get("encodage") == encodage and d.get("run") == run:
+            return d
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -143,6 +203,27 @@ def lever_instance(instance: str) -> Commande:
     return Commande(
         f"09.instance.{instance}",
         ("docker", "compose", "-f", str(COMPOSE_09), "--profile", instance, "up", "-d"),
+        dossier=etapes.M09,
+    )
+
+
+def lever_instance_processeur(instance: str) -> Commande:
+    """L'instance sur l'image processeur : la surcharge du 09 par-dessus son Compose
+    (même conteneur, même port ; l'image est lue chez le 11)."""
+    return Commande(
+        f"09.instance.{instance}.processeur",
+        (
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE_09),
+            "-f",
+            str(COMPOSE_PROCESSEUR),
+            "--profile",
+            instance,
+            "up",
+            "-d",
+        ),
         dossier=etapes.M09,
     )
 
@@ -235,15 +316,17 @@ def deployer(
     }
 
 
-def verifier(o: Outils, cb: Cible, encodage: int) -> dict[str, Any]:
+def verifier(o: Outils, cb: Cible, encodage: int, v: Verification) -> dict[str, Any]:
     """La vérification de l'encodage déployé, sur l'instance du 09, levée puis
     arrêtée."""
-    v = VERIFICATIONS[encodage]
-    o.lanceur(lever_instance("embeddinggemma"))
+    if v.processeur:
+        o.lanceur(lever_instance_processeur(v.instance))
+    else:
+        o.lanceur(lever_instance(v.instance))
     try:
         attendre(
             o,
-            f"http://127.0.0.1:{etapes.port_instance('embeddinggemma')}/health",
+            f"http://127.0.0.1:{etapes.port_instance(v.instance)}/health",
             DELAI_INSTANCE_S,
         )
         if v.nature == "api":
@@ -300,7 +383,10 @@ def verifier(o: Outils, cb: Cible, encodage: int) -> dict[str, Any]:
             f"vérification non tenue : {v.libelle} attendue (référence {v.run[:8]})",
             s.stderr,
         )
-    return {"verification": v.libelle, "reference": v.run, "tenue": True}
+    r: dict[str, Any] = {"verification": v.libelle, "reference": v.run, "tenue": True}
+    if v.mention:
+        r["mention"] = v.mention
+    return r
 
 
 def journaliser(o: Outils, entree: dict[str, Any], journal: Path | None = None) -> None:
@@ -364,10 +450,34 @@ def promouvoir(
             " relancer le passage",
         )
     encodage, run = d.get("encodage"), d.get("run")
-    if not isinstance(encodage, int) or not run or encodage not in VERIFICATIONS:
+    if not isinstance(encodage, int) or not run:
         raise Arret(
-            Code.PREREQUIS, f"encodage {encodage} : aucune vérification connue pour lui"
+            Code.PREREQUIS,
+            f"encodage {encodage} : aucune vérification connue pour lui (le rapport"
+            " ne dit pas son encodage et son run)",
         )
+    v = verification_de(encodage, d)
+    if v is None:
+        raise Arret(
+            Code.PREREQUIS,
+            f"encodage {encodage} : aucune vérification connue pour lui (ni 2 ni 3, et"
+            " son rapport ne dit ni sa mesure, ni son run, ni son instance)",
+        )
+    derivee: dict[str, Any] = d.get("version_derivee") or {}
+    demonstration: dict[str, Any] | None = derivee.get("demonstration")
+    if demonstration is not None and demonstration.get("tenue") is not True:
+        raise Arret(
+            Code.PREREQUIS,
+            "la démonstration du rapport n'est pas tenue : la chaîne ne promeut pas"
+            " (P2 ; une dérogation passe par le module 10, pas par la chaîne)",
+        )
+    regle_du_rapport: dict[str, Any] = d.get("regle") or {}
+    fichier_regle: str | None = regle_du_rapport.get("fichier")
+    regle = (
+        ("--regle", str(RACINE_DEPOT / fichier_regle))
+        if fichier_regle and fichier_regle != REGLE_PAR_DEFAUT
+        else ()
+    )
     cb, pgpass, cle = prealables_communs(environ, o)
     image_presente(o, d.get("image"))
     complet = (
@@ -385,6 +495,7 @@ def promouvoir(
             complet,
             "--par",
             "Max",
+            *regle,
         )
     )
     ligne = etapes.json_de(s.stdout)
@@ -395,8 +506,10 @@ def promouvoir(
     )
     resultat = deployer(o, cb, pgpass, cle, encodage, d.get("image"))
     o.afficher(f"API de préproduction : /v1/info désigne l'encodage {encodage}.")
-    resultat |= verifier(o, cb, encodage)
+    resultat |= verifier(o, cb, encodage, v)
     o.afficher(f"Vérification tenue : {resultat['verification']}.")
+    if v.mention:
+        o.afficher(f"Non jouée : {v.mention}.")
     journaliser(
         o,
         {"geste": "promouvoir", "livraison": js.stem, "encodage": encodage, "run": run}
@@ -405,14 +518,55 @@ def promouvoir(
     return Code.PROMOTION_PROPOSEE
 
 
+def retour_et_verification(o: Outils, cb: Cible) -> tuple[int, Verification]:
+    """Avant toute écriture (point 12) : l'encodage que le retour arrière remettrait
+    en service — le précédent de la décision en service, comme le module 10 le
+    choisit — et sa vérification (pour un encodage ni 2 ni 3 : le run de sa ligne
+    « promu » et le rapport de livraison qui le porte). Sinon 20, rien n'est écrit."""
+    s = o.lanceur(journal_des_promotions(cb, "etat"))
+    r = etapes.json_de(s.stdout)
+    if s.code != 0 or r is None:
+        raise Arret(Code.PREREQUIS, "journal des promotions illisible", s.stderr)
+    en_service: dict[str, Any] = r.get("en_service") or {}
+    journal: list[dict[str, Any]] = r.get("journal") or []
+    vide: dict[str, Any] = {}
+    decision = next(
+        (x for x in journal if x.get("promotion_id") == en_service.get("promotion_id")),
+        vide,
+    )
+    vers = decision.get("encodage_precedent_id")
+    if not isinstance(vers, int):
+        raise Arret(
+            Code.PREREQUIS,
+            "aucun encodage précédent à remettre en service — rien n'est écrit",
+        )
+    run = next(
+        (
+            x.get("run_id")
+            for x in reversed(journal)
+            if x.get("decision") == "promu" and x.get("encodage_id") == vers
+        ),
+        None,
+    )
+    verif = verification_de(vers, rapport_du_run(o, vers, run))
+    if verif is None:
+        raise Arret(
+            Code.PREREQUIS,
+            f"retour vers l'encodage {vers} : aucune vérification connue (ni 2 ni 3,"
+            " et aucun rapport de livraison ne porte son run) — rien n'est écrit",
+        )
+    return vers, verif
+
+
 def revenir(motif: str, environ: Mapping[str, str], o: Outils) -> Code:
-    """Le retour arrière de Max : une ligne au journal, puis l'API et la
-    vérification."""
+    """Le retour arrière de Max : sa vérification choisie d'abord, puis une ligne au
+    journal, l'API et la vérification."""
     if not motif.strip():
         raise Arret(
             Code.PREREQUIS, 'le motif est obligatoire (MOTIF="…"), et il est de Max'
         )
     cb, pgpass, cle = prealables_communs(environ, o)
+    vers, v = retour_et_verification(o, cb)
     image_presente(o)
     s = o.lanceur(
         journal_des_promotions(cb, "revenir", "--motif", motif.strip(), "--par", "Max")
@@ -422,16 +576,22 @@ def revenir(motif: str, environ: Mapping[str, str], o: Outils) -> Code:
     encodage = apres.get("encodage_id")
     if s.code != 0 or not isinstance(encodage, int):
         raise Arret(Code.PREREQUIS, "le module 10 refuse le retour arrière", s.stderr)
+    if encodage != vers:
+        raise Arret(
+            Code.INTERNE,
+            f"le module 10 a remis l'encodage {encodage} en service ; la chaîne"
+            f" attendait {vers}",
+        )
     o.afficher(
         f"Journal : retour arrière inscrit, encodage {encodage} en service"
         " (préproduction)."
     )
     resultat = deployer(o, cb, pgpass, cle, encodage, None)
     o.afficher(f"API de préproduction : /v1/info désigne l'encodage {encodage}.")
-    if encodage not in VERIFICATIONS:
-        raise Arret(Code.MESURE, f"encodage {encodage} : aucune vérification connue")
-    resultat |= verifier(o, cb, encodage)
+    resultat |= verifier(o, cb, encodage, v)
     o.afficher(f"Vérification tenue : {resultat['verification']}.")
+    if v.mention:
+        o.afficher(f"Non jouée : {v.mention}.")
     journaliser(o, {"geste": "revenir", "encodage": encodage} | resultat)
     return Code.PROMOTION_PROPOSEE
 

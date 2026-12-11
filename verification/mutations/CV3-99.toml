@@ -1,0 +1,7 @@
+id = "CV3-99"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — la sortie d'équivalence d'un encodage dérivé admise sans ses deux groupes : les ajouts ne seraient pas jugés en entier"
+fichier = "14_chaine/src/chaine/etapes.py"
+avant = '''        if groupes and "groupes" not in r:'''
+apres = '''        if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "sans_ses_groupes"]

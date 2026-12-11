@@ -1,0 +1,7 @@
+id = "CV3-100"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — la règle d'une version dérivée non passée par --regle : le module 10 jugerait par la règle du v2"
+fichier = "14_chaine/src/chaine/candidat.py"
+avant = '''        return None if self.regle_par_defaut else self.regle'''
+apres = '''        return None'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "commandes_d_une_version_derivee"]

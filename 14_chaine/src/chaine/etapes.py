@@ -41,6 +41,9 @@ VARIABLE_IMAGE = "CHAINE_IMAGE_PREPROD"
 PROJET_PREPROD = "api-modele-preprod"
 EXPERIENCE = "E3-chaine-preprod"
 MLFLOW = M10 / "mlflow"
+COMPOSE_CPU_11 = M11 / "compose.cpu.yml"
+MIGRATIONS = RACINE_DEPOT / "database" / "migrations"
+NOM_MIGRATION = re.compile(r"^(\d{3})_[^/]+\.sql$")
 
 
 @dataclass(frozen=True)
@@ -150,7 +153,7 @@ ETAPES: tuple[Etape, ...] = (
 
 
 def dry_run(c: Candidat, cible: Cible, travail: Path) -> Commande:
-    del c  # le seul corpus jugé est le v2 (candidat.CORPUS)
+    del c  # le v2 ; une version dérivée se lit par construire_version_a_blanc
     return Commande(
         "05.construire_v2.dry_run",
         uv_run(
@@ -179,6 +182,8 @@ def construire(c: Candidat, cible: Cible, travail: Path) -> Commande:
 
 
 def encoder(c: Candidat, cible: Cible, travail: Path) -> Commande:
+    # Un encodage dérivé reprend les vecteurs de son parent (le v2 : rien d'ajouté).
+    parent = () if c.encodage_parent is None else ("--parent", str(c.encodage_parent))
     return Commande(
         "09.encodage",
         uv_run(
@@ -190,6 +195,7 @@ def encoder(c: Candidat, cible: Cible, travail: Path) -> Commande:
             c.corpus,
             "--sortie",
             str(travail / "encodage.json"),
+            *parent,
         ),
         dossier=M09,
         env={"DATABASE_URL": cible.dsn("postgres")},
@@ -267,6 +273,100 @@ def mesurer(c: Candidat, cible: Cible, encodage: int | str, travail: Path) -> Co
     )
 
 
+def migrations_du_depot() -> list[str]:
+    """Les numéros des migrations du dépôt au commit (`NNN_*.sql`), dans l'ordre."""
+    return sorted(
+        m.group(1)
+        for m in (NOM_MIGRATION.match(p.name) for p in MIGRATIONS.iterdir())
+        if m is not None
+    )
+
+
+def image_processeur() -> str:
+    """L'image processeur du serveur, telle que la déclare le module 11
+    (`compose.cpu.yml`, service `embedding`, épinglée par empreinte) : lue, jamais
+    recopiée."""
+    trouve = re.search(
+        r"^\s+image:\s*(\S+@sha256:[0-9a-f]{64})\s*$",
+        COMPOSE_CPU_11.read_text("utf-8"),
+        re.M,
+    )
+    if trouve is None:
+        raise Arret(
+            Code.PREREQUIS, "image processeur introuvable dans compose.cpu.yml du 11"
+        )
+    return trouve.group(1)
+
+
+def image_de_l_instance(instance: str) -> Commande:
+    """L'image de l'instance en marche, telle que son conteneur l'a lancée."""
+    return Commande(
+        "docker.instance",
+        ("docker", "inspect", "-f", "{{.Config.Image}}", f"tei-{instance}"),
+    )
+
+
+def construire_version(c: Candidat, cible: Cible, travail: Path) -> Commande:
+    """La construction d'une version dérivée par le module 05 (`--config`)."""
+    return Commande(
+        "05.construire_version",
+        uv_run(
+            "python",
+            "-m",
+            "corpus.construire_version",
+            "--config",
+            str(RACINE_DEPOT / c.construction),
+            "--rapports",
+            str(travail),
+        ),
+        dossier=M05,
+        env={"DATABASE_URL": cible.dsn("postgres")},
+        ecrit=f"la version {c.corpus} du corpus (préproduction)",
+    )
+
+
+def construire_version_a_blanc(c: Candidat, cible: Cible, travail: Path) -> Commande:
+    """La même, à blanc : tout est exécuté, contrôles compris, puis annulé."""
+    return Commande(
+        "05.construire_version.dry_run",
+        uv_run(
+            "python",
+            "-m",
+            "corpus.construire_version",
+            "--config",
+            str(RACINE_DEPOT / c.construction),
+            "--dry-run",
+            "--rapports",
+            str(travail),
+        ),
+        dossier=M05,
+        env={"DATABASE_URL": cible.dsn("postgres")},
+        ecrit="rien (ROLLBACK) ; un rapport dans le dossier de travail",
+    )
+
+
+def demontrer(
+    c: Candidat, cible: Cible, encodage: int | str, travail: Path
+) -> Commande:
+    """Le contrôle de démonstration du module 10, si le candidat en déclare un."""
+    return Commande(
+        "10.demonstration",
+        uv_run(
+            "python",
+            "-m",
+            "mesures_recherche.demonstration",
+            "--encodage",
+            str(encodage),
+            "--questions",
+            str(RACINE_DEPOT / (c.demonstration or "")),
+            "--sortie",
+            str(travail / "demonstration.json"),
+        ),
+        dossier=M10,
+        env={"DATABASE_URL": cible.dsn("postgres"), "MLFLOW_DISABLE_AGENT_HINT": "1"},
+    )
+
+
 def piece_du_run(run: str) -> Path:
     """La pièce `resultat.json` d'un run du banc, dans le magasin MLflow du 10."""
     return MLFLOW / "pieces" / run / "artifacts" / "resultat.json"
@@ -294,7 +394,10 @@ def rejouer(
     )
 
 
-def juger(cible: Cible, run: str, travail: Path) -> Commande:
+def juger(cible: Cible, run: str, travail: Path, regle: str | None = None) -> Commande:
+    """La règle de promotion ; `regle` : celle du candidat, passée par `--regle`
+    quand ce n'est pas celle que le module 10 lit sans désignation."""
+    designee = () if regle is None else ("--regle", str(RACINE_DEPOT / regle))
     return Commande(
         "10.promotion",
         uv_run(
@@ -305,6 +408,7 @@ def juger(cible: Cible, run: str, travail: Path) -> Commande:
             run,
             "--sortie",
             str(travail / "verdict.json"),
+            *designee,
         ),
         dossier=M10,
         env={"DATABASE_URL": cible.dsn("postgres"), "MLFLOW_DISABLE_AGENT_HINT": "1"},
@@ -487,12 +591,18 @@ MARQUES_PREALABLE = (
 )
 
 
-def lire_equivalence(s: Sortie) -> dict[str, Any]:
+def lire_equivalence(s: Sortie, *, groupes: bool = False) -> dict[str, Any]:
     """`comparer` : le verdict se lit dans le JSON. Son code 1 vaut pour un verdict
     « echec » ET pour toute exception : sans JSON, 20 si un préalable manque, 90
-    sinon."""
+    sinon. `groupes` : l'encodage jugé est dérivé, sa sortie porte ses deux groupes
+    (ajouts, repris), sinon 90."""
     r = json_de(s.stdout)
     if r is not None and "verdict" in r:
+        if groupes and "groupes" not in r:
+            raise Arret(
+                Code.INTERNE,
+                "équivalence d'un encodage dérivé : sortie sans ses deux groupes",
+            )
         if r["verdict"] == "echec":
             raise Arret(
                 Code.TEST_MODELE,
@@ -510,6 +620,83 @@ def lire_equivalence(s: Sortie) -> dict[str, Any]:
         f"test d'équivalence : sortie inattendue (code {s.code})",
         s.stderr,
     )
+
+
+def lire_construction_derivee(s: Sortie, *, a_blanc: bool) -> dict[str, Any]:
+    """`construire_version` : « contrôles verts — ANNULÉ » à blanc, « — VALIDÉ »
+    sinon, puis une ligne JSON. L'héritage est égal au parent : ni document retiré ni
+    document modifié ni fragment retiré ; ce que la version ajoute, par type."""
+    resume = json_de(s.stdout)
+    issue = "contrôles verts — ANNULÉ" if a_blanc else "contrôles verts — VALIDÉ"
+    if s.code != 0 or resume is None or issue not in s.stdout:
+        raise Arret(
+            Code.DONNEES if a_blanc else Code.CONSTRUCTION,
+            f"construction de la version {'à blanc ' if a_blanc else ''}en échec"
+            f" (code {s.code})",
+            s.stderr,
+        )
+    ecritures: dict[str, Any] = resume.get("ecritures", {})
+    heritage = {
+        k: ecritures.get(k)
+        for k in ("docs retirés", "docs modifiés", "fragments retirés")
+        if ecritures.get(k)
+    }
+    if heritage:
+        raise Arret(
+            Code.DONNEES if a_blanc else Code.CONSTRUCTION,
+            f"la version retire ou modifie ce qu'elle hérite : {sorted(heritage)}",
+        )
+    return {
+        "documents_ajoutes": ecritures.get("docs ajoutés", {}),
+        "fragments_ajoutes": ecritures.get("fragments ajoutés", {}),
+        "critiques_publiees": resume.get("critiques_publiees"),
+    }
+
+
+def lire_bilan_derive(fichier: Path, parent: int) -> dict[str, Any]:
+    """Le bilan d'un encodage dérivé : celui de tout nouvel encodage, plus son parent
+    (celui que déclare le candidat) et ses comptes (repris + encodés = écrits)."""
+    bilan = lire_bilan(fichier)
+    if bilan.get("encodage_parent_id") != parent:
+        raise Arret(
+            Code.ENCODAGE,
+            f"le bilan désigne le parent {bilan.get('encodage_parent_id')}, le candidat"
+            f" déclare {parent}",
+        )
+    repris, encodes = bilan.get("vecteurs_repris"), bilan.get("vecteurs_encodes")
+    if (
+        not isinstance(repris, int)
+        or not isinstance(encodes, int)
+        or repris + encodes != bilan.get("vecteurs_ecrits")
+    ):
+        raise Arret(
+            Code.ENCODAGE,
+            f"comptes du bilan incohérents : {repris} repris + {encodes} encodés pour"
+            f" {bilan.get('vecteurs_ecrits')} écrits",
+        )
+    return bilan
+
+
+def lire_demonstration(s: Sortie) -> dict[str, Any]:
+    """Le contrôle de démonstration, au rapport tel quel : tenue, non tenue, ou refus
+    nommé (sa dernière ligne d'erreur) — il ne change pas le code du passage."""
+    r = json_de(s.stdout)
+    if s.code == 0 and r is not None and "questions" in r:
+        questions = [
+            {k: q.get(k) for k in ("rang", "document", "tenue")} for q in r["questions"]
+        ]
+        tenue = bool(questions) and all(q["tenue"] is True for q in questions)
+        return {
+            "tenue": tenue,
+            "tenues": r.get("tenues"),
+            "sur": r.get("sur"),
+            "questions": questions,
+        }
+    motif = next(
+        (x.strip() for x in reversed(s.stderr.splitlines()) if x.strip()),
+        f"code {s.code}",
+    )
+    return {"tenue": False, "refus": motif}
 
 
 def lire_mesure(s: Sortie, encodage: int) -> dict[str, Any]:

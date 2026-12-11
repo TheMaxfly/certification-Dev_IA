@@ -1,0 +1,7 @@
+id = "CV3-107"
+origine = "Corpus v3, spec 04, bloc E (2026-12-11) — le rejeu de la vérification non comparé à son run : une mesure qui diffère après la promotion serait dite tenue"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''            tenue = etapes.lire_rejeu(s)'''
+apres = '''            tenue = True'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "rejeu_non_identique_d_un_derive"]

@@ -1,0 +1,7 @@
+id = "CV3-90"
+origine = "Corpus v3, spec 04, bloc C (2026-12-10) — un encodage parent admis sans nouvel encodage : la clé serait lue sans que rien ne la reprenne"
+fichier = "14_chaine/src/chaine/candidat.py"
+avant = '''    if "parent" in donnees["encodage"] and not donnees["encodage"]["nouveau"]:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_candidat.py", "-k", "incoherente"]

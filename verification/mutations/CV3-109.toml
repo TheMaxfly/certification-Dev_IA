@@ -1,0 +1,7 @@
+id = "CV3-109"
+origine = "Corpus v3, spec 04, bloc E (2026-12-11) — le retour arrière qui ne sait pas vérifier sa cible ne la refuse plus avant d'écrire : la ligne au journal et le redéploiement précéderaient l'échec (point 12)"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''    if verif is None:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "sans_verification_rend_20"]

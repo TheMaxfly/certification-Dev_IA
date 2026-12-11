@@ -1,0 +1,7 @@
+id = "CV3-71"
+origine = "Corpus v3, spec 04, bloc B1 (2026-12-10) — l'encodage dérivé sans le contrôle des colonnes de parenté : sur une base sans la 031, il échouerait sur une colonne absente, sans refus nommé (dette 8)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = '''            exiger_parente(lecture)'''
+apres = '''            pass'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodage_derive.py", "-k", "test_un_encodage_derive_est_refuse_sur_une_base_sans_la_031"]

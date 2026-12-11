@@ -1,0 +1,7 @@
+id = "CV3-111"
+origine = "Corpus v3, spec 04, bloc E (2026-12-11) — l'instance de la vérification d'un encodage dérivé levée sur l'image de la carte, pas sur l'image processeur (point 7)"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''        processeur=derivee,'''
+apres = '''        processeur=False,'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "passe_sa_regle"]

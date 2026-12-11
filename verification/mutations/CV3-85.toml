@@ -1,0 +1,10 @@
+id = "CV3-85"
+origine = "Corpus v3, spec 04, bloc B4 (2026-12-10) — l'image recopiée dans la surcharge au lieu d'être lue dans la déclaration du module 11"
+fichier = "09_service_embedding/compose.processeur.yml"
+avant = '''    deploy: !reset {}
+'''
+apres = '''    deploy: !reset {}
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_instance_processeur.py", "-k", "test_la_surcharge_ne_recopie_ni_image_ni_empreinte"]

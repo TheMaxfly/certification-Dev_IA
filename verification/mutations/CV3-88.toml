@@ -1,0 +1,7 @@
+id = "CV3-88"
+origine = "Corpus v3, spec 04, bloc C (2026-12-10) — les deux fichiers de la version non relus par git à l'étape 0 : une règle modifiée et non commitée jugerait le passage"
+fichier = "14_chaine/src/chaine/executer.py"
+avant = '''        suivi_et_inchange(o.lanceur, environnement.RACINE_DEPOT / fichier)'''
+apres = '''        pass'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_executer.py", "-k", "deux_fichiers_de_la_version"]

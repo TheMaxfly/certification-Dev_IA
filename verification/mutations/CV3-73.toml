@@ -1,0 +1,7 @@
+id = "CV3-73"
+origine = "Corpus v3, spec 04, bloc B2 (2026-12-10) — l'échantillon des repris tiré parmi tous les fragments, ajouts compris"
+fichier = "09_service_embedding/src/service_embedding/equivalence.py"
+avant = '''if c not in ecartes and not any(p.search(t) for p in pseudos)'''
+apres = '''if not any(p.search(t) for p in pseudos)'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_equivalence_derivee.py", "-k", "test_l_echantillon_des_repris_est_tire_parmi_les_seuls_repris"]

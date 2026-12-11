@@ -1,0 +1,7 @@
+id = "CV3-93"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — une migration du dépôt absente de la préproduction admise : une version dérivée serait encodée sur un registre sans ses colonnes de parenté"
+fichier = "14_chaine/src/chaine/executer.py"
+avant = '''    if manquent:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "migration_absente"]

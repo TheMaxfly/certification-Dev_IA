@@ -35,11 +35,13 @@ ENCODAGE DÉRIVÉ (`--parent <encodage_id>`, corpus v3, migration 031). Une vers
 corpus recopie les fragments de sa parente : leurs vecteurs sont REPRIS de l'encodage
 parent, à l'identique, et seuls les autres fragments partent au service. La reprise
 se fait par le contenu, jamais par la position : même clé de document, même rang,
-même condensé, même texte. Les conditions d'un parent sont vérifiées avant toute
-écriture (`parent_de`) ; outil, version et image peuvent différer, l'écart est dit au
-bilan. L'ordre : inscription avec le parent, reprise, encodage des restants, clôture.
-La clôture contrôle, à chaque passage, que chaque fragment repris porte un vecteur
-égal OCTET POUR OCTET à celui du parent (le `=` de pgvector confond `-0` et `0`).
+même condensé, même texte. Sur une base sans la migration 031, refus nommé avant
+toute écriture (`exiger_parente`). Les conditions d'un parent sont vérifiées avant
+toute écriture (`parent_de`) ; outil, version et image peuvent différer, l'écart est
+dit au bilan. L'ordre : inscription avec le parent, reprise, encodage des restants,
+clôture. La clôture contrôle, à chaque passage, que chaque fragment repris porte un
+vecteur égal OCTET POUR OCTET à celui du parent (le `=` de pgvector confond `-0` et
+`0`).
 La parenté ne change pas à la relance. Sans `--parent`, rien de tout cela : le chemin
 d'un encodage ordinaire n'écrit aucune colonne de la 031 ; il ne lit que le parent
 inscrit d'une ligne retrouvée (`parent_inscrit`, par `to_jsonb`, nul sans la 031), et
@@ -207,6 +209,31 @@ def parent_inscrit(cx, encodage_id: int) -> int | None:
     ).fetchone()[0]
 
 
+#: Les colonnes de parenté du registre, que la migration 031 ajoute.
+COLONNES_DE_PARENTE = ("encodage_parent_id", "nb_vecteurs_repris")
+
+
+def exiger_parente(cx) -> None:
+    """Un encodage dérivé exige les colonnes de parenté du registre : sur une base
+    sans la migration 031, refus nommé, avant toute écriture (dette 8)."""
+    presentes = {
+        nom
+        for (nom,) in cx.execute(
+            "SELECT attname FROM pg_attribute"
+            " WHERE attrelid = 'bench.encodages'::regclass AND attnum > 0"
+            "   AND NOT attisdropped AND attname = ANY(%s)",
+            (list(COLONNES_DE_PARENTE),),
+        )
+    }
+    manquent = [c for c in COLONNES_DE_PARENTE if c not in presentes]
+    if manquent:
+        raise EncodageRefuse(
+            "encodage dérivé : le registre bench.encodages n'a pas "
+            f"{', '.join(manquent)} — appliquer d'abord la migration 031 "
+            "(031_encodages_derives.sql)"
+        )
+
+
 def verifier_service(instance: Instance, service: Service) -> None:
     attendu = (instance.model_id, instance.revision, instance.dtype)
     servi = (service.modele, service.revision, service.precision)
@@ -238,6 +265,36 @@ def ecrire_vecteurs(
         for chunk_id, vecteur in lignes:
             copie.write_row((encodage_id, chunk_id, corpus_id, vecteur_texte(vecteur)))
             n += 1
+    return n
+
+
+def retirer_encodage(
+    cx: psycopg.Connection, *, corpus_id: str, encodage_id: int, modele: str
+) -> int:
+    """La sœur de `ecrire_vecteurs`, sous la même règle : le retrait des vecteurs et
+    de la ligne d'un encodage NON TERMINÉ ; rend le nombre de vecteurs retirés.
+
+    Le corpus est NOMMÉ, comme à l'écriture. Appelée par `service_embedding.retrait`,
+    qui vérifie d'abord les quatre conditions (corpus v3, spec 04, P4) ; la ligne
+    d'un encodage terminé n'est jamais retirée, ici non plus : rien ne l'est alors.
+    """
+    retraits = {
+        "BAAI/bge-m3": "DELETE FROM bench.vecteurs_bge_m3"
+        " WHERE encodage_id = %s AND corpus_id = %s",
+        "google/embeddinggemma-300m": "DELETE FROM bench.vecteurs_embeddinggemma"
+        " WHERE encodage_id = %s AND corpus_id = %s",
+    }
+    n = cx.execute(retraits[modele], (encodage_id, corpus_id)).rowcount
+    retiree = cx.execute(
+        "DELETE FROM bench.encodages WHERE encodage_id = %s AND corpus_id = %s"
+        " AND modele = %s AND termine_le IS NULL",
+        (encodage_id, corpus_id, modele),
+    ).rowcount
+    if retiree != 1:
+        raise EncodageRefuse(
+            f"encodage {encodage_id} : aucune ligne non terminée du corpus"
+            f" {corpus_id} à retirer — rien n'est retiré"
+        )
     return n
 
 
@@ -396,6 +453,7 @@ def encoder_corpus(
         bilan["fragments_corpus"] = corpus[0]
         parent = None
         if encodage_parent is not None:
+            exiger_parente(lecture)
             parent = parent_de(lecture, encodage_parent, instance, service, corpus_id)
             bilan |= {
                 "encodage_parent_id": parent.encodage_id,

@@ -112,9 +112,11 @@ def test_lancer_n_appelle_jamais_la_promotion(monde: Monde):
             assert not c.nom.startswith("10.journal"), c.nom
 
 
-def test_une_nouvelle_version_lance_la_construction(
+def test_reconstruire_le_v2_comme_nouvelle_version_est_refuse(
     monde: Monde, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """Une nouvelle version déclare son parent ; le v2 n'en a pas : refus à la lecture
+    du candidat (21), rien n'est construit (point 9)."""
     monkeypatch.setattr(environnement, "RACINE_DEPOT", tmp_path)
     candidat = tmp_path / "nouvelle_v2.toml"
     candidat.write_text(
@@ -124,10 +126,29 @@ def test_une_nouvelle_version_lance_la_construction(
         "utf-8",
     )
     p = lancer(monde, candidat)
-    assert p.resultats[2].statut == "tenue"
-    noms = monde.lanceur.noms()
-    assert noms.index("05.construire_v2.dry_run") < noms.index("05.construire_v2")
-    assert noms.index("05.construire_v2") < noms.index("09.encodage")
+    assert p.code == Code.CANDIDAT_INVALIDE and p.resultats[-1].numero == 0
+    assert "déclare son parent" in p.resultats[-1].motif
+    assert not any(n.startswith(("05.", "09.")) for n in monde.lanceur.noms())
+
+
+VERSION_V2 = (
+    "05_nettoyage_agregation_bdd/config/corpus_v2.toml",
+    "10_mesures_recherche/config/promotion_corpus_v2.toml",
+)
+
+
+@pytest.mark.parametrize("fichier", VERSION_V2, ids=["construction", "règle"])
+@pytest.mark.parametrize("lecture", ["git.suivi", "git.inchange"])
+def test_les_deux_fichiers_de_la_version_sont_suivis_et_inchanges(
+    monde: Monde, fichier: str, lecture: str
+):
+    """P1 : le fichier de construction et la règle de la version, suivis par git et
+    identiques à HEAD, à l'étape 0 — sinon 20, avant toute écriture."""
+    monde.lanceur.reponses[lecture] = lambda c: Sortie(int(c.argv[-1] == fichier))
+    p = lancer(monde)
+    assert p.code == Code.PREREQUIS and p.resultats[-1].numero == 0
+    assert fichier in p.resultats[-1].motif
+    assert not any(n.startswith(("05.", "09.", "10.e")) for n in monde.lanceur.noms())
 
 
 # --------------------------------------------------------------------------- #

@@ -1,0 +1,46 @@
+# Candidat critiques_libraires_v3 — la version dérivée du corpus (corpus v3, spec 04).
+#
+# Le corpus v3 dérive du v2 : il en hérite tout, à l'identique, et y ajoute les critiques
+# des libraires publiées (fichier de construction 05_…/config/corpus_v3.toml, dont le
+# parent est le v2). Le nouvel encodage EmbeddingGemma reprend les vecteurs de
+# l'encodage 3 (celui que sert la production, corpus v2) et n'encode que les ajouts, sur
+# l'instance levée par l'image processeur du serveur.
+#
+# Mesure : la configuration 8 du module 10 (embeddinggemma-sens-catalogue), sans rejeu
+# de référence — la version est nouvelle. Règle : celle du corpus v3, écrite avant la
+# mesure (10_…/config/promotion_corpus_v3.toml).
+#
+# Pas encore de contrôle de démonstration : les questions réelles s'écriront à la spec
+# du passage réel, et le candidat sera alors recommité. Ce fichier ne lance rien : le
+# passage réel est l'objet d'une spec à part, confirmée par Max.
+
+nom = "critiques_libraires_v3"
+motif = "la version dérivée du corpus : le v2 hérité à l'identique, les critiques des libraires ajoutées, les vecteurs du parent repris"
+
+[corpus]
+version = "v3"
+nouvelle_version = true
+# Le parent, celui que nomme le fichier de construction.
+parent = "v2"
+
+[encodage]
+# Un nouvel encodage : son numéro est lu dans le bilan de l'encodeur, jamais supposé.
+nouveau = true
+instance = "embeddinggemma"
+modele = "google/embeddinggemma-300m"
+# La révision et la précision de 09_service_embedding/config/embeddinggemma.env.
+revision = "57c266a740f537b4dc058e1b0cda161fd15afa75"
+precision = "float32"
+# L'encodage dont les vecteurs sont repris : terminé, du corpus parent.
+parent = 3
+
+[mesure]
+# Le numéro de la configuration dans 10_mesures_recherche/config/mesures.toml.
+numero = 8
+
+[regle]
+fichier = "10_mesures_recherche/config/promotion_corpus_v3.toml"
+
+[preproduction]
+# L'encodage en service attendu au départ, dans apimanga_preprod.
+encodage_en_service = 3

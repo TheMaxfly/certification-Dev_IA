@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from chaine import candidat as module_candidat
-from chaine import etapes
+from chaine import environnement, etapes
 from chaine.candidat import Candidat
 from chaine.codes import SENS, Arret, Code
 from chaine.environnement import (
@@ -64,6 +64,8 @@ class Passage:
     conditions: list[str] = field(default_factory=list[str])
     image: str | None = None
     regle: dict[str, str] = field(default_factory=dict[str, str])
+    #: Ce que le rapport dit d'une version dérivée (vide pour une autre).
+    derivee: dict[str, Any] = field(default_factory=dict[str, Any])
     resultats: list[Resultat] = field(default_factory=list[Resultat])
     code: Code = Code.INTERNE
 
@@ -100,6 +102,9 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
     p.candidat = module_candidat.lire(p.chemin_candidat)
     p.commit = exiger_arbre_propre_et_pousse(o.lanceur)
     suivi_et_inchange(o.lanceur, p.chemin_candidat)
+    # Les deux fichiers de la version (P1) : suivis par git, identiques à HEAD.
+    for fichier in (p.candidat.construction, p.candidat.regle):
+        suivi_et_inchange(o.lanceur, environnement.RACINE_DEPOT / fichier)
     pile = pile_en_marche(o.lanceur)
     if pile:
         raise Arret(
@@ -151,6 +156,8 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
             Code.PREREQUIS,
             f"l'instance {c.instance} ne sert pas ce qu'attend le candidat : {ecarts}",
         )
+    if c.derivee:
+        p.derivee = prealables_derive(p, o, info)
     en_service = valeur(
         o.lanceur,
         "psql.en_service",
@@ -163,6 +170,7 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
             f"la préproduction sert l'encodage {en_service or '(aucun)'} ; le candidat"
             f" attend l'encodage {c.encodage_en_service} au départ",
         )
+    derivee = {"version_derivee": dict(p.derivee)} if p.derivee else {}
     return {
         "base": cb.base,
         "dossier": chemin_lisible(cb.dossier_export),
@@ -172,7 +180,87 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
             k: info.get(k) for k in ("model_id", "model_sha", "model_dtype", "version")
         },
         "encodage_en_service": int(en_service),
+        **derivee,
     }
+
+
+def prealables_derive(p: Passage, o: Outils, info: dict[str, Any]) -> dict[str, Any]:
+    """Les préalables d'une version dérivée (corpus v3, spec 04, points 6, 7, 8) :
+    toutes les migrations du dépôt appliquées à la préproduction ; l'encodage parent
+    connu, terminé, du corpus parent, et servi par l'instance en marche ; l'instance
+    sur l'image processeur que déclare le module 11. Sinon 20, avant toute écriture :
+    ce qui se constate dans la préproduction n'est pas une faute du fichier (21)."""
+    c, cb = requis(p)
+    lecture = cb.dsn("verif_lecture")
+    appliquees = valeur(
+        o.lanceur,
+        "psql.migrations",
+        lecture,
+        "SELECT version FROM public.schema_migrations ORDER BY version",
+    ).split()
+    manquent = [m for m in etapes.migrations_du_depot() if m not in appliquees]
+    if manquent:
+        raise Arret(
+            Code.PREREQUIS,
+            f"migrations non appliquées à la préproduction : {', '.join(manquent)} —"
+            " une version dérivée les exige toutes (sauvegarde puis migrate.py up,"
+            " par Max)",
+        )
+    d: dict[str, Any] = {"corpus_parent": c.corpus_parent}
+    if c.encodage_parent is not None:
+        n = c.encodage_parent
+        registre = valeur(
+            o.lanceur,
+            "psql.parent",
+            lecture,
+            "SELECT encodage_id, corpus_id, termine_le IS NOT NULL, modele, revision,"
+            " precision_calcul, outil_version FROM bench.encodages"
+            " ORDER BY encodage_id",
+        )
+        champs = next(
+            (
+                ligne[1:]
+                for ligne in (x.split("\t") for x in registre.splitlines())
+                if ligne[0] == str(n) and len(ligne) == 7
+            ),
+            None,
+        )
+        if champs is None:
+            raise Arret(
+                Code.PREREQUIS,
+                f"encodage parent {n} absent du registre de la préproduction",
+            )
+        corpus, termine, *service = champs
+        if termine != "t" or corpus != c.corpus_parent:
+            raise Arret(
+                Code.PREREQUIS,
+                f"encodage parent {n} : corpus {corpus},"
+                f" {'terminé' if termine == 't' else 'non terminé'} — le candidat"
+                f" attend un encodage terminé du corpus {c.corpus_parent}",
+            )
+        cles = ("model_id", "model_sha", "model_dtype", "version")
+        attendu = dict(zip(cles, service, strict=True))
+        ecarts_parent = {
+            k: (info.get(k), v) for k, v in attendu.items() if info.get(k) != v
+        }
+        if ecarts_parent:
+            raise Arret(
+                Code.PREREQUIS,
+                f"l'instance {c.instance} ne sert pas le modèle de l'encodage parent"
+                f" {n} : {ecarts_parent}",
+            )
+        d["encodage_parent"] = n
+    attendue = etapes.image_processeur()
+    s = o.lanceur(etapes.image_de_l_instance(c.instance))
+    if s.code != 0 or s.stdout.strip() != attendue:
+        raise Arret(
+            Code.PREREQUIS,
+            f"l'instance {c.instance} ne tourne pas sur l'image processeur du serveur"
+            f" ({attendue}, lue dans 11_api_modele/compose.cpu.yml) : la lever par"
+            " 09_service_embedding/compose.processeur.yml",
+            s.stderr,
+        )
+    return d | {"migrations": len(appliquees), "image_instance": attendue}
 
 
 def etape_1(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
@@ -188,20 +276,28 @@ def etape_1(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         raise Arret(
             Code.DONNEES, f"jeu v2 : empreinte {jeu[:12]}… au lieu de celle du banc"
         )
-    lu = empreintes(o.lanceur, lecture, c.corpus)
+    # Une version dérivée n'existe pas encore : la référence juge son parent ; la
+    # version elle-même, ses contrôles (construction à blanc, héritage intact).
+    juge = c.corpus_parent or c.corpus
+    lu = empreintes(o.lanceur, lecture, juge)
     ref = reference()
     ecarts = [
         champs[0]
         for champs in lu
         if champs[0] in ("docs", "fragments")
-        and [[c.corpus, *champs]] != [x for x in ref if x[:2] == [c.corpus, champs[0]]]
+        and [[juge, *champs]] != [x for x in ref if x[:2] == [juge, champs[0]]]
     ]
     if ecarts or not any(ch[0] == "docs" for ch in lu):
         raise Arret(
             Code.DONNEES,
-            f"corpus {c.corpus} : empreintes différentes de la référence ({ecarts})",
+            f"corpus {juge} : empreintes différentes de la référence ({ecarts})",
         )
-    blanc = etapes.lire_dry_run(o.lanceur(etapes.dry_run(c, cb, travail)))
+    if c.derivee:
+        blanc = etapes.lire_construction_derivee(
+            o.lanceur(etapes.construire_version_a_blanc(c, cb, travail)), a_blanc=True
+        )
+    else:
+        blanc = etapes.lire_dry_run(o.lanceur(etapes.dry_run(c, cb, travail)))
     return {
         "jeu": jeu,
         "empreintes": {ch[0]: ch[1:] for ch in lu if ch[0] in ("docs", "fragments")},
@@ -211,6 +307,11 @@ def etape_1(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
 
 def etape_2(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
     c, cb = requis(p)
+    if c.derivee:
+        ajouts = etapes.lire_construction_derivee(
+            o.lanceur(etapes.construire_version(c, cb, travail)), a_blanc=False
+        )
+        return {"construction": "faite", **ajouts}
     s = o.lanceur(etapes.construire(c, cb, travail))
     if s.code != 0:
         raise Arret(
@@ -224,7 +325,15 @@ def etape_3(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
     s = o.lanceur(etapes.encoder(c, cb, travail))
     if s.code not in (0, 3):
         raise Arret(Code.ENCODAGE, f"encodeur en échec (code {s.code})", s.stderr)
-    bilan = etapes.lire_bilan(travail / "encodage.json")
+    fichier = travail / "encodage.json"
+    if c.encodage_parent is None:
+        bilan = etapes.lire_bilan(fichier)
+    else:
+        bilan = etapes.lire_bilan_derive(fichier, c.encodage_parent)
+        p.derivee |= {
+            "vecteurs_repris": bilan["vecteurs_repris"],
+            "vecteurs_encodes": bilan["vecteurs_encodes"],
+        }
     p.encodage = int(bilan["encodage_id"])
     en_service = valeur(
         o.lanceur,
@@ -238,8 +347,18 @@ def etape_3(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         )
     surveillance: dict[str, Any] = bilan.get("surveillance") or {}
     service: dict[str, Any] = bilan.get("service") or {}
+    reprise = (
+        {
+            "encodage_parent": c.encodage_parent,
+            "vecteurs_repris": bilan["vecteurs_repris"],
+            "vecteurs_encodes": bilan["vecteurs_encodes"],
+        }
+        if c.encodage_parent is not None
+        else {}
+    )
     return {
         "encodage": p.encodage,
+        **reprise,
         "vecteurs": bilan.get("vecteurs_ecrits"),
         "fragments": bilan.get("fragments_corpus"),
         "duree_encodage_s": bilan.get("duree_encodage_s"),
@@ -253,7 +372,7 @@ def etape_3(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
 
 
 def etape_4(p: Passage, o: Outils) -> dict[str, Any]:
-    _, cb = requis(p)
+    c, cb = requis(p)
     n = encodage(p)
     s = o.lanceur(etapes.exporter(cb, n))
     if s.code != 0:
@@ -268,14 +387,20 @@ def etape_4(p: Passage, o: Outils) -> dict[str, Any]:
             Code.PREREQUIS,
             "l'échantillon n'a pas été écrit dans le dossier de la préproduction",
         )
-    r = etapes.lire_equivalence(o.lanceur(etapes.comparer(cb, n)))
-    return {
+    derive = c.encodage_parent is not None
+    r = etapes.lire_equivalence(o.lanceur(etapes.comparer(cb, n)), groupes=derive)
+    d: dict[str, Any] = {
         "echantillon": chemin_lisible(ecrit),
         "verdict": r.get("verdict"),
         "cos_min": r.get("cos_min"),
         "n": r.get("n"),
         "sous_0999": len(r.get("sous_equivalent") or []),
     }
+    if derive:
+        # Le second groupe est la mesure de la cohabitation des deux origines.
+        d["groupes"] = r["groupes"]
+        p.derivee["groupes"] = r["groupes"]
+    return d
 
 
 def etape_5(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
@@ -312,7 +437,7 @@ def etape_6(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         "commit": regle[0] if regle else "",
         "date": regle[1] if len(regle) > 1 else "",
     }
-    r = etapes.lire_verdict(o.lanceur(etapes.juger(cb, run, travail)))
+    r = etapes.lire_verdict(o.lanceur(etapes.juger(cb, run, travail, c.regle_designee)))
     complet = (
         etapes.json_de((travail / "verdict.json").read_text("utf-8"))
         if (travail / "verdict.json").is_file()
@@ -328,6 +453,14 @@ def etape_6(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         },
         "regle": p.regle,
     }
+    if c.demonstration is not None:
+        # Au rapport tel quel ; le code reste celui de la règle (P2 : la promotion
+        # par la chaîne refuse une démonstration non tenue).
+        demonstration = etapes.lire_demonstration(
+            o.lanceur(etapes.demontrer(c, cb, encodage(p), travail))
+        )
+        d["demonstration"] = demonstration
+        p.derivee["demonstration"] = demonstration
     if r["verdict"] == "refus proposé":
         p.conditions = etapes.conditions_manquantes(complet or r)
         d["conditions_manquantes"] = p.conditions
