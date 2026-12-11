@@ -10,5 +10,5 @@
 # La liste se vide quand l'étape de déploiement applique les migrations en attente.
 #
 # version	motif	appliquée en production par
-030	vue des critiques publiées des libraires (corpus v3, spec 01), lue par la construction du corpus ; écrite et testée sur bases jetables seulement	la spec 06 du corpus v3 (mise en production)
-031	parent d'un encodage et nombre de vecteurs repris (corpus v3, spec 02), écrits par l'encodage dérivé du module 09 ; écrite et testée sur bases jetables seulement	la spec 06 du corpus v3 (mise en production)
+030	vue des critiques publiées des libraires (corpus v3, spec 01), lue par la construction du corpus ; écrite et testée sur bases jetables seulement	la spec 08 du corpus v3 (mise en production)
+031	parent d'un encodage et nombre de vecteurs repris (corpus v3, spec 02), écrits par l'encodage dérivé du module 09 ; écrite et testée sur bases jetables seulement	la spec 08 du corpus v3 (mise en production)

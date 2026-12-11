@@ -190,7 +190,8 @@ réelle porte les vecteurs du corpus en service.
 - **Le run de référence suit l'encodage en service** : l'encodage 3, son run et
   l'empreinte de sa pièce, en dur ; un autre encodage, le run que l'appelant donne
   (`API_MODELE_EGALITE_RUN`), dont la pièce doit désigner l'encodage et le corpus que
-  l'API sert et la mesure 8 au catalogue. Le test ne lit aucune table hors de son rôle ;
+  l'API sert et la mesure 8 au catalogue ; pour une version dérivée, la chaîne du module
+  14 donne le run de son rapport de livraison. Le test ne lit aucune table hors de son rôle ;
   il ne lit pas le journal des promotions.
 - **Sous `modele_ro`** (migration `023`) : `SELECT` sur le corpus, les fragments, les
   vecteurs EmbeddingGemma, le registre des encodages et l'encodage en service, le
@@ -488,7 +489,8 @@ chaîne, en préproduction ; la décision reste un geste du mainteneur
 ([README du module 14](14_chaine/README.md)).
 
 - **Trois environnements.** Développement : les bases jetables des tests. Préproduction :
-  la base `apimanga_preprod`, copie de la production sur le même serveur, avec ses propres
+  la base `apimanga_preprod` du poste, copie de la production (l'`apimanga` du poste, ou
+  celle du serveur, lue par une seule connexion SSH en lecture seule), avec ses propres
   fichiers (dossier `09_service_embedding/mesures/equivalence_preprod/`, image de l'API
   `api-modele:<version>-preprod`). Production : `apimanga`, **jamais touchée par un essai**
   ; la chaîne refuse de la viser.
