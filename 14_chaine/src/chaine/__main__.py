@@ -1,14 +1,14 @@
 """`python -m chaine preprod | lancer | promouvoir | revenir | etat`.
 
-    python -m chaine preprod                           # crée ou recrée la préproduction
+    python -m chaine preprod [--source serveur]        # crée ou recrée la préproduction
     python -m chaine lancer <candidat.toml> [--a-blanc] # étapes 0 à 8, sans promotion
     python -m chaine promouvoir <livraison> --motif "…" # geste de Max (préproduction)
     python -m chaine revenir --motif "…"                # geste de Max (préproduction)
     python -m chaine etat                               # journal de la préproduction
 
-Lancées par `make preprod-creer`, `make chaine`, `make chaine-promouvoir`,
-`make chaine-revenir`, `make chaine-etat` ; le code de sortie est le code nommé
-(`chaine.codes`).
+Lancées par `make preprod-creer` (`SOURCE=serveur`), `make chaine`,
+`make chaine-promouvoir`, `make chaine-revenir`, `make chaine-etat` ; le code de sortie
+est le code nommé (`chaine.codes`).
 """
 
 from __future__ import annotations
@@ -21,7 +21,15 @@ from collections.abc import Mapping
 from chaine import deployer, executer, rapport
 from chaine.candidat import resoudre
 from chaine.codes import Arret, Code
-from chaine.environnement import cible, creer_preproduction, http_reel, lancer_reel
+from chaine.environnement import (
+    SOURCE_POSTE,
+    SOURCE_SERVEUR,
+    SOURCES,
+    cible,
+    creer_preproduction,
+    http_reel,
+    lancer_reel,
+)
 
 
 def analyseur() -> argparse.ArgumentParser:
@@ -29,7 +37,13 @@ def analyseur() -> argparse.ArgumentParser:
         prog="python -m chaine", description=(__doc__ or "").splitlines()[0]
     )
     sous = a.add_subparsers(dest="commande", required=True)
-    sous.add_parser("preprod", help="crée ou recrée la base apimanga_preprod")
+    preprod = sous.add_parser("preprod", help="crée ou recrée la base apimanga_preprod")
+    preprod.add_argument(
+        "--source",
+        choices=SOURCES,
+        default=SOURCE_POSTE,
+        help="la production copiée : apimanga du poste (défaut) ou du serveur",
+    )
     lancer = sous.add_parser("lancer", help="les étapes 0 à 8 d'un candidat")
     lancer.add_argument("candidat")
     lancer.add_argument(
@@ -56,12 +70,20 @@ def principal(
     o = outils or executer.Outils(lanceur=lancer_reel, http=http_reel)
     try:
         if args.commande == "preprod":
-            d = creer_preproduction(o.lanceur, cible(env))
-            o.afficher(
-                f"Préproduction prête : {d['base']}, {d['taille']},"
-                f" copiée en {d['duree_s']} s ;"
-                " empreintes égales à la référence ; production inchangée."
-            )
+            d = creer_preproduction(o.lanceur, cible(env), source=args.source)
+            if args.source == SOURCE_SERVEUR:
+                o.afficher(
+                    f"Préproduction prête : {d['base']}, {d['taille']}, copiée du"
+                    f" serveur en {d['duree_s']} s ; relevé du serveur égal avant,"
+                    f" après et sur la copie ({d['releve']}) ; empreintes égales à la"
+                    " référence ; apimanga du poste inchangée."
+                )
+            else:
+                o.afficher(
+                    f"Préproduction prête : {d['base']}, {d['taille']},"
+                    f" copiée en {d['duree_s']} s ;"
+                    " empreintes égales à la référence ; production inchangée."
+                )
             deployer.journaliser(o, {"geste": "preprod"} | d)
             return int(Code.PROMOTION_PROPOSEE)
         if args.commande == "lancer":

@@ -1,0 +1,7 @@
+id = "CV3-135"
+origine = "Corpus v3, spec 06, bloc B2 (2026-12-11) — la vérification d'un encodage dérivé sans l'égalité de l'API : seul le rejeu de sa mesure serait joué"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''        egalite=derivee,'''
+apres = '''        egalite=False,'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "passe_sa_regle"]

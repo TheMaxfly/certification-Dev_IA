@@ -1,0 +1,7 @@
+id = "CV3-132"
+origine = "Corpus v3, spec 06, bloc B1 (2026-12-11) — le script du serveur sans sessions en lecture seule (P3)"
+fichier = "14_chaine/src/chaine/environnement.py"
+avant = '''        f"export PGOPTIONS='{LECTURE_SEULE}'",'''
+apres = '''        "export PGOPTIONS=''",'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_environnement.py", "-k", "script"]

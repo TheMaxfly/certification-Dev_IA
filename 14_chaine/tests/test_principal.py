@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from conftest import CANDIDATS, Monde
-from test_environnement import connexions, etat_conforme
+from test_environnement import connexions, depuis_le_serveur, etat_conforme
 
 from chaine import __main__ as principal
 from chaine import candidat, deployer
@@ -46,6 +46,28 @@ def test_preprod_cree_la_preproduction_et_l_ecrit_au_journal(
     assert principal.principal(["preprod"], monde.environ, monde.outils) == 0
     assert "Préproduction prête : apimanga_preprod" in monde.ecran[-1]
     assert '"geste": "preprod"' in (tmp_path / "journal.jsonl").read_text("utf-8")
+
+
+def test_preprod_depuis_le_serveur_dit_son_releve_et_l_ecrit_au_journal(
+    monde: Monde, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(deployer, "JOURNAL", tmp_path / "journal.jsonl")
+    monde.lanceur.reponses |= depuis_le_serveur()
+    code = principal.principal(
+        ["preprod", "--source", "serveur"], monde.environ, monde.outils
+    )
+    assert code == 0
+    assert "copiée du serveur" in monde.ecran[-1]
+    assert "relevé du serveur égal avant, après et sur la copie" in monde.ecran[-1]
+    assert "critiques publiee 8 ; migrations 30" in monde.ecran[-1]
+    journal = (tmp_path / "journal.jsonl").read_text("utf-8")
+    assert '"source": "serveur"' in journal and '"releve": "comptes' in journal
+    assert monde.lanceur.noms().count("ssh.serveur") == 1
+
+
+def test_une_source_hors_de_la_liste_est_refusee_par_l_analyseur(monde: Monde):
+    with pytest.raises(SystemExit):
+        principal.principal(["preprod", "--source", "ailleurs"], monde.environ)
 
 
 def test_un_refus_de_la_copie_montre_un_extrait_de_sa_sortie(monde: Monde):

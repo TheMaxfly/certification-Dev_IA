@@ -149,6 +149,7 @@ def test_la_promotion_suit_l_ordre_et_verifie_l_api(max_: Monde):
     egalite = max_.lanceur.une("11.egalite")
     assert egalite.env["API_MODELE_EGALITE_DSN"].endswith("/apimanga_preprod")
     assert egalite.env["API_MODELE_EGALITE_EXIGEE"] == "1"
+    assert deployer.VARIABLE_RUN_EGALITE not in egalite.env, "l'encodage 3 : son run"
     journal_execution = deployer.JOURNAL.read_text("utf-8")
     for texte in ("\n".join(max_.ecran), journal_execution):
         assert CLE not in texte, "la clé n'est jamais affichée ni écrite"
@@ -479,7 +480,9 @@ def derive_(max_: Monde) -> Monde:
     return max_
 
 
-def test_la_promotion_d_un_derive_passe_sa_regle_et_rejoue_sa_mesure(derive_: Monde):
+def test_la_promotion_d_un_derive_passe_sa_regle_rejoue_sa_mesure_et_joue_l_egalite(
+    derive_: Monde,
+):
     code = deployer.promouvoir(
         NOM_DERIVE, "Règle du v3 tenue.", derive_.environ, derive_.outils
     )
@@ -491,7 +494,19 @@ def test_la_promotion_d_un_derive_passe_sa_regle_et_rejoue_sa_mesure(derive_: Mo
     assert journal[journal.index("--encodage") + 1] == "4"
     noms = derive_.lanceur.noms()
     assert "09.instance.embeddinggemma.processeur" in noms, "l'image processeur"
-    assert "09.instance.embeddinggemma" not in noms and "11.egalite" not in noms
+    assert "09.instance.embeddinggemma" not in noms
+    assert noms[-4:] == [
+        "09.instance.embeddinggemma.processeur",
+        "10.executer.rejeu",
+        "11.egalite",
+        "09.instances.arret",
+    ], "le rejeu puis l'égalité, sur la même instance"
+    egalite = derive_.lanceur.une("11.egalite")
+    assert egalite.env[deployer.VARIABLE_RUN_EGALITE] == RUN_DERIVE
+    assert egalite.env["API_MODELE_EGALITE_DSN"].endswith(
+        "modele_api@localhost:5432/apimanga_preprod"
+    )
+    assert egalite.env["API_MODELE_EGALITE_EXIGEE"] == "1"
     rejeu = derive_.lanceur.une("10.executer.rejeu").argv
     assert RUN_DERIVE in rejeu[rejeu.index("--rejeu-de") + 1]
     assert rejeu[rejeu.index("--encodage") + 1] == "4"
@@ -499,8 +514,9 @@ def test_la_promotion_d_un_derive_passe_sa_regle_et_rejoue_sa_mesure(derive_: Mo
     lever = derive_.lanceur.une("09.instance.embeddinggemma.processeur").argv
     assert str(deployer.COMPOSE_PROCESSEUR) in lever
     entree = json.loads(deployer.JOURNAL.read_text("utf-8").splitlines()[-1])
-    assert entree["mention"] == deployer.EGALITE_DERIVEE
-    assert f"Non jouée : {deployer.EGALITE_DERIVEE}." in derive_.ecran
+    assert "mention" not in entree and entree["tenue"] is True
+    assert "égalité de l'API avec le banc sur ce run" in entree["verification"]
+    assert not any("Non jouée" in ligne for ligne in derive_.ecran)
 
 
 def test_un_rejeu_non_identique_d_un_derive_rend_70(derive_: Monde):
@@ -508,6 +524,18 @@ def test_un_rejeu_non_identique_d_un_derive_rend_70(derive_: Monde):
     with pytest.raises(Arret) as e:
         deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
     assert e.value.code == Code.MESURE
+    assert "11.egalite" not in derive_.lanceur.noms(), "pas d'égalité après un échec"
+
+
+def test_une_egalite_non_tenue_d_un_derive_rend_70(derive_: Monde):
+    derive_.lanceur.reponses["11.egalite"] = Sortie(1, "1 failed", "AssertionError")
+    with pytest.raises(Arret) as e:
+        deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+    assert e.value.code == Code.MESURE and "AssertionError" in e.value.sortie
+    assert derive_.lanceur.noms()[-1] == "09.instances.arret"
+    assert not deployer.JOURNAL.exists() or '"geste": "promouvoir"' not in (
+        deployer.JOURNAL.read_text("utf-8")
+    )
 
 
 @pytest.mark.parametrize(
@@ -550,6 +578,8 @@ def test_le_retour_vers_un_derive_rejoue_la_mesure_de_son_rapport(derive_: Monde
     assert "09.instance.embeddinggemma.processeur" in noms
     rejeu = derive_.lanceur.une("10.executer.rejeu").argv
     assert RUN_DERIVE in rejeu[rejeu.index("--rejeu-de") + 1]
+    egalite = derive_.lanceur.une("11.egalite")
+    assert egalite.env[deployer.VARIABLE_RUN_EGALITE] == RUN_DERIVE
 
 
 def test_verification_de_choisit_selon_l_encodage():
@@ -557,3 +587,15 @@ def test_verification_de_choisit_selon_l_encodage():
     assert deployer.verification_de(3, None) is deployer.VERIFICATIONS[3]
     assert deployer.verification_de(4, None) is None
     assert deployer.verification_de(4, d) is None, "sans mesure ni instance"
+    complet = d | {
+        "candidat": {"mesure": 8},
+        "etapes": [{"numero": 0, "details": {"instance": "embeddinggemma"}}],
+    }
+    simple = deployer.verification_de(4, complet)
+    assert simple is not None and simple.nature == "rejeu"
+    assert not simple.egalite and not simple.processeur, "pas une version dérivée"
+    derive = deployer.verification_de(4, complet | {"version_derivee": {"x": 1}})
+    assert derive is not None and derive.egalite and derive.processeur
+    assert derive.run == RUN_DERIVE
+    for encodage in (2, 3):
+        assert not deployer.VERIFICATIONS[encodage].egalite

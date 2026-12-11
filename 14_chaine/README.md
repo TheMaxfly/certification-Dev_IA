@@ -20,7 +20,7 @@ préproduction, sur une copie de la base, et ne touche jamais la production. Ell
 | encodage | les vecteurs de tous les fragments d'un corpus, calculés par un modèle d'embedding ; chaque encodage a un numéro |
 | version dérivée, parent | une version du corpus qui hérite d'une autre, son parent, à l'identique, et y ajoute des documents (le v3 : le v2 et les critiques des libraires) ; son encodage reprend les vecteurs de l'encodage parent et n'encode que les ajouts |
 | instance | le service d'embedding qui tourne sur la carte graphique, pour un modèle (EmbeddingGemma, BGE-M3) ; pour une version dérivée, l'instance EmbeddingGemma tourne sur l'image processeur du serveur |
-| préproduction | une copie de la base de production, sur le même serveur, où la chaîne a le droit d'écrire |
+| préproduction | une copie de la base de production — l'`apimanga` du poste, ou celle du serveur —, dans le PostgreSQL du poste, où la chaîne a le droit d'écrire |
 | promotion, retour arrière | une ligne au journal des promotions, qui choisit l'encodage en service ; jamais d'effacement |
 | run MLflow | une mesure enregistrée dans MLflow, l'outil qui garde les paramètres et les chiffres de chaque mesure |
 | image, empreinte | l'image Docker de l'API (ce qui se lance dans un conteneur) et son identifiant unique (`sha256:…`) |
@@ -41,7 +41,7 @@ Un environnement, c'est une base et les fichiers qui vont avec.
 | Environnement | Où | Sert à | La chaîne y écrit |
 |---|---|---|---|
 | développement | bases jetables des tests (`make verify`) | les tests de tous les modules | non : les tests de la chaîne tournent avec des étapes factices, sans base |
-| préproduction | la base `apimanga_preprod`, copie de la production sur le même serveur, et le dossier `09_service_embedding/mesures/equivalence_preprod/` | les passages réels de la chaîne, les promotions, les retours arrière | oui |
+| préproduction | la base `apimanga_preprod` du poste, copie de la production (l'`apimanga` du poste, ou celle du serveur), et le dossier `09_service_embedding/mesures/equivalence_preprod/` | les passages réels de la chaîne, les promotions, les retours arrière | oui |
 | production | la base `apimanga` et le dossier `09_service_embedding/mesures/equivalence/` | l'API et l'application en service | **jamais** : elle n'est que lue |
 
 **On ne touche jamais la production.** On n'y fait aucun essai. La chaîne ne vise que
@@ -101,7 +101,7 @@ et R, revenir en arrière ; chacun est suivi de 10, vérifier.
 | 7 | Packaging | l'image de l'API de préproduction (`api-modele:<version>-preprod`), construite au commit ; son empreinte ; ce qui sort du cache | `docker compose build api` (11, avec `compose.preprod.yml`) | verdict « promotion proposée » | 80 | l'empreinte de l'image |
 | 8 | Rapport et arrêt | le rapport de livraison, attaché au run MLflow ; la chaîne s'arrête là | `mlflow artifacts log-artifact` (10) | toujours, même après un arrêt | — | le rapport `.md` et `.json`, un code de sortie |
 | 9 | Déployer (Max) | la vérification choisie avant toute écriture ; une démonstration non tenue refusée ; la promotion au journal de la préproduction, avec la règle du rapport ; l'API de préproduction levée ; `/v1/info` désigne l'encodage promu | `journal_promotions promouvoir` (10) ; Compose du 11 | geste de Max, sur « promotion proposée » | 20, 80 | une ligne au journal ; l'API vérifiée |
-| 10 | Vérifier | encodage 3 : équivalence de l'API, 69 questions sur 69 ; encodage 2 : la mesure 8 rejouée, 104 métriques sur 104 ; un autre encodage : la mesure de son rapport de livraison rejouée sur lui, identique à son run (une version dérivée : sur l'instance de l'image processeur, et l'égalité de l'API non jouée, ce que la commande dit) | `tests/test_egalite_banc.py` (11) ; `mesures_recherche.executer --rejeu-de` (10) | après 9 et après R | 70 | le résultat, au journal d'exécution |
+| 10 | Vérifier | encodage 3 : équivalence de l'API, 69 questions sur 69 ; encodage 2 : la mesure 8 rejouée, 104 métriques sur 104 ; un autre encodage : la mesure de son rapport de livraison rejouée sur lui, identique à son run (une version dérivée : sur l'instance de l'image processeur, puis, sur la même instance, l'égalité de l'API avec le banc, sur ce run) | `tests/test_egalite_banc.py` (11) ; `mesures_recherche.executer --rejeu-de` (10) | après 9 et après R | 70 | le résultat, au journal d'exécution |
 | R | Revenir (Max) | l'encodage à remettre en service et sa vérification, connus avant toute écriture ; le retour arrière au journal de la préproduction ; l'API levée ; la vérification | `journal_promotions revenir` (10) | geste de Max | 20, 70, 80 | une ligne au journal ; la vérification |
 
 Aucune logique des modules appelés n'est recopiée : chaque étape lance leur commande, dans
@@ -121,7 +121,7 @@ tableau dit vrai.
 | 4 | un push sur `develop` | `verify.yml` (`push`, `develop`) | les mêmes tâches | le statut de `develop` |
 | 5 | à la main, sur GitHub | `verify.yml` (`workflow_dispatch`), `indicatif.yml` (`workflow_dispatch`) | les mêmes tâches, ou Bandit et pip-audit | un statut |
 | 6 | chaque lundi, à 06:00 UTC | `indicatif.yml` (`schedule`, `0 6 * * 1`) | Bandit et pip-audit sur tous les modules | des rapports indicatifs |
-| 7 | à la main, sur le poste | `Makefile` (`preprod-creer`) | la copie de la production vers `apimanga_preprod`, et ses contrôles | la préproduction, prête ou recréée |
+| 7 | à la main, sur le poste | `Makefile` (`preprod-creer`) | la copie de la production vers `apimanga_preprod` (l'`apimanga` du poste ; avec `SOURCE=serveur`, celle du serveur), et ses contrôles | la préproduction, prête ou recréée |
 | 8 | à la main, sur le poste, quand une règle de corpus ou une configuration du modèle change | `Makefile` (`chaine`), `14_chaine/candidats/*.toml` | les étapes 0 à 8, en préproduction | un rapport de livraison, un run MLflow, une ligne `eval_runs` de préproduction, un code de sortie ; jamais de promotion |
 | 9 | Max : la promotion | `Makefile` (`chaine-promouvoir`) | les étapes 9 et 10 | une ligne au journal de la préproduction ; l'API vérifiée |
 | 10 | Max : le retour arrière | `Makefile` (`chaine-revenir`) | l'étape R | une ligne au journal de la préproduction ; la vérification |
@@ -141,7 +141,7 @@ règle a changé.
 
 1. **Les outils** : `uv`, Docker avec Docker Compose, la carte graphique et son pilote (le
    service d'embedding tourne dessus), le client PostgreSQL (`psql`, `pg_dump`,
-   `pg_restore`, `createdb`, `dropdb`).
+   `pg_restore`, `createdb`, `dropdb`) ; pour copier la production du serveur, `ssh`.
 2. **L'environnement du module** : `cd 14_chaine && uv sync --locked --extra dev`. La
    chaîne n'a aucune dépendance à l'exécution : la bibliothèque standard de Python suffit.
 3. **Les mots de passe**, dans `~/.pgpass`. Un mot de passe appartient au rôle, pas à la
@@ -178,11 +178,31 @@ règle a changé.
    l'encodage en service ; le nombre de migrations. Le 7 novembre 2026, la copie a pris
    186,9 s pour 2 011 Mo. Si la préproduction existe, elle
    est supprimée et recréée : c'est une réinstallation de l'environnement. Aucun autre nom
-   de base n'est admis. La copie porte les migrations de la production, et elles
-   seules : une version dérivée exige toutes celles du dépôt (aujourd'hui, la 030 et la
-   031 manquent à la production). Max les applique ensuite à la préproduction : sa
-   sauvegarde, puis `migrate.py up` dans `database/`, `DATABASE_URL` désignant
-   `apimanga_preprod`.
+   de base n'est admis.
+
+   **Depuis la production du serveur** : `make preprod-creer SOURCE=serveur`. Le serveur
+   est lu par une seule commande `ssh senpai`, sans question ni mot de passe demandé
+   (`BatchMode`), qui joue un script fixé : des sessions en lecture seule ; un relevé en
+   nombres (comptes par rôle, critiques par statut, migrations), qui vaut vérification de
+   la connexion ; le dump, envoyé sur la sortie standard vers un dossier temporaire du
+   poste ; le même relevé. Rien n'est écrit au serveur, ni en base ni dans un fichier.
+   C'est une lecture de la base entière sous son rôle propriétaire, `postgres`, par TCP,
+   sans `sudo`. Son mot de passe vient du `~/.pgpass` du serveur (la ligne
+   `localhost:5432:apimanga:postgres`, posée par `15_livraison/serveur/transferer.sh
+   pgpass`), que la chaîne n'ouvre pas : sans cette ligne, le relevé échoue et la commande
+   dit la ligne à poser. Avant de supprimer l'ancienne préproduction : la commande a
+   abouti, le dump n'est pas vide, `pg_restore --list` le lit et il vient d'`apimanga`, et
+   les deux relevés sont égaux ; sinon, refus (code 20), et rien n'est supprimé. Après la
+   restauration : les contrôles ci-dessus, et le relevé de la copie égal à celui du
+   serveur. Préalables : l'alias `senpai` dans la configuration SSH du poste, avec une clé
+   acceptée sans question (l'agent SSH du poste est transmis), et PostgreSQL 16 des deux
+   côtés, pour que le `pg_restore` du poste lise l'archive du serveur.
+
+   La copie porte les migrations de la production, et elles seules : une version dérivée
+   exige toutes celles du dépôt (aujourd'hui, la 030 et la 031 manquent à la production).
+   Elles s'appliquent ensuite à la préproduction seule : `migrate.py up` dans
+   `database/`, `DATABASE_URL` désignant `apimanga_preprod`, après avoir affiché la base
+   visée. Une préproduction abîmée ne se restaure pas : elle se recrée.
 7. **L'image de l'API de préproduction** : la chaîne la construit sous le nom
    `api-modele:<version>-preprod` (la version est lue dans le Compose du module 11), grâce à
    `14_chaine/compose.preprod.yml`, posé sur ce Compose. L'image de la production garde son
@@ -376,8 +396,8 @@ la chaîne fait, et ce que ses tests prouvent.
    journal des promotions, parent d'aucun autre, cité par aucune mesure), puis relance
    le passage.
 2. **La chaîne s'est arrêtée après l'étape 3** (la version et son encodage existent) :
-   la préproduction se recrée, `make preprod-creer`, puis Max y applique la 030 et la
-   031, et le passage repart de zéro.
+   la préproduction se recrée, `make preprod-creer`, puis on y applique la 030 et la
+   031 (installation, point 6), et le passage repart de zéro.
 
 ## Déployer en préproduction : la promotion
 
@@ -405,8 +425,11 @@ La commande le complète par le rapport et son commit. Puis, dans l'ordre :
    69 questions sur 69. Elle joue le code du module 11 contre la base de préproduction et
    l'instance du module 09, pas le conteneur qui vient d'être arrêté. Pour un autre
    encodage, la mesure de son rapport de livraison rejouée sur lui, identique à son run ;
-   pour une version dérivée, sur l'instance levée par l'image processeur. L'égalité de
-   l'API d'une version dérivée n'est pas jouée : la commande l'écrit, « Non jouée ».
+   pour une version dérivée, sur l'instance levée par l'image processeur, puis, sur la
+   même instance, l'égalité de l'API avec le banc, avec le run du rapport
+   (`API_MODELE_EGALITE_RUN`) : la pièce de ce run doit désigner l'encodage, le corpus et
+   la mesure servis. Un rejeu non identique arrête avant l'égalité ; une égalité non
+   tenue rend 70.
 
 Exemple réel : le 7 novembre 2026 à 13:07 UTC, Max a promu l'encodage 3 en préproduction,
 d'après le rapport de la requalification ; `/v1/info` désignait l'encodage 3, et
@@ -431,7 +454,8 @@ présente), il écrit une ligne `retour_arriere` au journal de la préproduction
 en service l'encodage précédent ; aucun vecteur n'est effacé. Puis
 l'API de préproduction est levée, `/v1/info` doit désigner l'encodage revenu, et la
 vérification tourne : pour l'encodage 2, la mesure 8 rejouée contre le run `28aa0e60`,
-104 métriques sur 104.
+104 métriques sur 104 ; pour l'encodage 3, l'équivalence de l'API, 69 sur 69 ; pour une
+version dérivée, la mesure de son rapport rejouée, puis l'égalité de l'API avec son run.
 
 Exemple réel : le 7 novembre 2026 à 11:58 UTC, Max a ramené la préproduction de
 l'encodage 3 à l'encodage 2 ; `/v1/info` désignait l'encodage 2, la mesure 8 rejouée était
@@ -525,7 +549,9 @@ jamais affichée ni écrite.
 ## Limites
 
 - Le déclenchement est manuel, par choix (voir les déclencheurs).
-- Une seule machine : la préproduction est une base du même serveur que la production.
+- La préproduction est une base du poste. La production du serveur n'est que lue, pour la
+  copie, par un alias SSH du poste et une ligne du `~/.pgpass` du serveur : sans eux, la
+  copie refuse, et rien n'est supprimé.
 - Une seule instance d'embedding à la fois sur la carte : la pile du monitorage est arrêtée
   pendant un passage.
 - Pas de registre d'images distant : l'image de l'API est locale, et son empreinte fait foi.
@@ -540,8 +566,8 @@ jamais affichée ni écrite.
   `a3b7f0e0`) et le 2 (mesure 8 rejouée, contre le run `28aa0e60`). Un autre encodage
   se vérifie par la mesure de son rapport de livraison, rejouée ; sans rapport qui la
   porte, promouvoir ou ramener cet encodage est refusé, avant toute écriture.
-- Pour une version dérivée, l'égalité de l'API n'est pas jouée par la chaîne : elle
-  viendra avec son passage réel.
+- L'égalité de l'API d'une version dérivée se joue sur le run de son rapport : elle lit
+  la pièce de ce run dans le magasin MLflow du poste.
 - Dans la requalification, l'encodage est sauté par conception : le candidat réutilise
   l'encodage 3. L'encodage a tourné pour de vrai dans le passage de BGE-M3.
 - La mise en production d'un candidat n'est pas faite par la chaîne (voir

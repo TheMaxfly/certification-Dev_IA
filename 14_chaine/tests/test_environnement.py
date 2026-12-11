@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import shlex
 import sys
 import tempfile
 import threading
@@ -264,6 +266,293 @@ def test_une_production_qui_a_bouge_arrete_tout(tmp_path: Path):
     assert "PRODUCTION" in e.value.motif
 
 
+# --------------------------------------------------------------------------- #
+#  La copie depuis le serveur : une seule commande ssh, rien écrit au serveur
+# --------------------------------------------------------------------------- #
+
+RELEVE = (
+    "releve|{m}|compte|admin|1\n"
+    "releve|{m}|compte|client|3\n"
+    "releve|{m}|compte|libraire|2\n"
+    "releve|{m}|critique|publiee|8\n"
+    "releve|{m}|migrations|-|30\n"
+)
+RELEVE_COPIE = "compte\tadmin\t1\ncompte\tclient\t3\ncompte\tlibraire\t2\n" + (
+    "critique\tpubliee\t8\nmigrations\t-\t30\n"
+)
+LISTE = ";\n; Archive created at 2026-12-11 10:00:00 UTC\n;     dbname: apimanga\n"
+
+
+def serveur_rend(
+    code: int = 0, avant: str = RELEVE, apres: str = RELEVE, dump: bytes = b"PGDMP"
+):
+    """La commande ssh factice : elle écrit le dump dans son fichier et ses relevés
+    sur la sortie d'erreur, comme le script du serveur."""
+
+    def ecrire(commande: Commande) -> Sortie:
+        assert commande.sortie is not None
+        commande.sortie.write_bytes(dump)
+        stderr = avant.format(m="avant") + apres.format(m="apres")
+        return Sortie(code, "", stderr)
+
+    return ecrire
+
+
+def depuis_le_serveur(**reponses: object) -> dict[str, object]:
+    return (
+        connexions()
+        | etat_conforme()
+        | {
+            "ssh.serveur": serveur_rend(),
+            "pg_restore.liste": Sortie(0, LISTE),
+            "psql.releve.copie": Sortie(0, RELEVE_COPIE),
+        }
+        | {k.replace("__", "."): v for k, v in reponses.items()}
+    )
+
+
+def copier_du_serveur(lanceur: Factice, tmp_path: Path) -> dict[str, object]:
+    return environnement.creer_preproduction(
+        lanceur,
+        PREPROD,
+        source=environnement.SOURCE_SERVEUR,
+        dossier_temporaire=Temporaire(tmp_path),
+    )
+
+
+def test_la_copie_du_serveur_le_lit_une_fois_et_ne_recree_que_la_preproduction(
+    tmp_path: Path,
+):
+    lanceur = Factice(depuis_le_serveur())
+    tmp = Temporaire(tmp_path)
+    d = environnement.creer_preproduction(
+        lanceur, PREPROD, source="serveur", dossier_temporaire=tmp
+    )
+    assert d["source"] == "serveur" and d["base"] == BASE_PREPROD
+    assert d["releve"] == (
+        "comptes admin 1, client 3, libraire 2 ; critiques publiee 8 ; migrations 30"
+    )
+    noms = lanceur.noms()
+    assert noms.count("ssh.serveur") == 1, "le serveur est lu une fois"
+    assert "pg_dump" not in noms, "l'apimanga du poste n'est pas copiée"
+    copie = ["ssh.serveur", "pg_restore.liste", "dropdb", "createdb", "pg_restore"]
+    assert [n for n in noms if n in copie] == copie, "tout est vérifié avant dropdb"
+    assert noms.index("pg_restore") < noms.index("psql.releve.copie")
+    ssh = lanceur.une("ssh.serveur")
+    assert ssh.argv[:2] == ("ssh", "-o") and ssh.argv[-2] == "senpai"
+    for option in ("BatchMode=yes", "ConnectTimeout=15", "ServerAliveInterval=30"):
+        assert option in ssh.argv
+    assert "-T" in ssh.argv
+    assert shlex.split(ssh.argv[-1]) == ["sh", "-c", environnement.SCRIPT_SERVEUR]
+    assert ssh.sortie is not None and ssh.sortie.parent == tmp.chemin
+    assert set(ssh.env) <= {"SSH_AUTH_SOCK"}
+    assert lanceur.une("pg_restore").argv[-1] == str(ssh.sortie), "le dump reçu"
+    assert lanceur.une("pg_restore.liste").argv[-1] == str(ssh.sortie)
+    releve = lanceur.une("psql.releve.copie")
+    assert releve.argv[1].endswith("postgres@localhost:5432/apimanga_preprod")
+    assert releve.env["PGOPTIONS"] == environnement.LECTURE_SEULE
+    assert not tmp.chemin.exists(), "le dump est supprimé"
+
+
+def test_la_source_par_defaut_reste_le_poste(tmp_path: Path):
+    lanceur = Factice(connexions() | etat_conforme())
+    d = environnement.creer_preproduction(
+        lanceur, PREPROD, dossier_temporaire=Temporaire(tmp_path)
+    )
+    assert d["source"] == "poste" and "releve" not in d
+    assert "ssh.serveur" not in lanceur.noms() and "pg_dump" in lanceur.noms()
+
+
+def test_une_source_inconnue_est_refusee():
+    with pytest.raises(Arret) as e:
+        environnement.creer_preproduction(Factice({}), PREPROD, source="ailleurs")
+    assert e.value.code == Code.PREREQUIS and "poste ou serveur" in e.value.motif
+
+
+def test_le_script_du_serveur_ne_fait_que_lire():
+    script = environnement.SCRIPT_SERVEUR
+    assert script.splitlines()[0] == (
+        "export PGOPTIONS='-c default_transaction_read_only=on'"
+    )
+    for interdit in (
+        "sudo",
+        "dropdb",
+        "createdb",
+        "pg_restore",
+        "rm ",
+        "tee",
+        "mktemp",
+    ):
+        assert interdit not in script, interdit
+    assert re.findall(r">(?!&2)", script) == [], "aucune redirection vers un fichier"
+    for commande in ("psql ", "pg_dump "):
+        ligne = next(x for x in script.splitlines() if commande in x)
+        assert "-w -h localhost -p 5432 -U postgres -d apimanga" in ligne
+    sql = environnement.RELEVE_SQL.upper()
+    for ecriture in ("INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER"):
+        assert ecriture not in sql
+
+
+def test_les_releves_se_lisent_sur_la_sortie_d_erreur():
+    stderr = (
+        "Warning: Permanently added 'senpai' to the list of known hosts.\n"
+        + RELEVE.format(m="avant")
+        + "releve|avant|\n"
+        + "releve|pendant|compte|admin|1\n"
+        + "releve|apres|compte|admin|x\n"
+    )
+    r = environnement.releves_du_serveur(stderr)
+    assert len(r["avant"]) == 5 and r["apres"] == ()
+    assert ("migrations", "-", "30") in r["avant"]
+
+
+@pytest.mark.parametrize(
+    "code, stderr, motif",
+    [
+        (255, "ssh: connect to host senpai port 22: Connection timed out", "ne répond"),
+        (81, PAS_DE_MOT_DE_PASSE, "localhost:5432:apimanga:postgres:<mot de passe"),
+        (81, "could not connect to server", "la connexion à apimanga"),
+        (82, "pg_dump: error: query failed", "pg_dump a échoué"),
+        (83, "", "relevé d'après le dump a échoué"),
+        (1, "", "code 1"),
+    ],
+)
+def test_une_lecture_du_serveur_en_echec_arrete_avant_toute_suppression(
+    tmp_path: Path, code: int, stderr: str, motif: str
+):
+    def echoue(commande: Commande) -> Sortie:
+        return Sortie(code, "", stderr)
+
+    lanceur = Factice(depuis_le_serveur(**{"ssh.serveur": echoue}))
+    with pytest.raises(Arret) as e:
+        copier_du_serveur(lanceur, tmp_path)
+    assert e.value.code == Code.PREREQUIS and motif in e.value.motif
+    assert "rien n'est supprimé" in e.value.motif
+    assert "dropdb" not in lanceur.noms()
+
+
+def test_un_serveur_qui_a_change_pendant_la_copie_arrete_avant_toute_suppression(
+    tmp_path: Path,
+):
+    apres = RELEVE.replace("publiee|8", "publiee|9")
+    lanceur = Factice(depuis_le_serveur(**{"ssh.serveur": serveur_rend(apres=apres)}))
+    with pytest.raises(Arret) as e:
+        copier_du_serveur(lanceur, tmp_path)
+    assert "a changé pendant la copie" in e.value.motif
+    assert "publiee 8" in e.value.sortie and "publiee 9" in e.value.sortie
+    assert "dropdb" not in lanceur.noms()
+
+
+@pytest.mark.parametrize(
+    "reponses, motif",
+    [
+        ({"ssh.serveur": serveur_rend(dump=b"")}, "est vide"),
+        ({"pg_restore.liste": Sortie(1, "", "pg_restore: error")}, "ne se lit pas"),
+        ({"pg_restore.liste": Sortie(0, LISTE.replace("apimanga", "x"))}, "apimanga"),
+        ({"ssh.serveur": serveur_rend(avant="", apres="")}, "absent ou incomplet"),
+    ],
+)
+def test_un_dump_ou_un_releve_douteux_arrete_avant_toute_suppression(
+    tmp_path: Path, reponses: dict[str, object], motif: str
+):
+    lanceur = Factice(depuis_le_serveur(**reponses))
+    with pytest.raises(Arret) as e:
+        copier_du_serveur(lanceur, tmp_path)
+    assert motif in e.value.motif and "rien n'est supprimé" in e.value.motif
+    assert "dropdb" not in lanceur.noms()
+
+
+def test_une_copie_qui_differe_du_serveur_rend_20(tmp_path: Path):
+    autre = RELEVE_COPIE.replace("publiee\t8", "publiee\t7")
+    lanceur = Factice(depuis_le_serveur(**{"psql.releve.copie": Sortie(0, autre)}))
+    with pytest.raises(Arret) as e:
+        copier_du_serveur(lanceur, tmp_path)
+    assert e.value.code == Code.PREREQUIS
+    assert "diffère du relevé du serveur" in e.value.motif
+    assert "publiee 7" in e.value.sortie
+
+
+def test_un_releve_de_la_copie_illisible_rend_20(tmp_path: Path):
+    lanceur = Factice(depuis_le_serveur(**{"psql.releve.copie": Sortie(2, "", "e")}))
+    with pytest.raises(Arret) as e:
+        copier_du_serveur(lanceur, tmp_path)
+    assert "relevé de la copie illisible" in e.value.motif
+
+
+# Les doublures de psql et de pg_dump : elles notent leurs arguments et le PGOPTIONS
+# qu'elles reçoivent ; psql rend un relevé, pg_dump un faux dump.
+DOUBLURE_PSQL = """#!/bin/sh
+printf 'psql|%s|%s\\n' "$PGOPTIONS" "$*" >> "$JOURNAL_DOUBLURES"
+[ -n "${PSQL_ECHOUE:-}" ] && { echo "fe_sendauth: no password supplied" >&2; exit 2; }
+printf 'compte|libraire|2\\ncritique|publiee|8\\nmigrations|-|30\\n'
+"""
+DOUBLURE_PG_DUMP = """#!/bin/sh
+printf 'pg_dump|%s|%s\\n' "$PGOPTIONS" "$*" >> "$JOURNAL_DOUBLURES"
+printf 'PGDMP-factice'
+"""
+
+
+def jouer_le_script(tmp_path: Path, **env: str) -> tuple[Sortie, Path, list[str]]:
+    """Le vrai script du serveur, joué par `sh` comme au serveur, avec psql et pg_dump
+    doublés : rien ne sort de `tmp_path`."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for nom, texte in (("psql", DOUBLURE_PSQL), ("pg_dump", DOUBLURE_PG_DUMP)):
+        (bin_ / nom).write_text(texte, encoding="utf-8")
+        (bin_ / nom).chmod(0o755)
+    journal = tmp_path / "journal"
+    dump = tmp_path / "apimanga.dump"
+    s = environnement.lancer_reel(
+        Commande(
+            "essai.serveur",
+            ("sh", "-c", environnement.SCRIPT_SERVEUR),
+            dossier=tmp_path,
+            env={
+                "PATH": f"{bin_}:/usr/bin:/bin",
+                "JOURNAL_DOUBLURES": str(journal),
+                **env,
+            },
+            sortie=dump,
+        )
+    )
+    appels = journal.read_text("utf-8").splitlines() if journal.exists() else []
+    return s, dump, appels
+
+
+def test_le_vrai_script_du_serveur_avec_psql_et_pg_dump_doubles(tmp_path: Path):
+    s, dump, appels = jouer_le_script(tmp_path)
+    assert s.code == 0 and s.stdout == ""
+    assert dump.read_bytes() == b"PGDMP-factice", "seul le dump sort sur stdout"
+    r = environnement.releves_du_serveur(s.stderr)
+    assert (
+        r["avant"]
+        == r["apres"]
+        == (
+            ("compte", "libraire", "2"),
+            ("critique", "publiee", "8"),
+            ("migrations", "-", "30"),
+        )
+    )
+    assert [a.split("|")[0] for a in appels] == ["psql", "pg_dump", "psql"]
+    for appel in appels:
+        _, pgoptions, arguments = appel.split("|", 2)
+        assert pgoptions == environnement.LECTURE_SEULE, "sessions en lecture seule"
+        assert "-w -h localhost -p 5432 -U postgres -d apimanga" in arguments
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "apimanga.dump",
+        "bin",
+        "journal",
+    ], "aucun fichier laissé"
+
+
+def test_le_vrai_script_s_arrete_si_la_connexion_echoue(tmp_path: Path):
+    s, dump, appels = jouer_le_script(tmp_path, PSQL_ECHOUE="1")
+    assert s.code == 81 and "no password supplied" in s.stderr
+    assert [a.split("|")[0] for a in appels] == ["psql"], "pg_dump n'est pas lancé"
+    assert dump.read_bytes() == b""
+    assert "mot de passe" in environnement.motif_serveur(s)
+
+
 def test_les_ecarts_a_la_reference_reelle():
     lanceur = Factice(etat_conforme())
     constate = environnement.etat(lanceur, PREPROD.dsn("verif_lecture"))
@@ -332,6 +621,25 @@ def test_le_vrai_lanceur_lance_sans_shell_dans_un_environnement_vide():
         )
     )
     assert s == Sortie(0, "transmise\n", "")
+
+
+def test_le_vrai_lanceur_ecrit_une_sortie_binaire_dans_son_fichier(tmp_path: Path):
+    fichier = tmp_path / "flux.bin"
+    commande = Commande(
+        "essai",
+        (
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.buffer.write(bytes(range(256)));"
+            " sys.stderr.write('note')",
+        ),
+        sortie=fichier,
+    )
+    assert environnement.lancer_reel(commande) == Sortie(0, "", "note")
+    assert fichier.read_bytes() == bytes(range(256))
+    with pytest.raises(FileExistsError):
+        environnement.lancer_reel(commande)
+    assert fichier.read_bytes() == bytes(range(256)), "rien n'est écrasé"
 
 
 class Reponse(BaseHTTPRequestHandler):
