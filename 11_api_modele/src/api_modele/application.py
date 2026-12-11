@@ -29,6 +29,7 @@ from psycopg import Error as ErreurBase
 from psycopg_pool import PoolTimeout
 
 from api_modele import (
+    VERSION_CONTRAT,
     __version__,
     base,
     demarrage,
@@ -318,7 +319,7 @@ def creer_application(
 
     app = FastAPI(
         title="API du modèle",
-        version=__version__,
+        version=VERSION_CONTRAT,
         description=DESCRIPTION,
         lifespan=cycle,
         openapi_url=f"/{reglages.version}/openapi.json",

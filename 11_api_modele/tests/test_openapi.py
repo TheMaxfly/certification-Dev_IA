@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator
 from openapi_spec_validator import OpenAPIV31SpecValidator
 
 import api_modele
+from api_modele import application
 from api_modele.contrat import DESTINATION, contrat, exporter, serialiser
 
 ROUTES_PROTEGEES = {"/v1/info", "/v1/recherche", "/v1/reponse", "/v1/verification"}
@@ -123,8 +124,19 @@ def test_l_exemple_du_503_de_la_sante_est_un_vrai_503(api):
     assert r.json() == exemple
 
 
-def test_la_version_du_contrat_est_celle_du_paquet():
-    assert contrat()["info"]["version"] == api_modele.__version__
+def test_la_version_du_contrat_est_la_sienne():
+    """Le document porte la version du contrat, pas celle du paquet (corpus v3,
+    spec 05 : le paquet passe en 1.5.2, le document ne change pas)."""
+    assert contrat()["info"]["version"] == api_modele.VERSION_CONTRAT == "1.5.1"
+    assert api_modele.__version__ == "1.5.2"
+
+
+def test_la_version_du_paquet_ne_change_pas_le_contrat(monkeypatch):
+    """Une autre version du paquet : le document généré reste identique, à l'octet,
+    au document versionné."""
+    monkeypatch.setattr(application, "__version__", "9.9.9")
+
+    assert serialiser(contrat()) == DESTINATION.read_text(encoding="utf-8")
 
 
 def test_le_contrat_est_servi_sans_cle(api):
