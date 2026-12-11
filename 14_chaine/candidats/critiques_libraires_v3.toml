@@ -10,9 +10,11 @@
 # de référence — la version est nouvelle. Règle : celle du corpus v3, écrite avant la
 # mesure (10_…/config/promotion_corpus_v3.toml).
 #
-# Pas encore de contrôle de démonstration : les questions réelles s'écriront à la spec
-# du passage réel, et le candidat sera alors recommité. Ce fichier ne lance rien : le
-# passage réel est l'objet d'une spec à part, confirmée par Max.
+# Contrôle de démonstration (spec du passage réel) : trois questions, écrites et commitées
+# avant toute mesure du v3, chacune visant une critique de libraire publiée par sa clé
+# (10_…/config/demonstration_corpus_v3.toml). Il s'ajoute au rapport sans changer le
+# verdict de la règle ; une question non tenue arrête la promotion par la chaîne. Ce
+# fichier ne lance rien : le passage réel est lancé à la main, sur décision humaine.
 
 nom = "critiques_libraires_v3"
 motif = "la version dérivée du corpus : le v2 hérité à l'identique, les critiques des libraires ajoutées, les vecteurs du parent repris"
@@ -40,6 +42,8 @@ numero = 8
 
 [regle]
 fichier = "10_mesures_recherche/config/promotion_corpus_v3.toml"
+# Le fichier de questions du contrôle de démonstration (module 10, sous config/).
+demonstration = "10_mesures_recherche/config/demonstration_corpus_v3.toml"
 
 [preproduction]
 # L'encodage en service attendu au départ, dans apimanga_preprod.
