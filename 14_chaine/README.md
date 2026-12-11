@@ -285,7 +285,7 @@ l'étape 0, les lectures git des deux fichiers de la version).
 |---|---|---|
 | `refus_bgem3_v2` | encode le corpus v2 avec BGE-M3, l'autre modèle du banc, et le mesure (configuration 7) | un refus (code 10) : sur le corpus v1, ce modèle rendait 22 sur 59 et 16 sur 23 |
 | `requalification_v2` | réutilise l'encodage 3, retiré du service en préproduction, et rejoue sa mesure (configuration 8) | une promotion proposée (code 0) : 31 sur 59, 21 sur 23, identique au run de référence |
-| `critiques_libraires_v3` | la version dérivée : construit le corpus v3 (le v2 hérité à l'identique, les critiques des libraires ajoutées), encode les ajouts en reprenant les vecteurs de l'encodage 3, sur l'image processeur, et mesure la configuration 8, sans rejeu | pas encore lancé : son passage réel est l'objet d'une spec à part ; le verdict sera celui de la règle du v3 |
+| `critiques_libraires_v3` | la version dérivée : construit le corpus v3 (le v2 hérité à l'identique, les critiques des libraires ajoutées), encode les ajouts en reprenant les vecteurs de l'encodage 3, sur l'image processeur, mesure la configuration 8, sans rejeu, et joue le contrôle de démonstration | une promotion proposée (code 0), selon la règle du v3 : le 11 décembre 2026, 31 sur 59, 21 sur 23, démonstration 3 sur 3 (voir « Juger une version dérivée ») |
 
 ## Tester la chaîne
 
@@ -356,8 +356,8 @@ Le [rapport de livraison de la requalification, le 7 novembre 2026](livraisons/2
 ## Juger une version dérivée
 
 Le candidat `critiques_libraires_v3` en est une : le corpus v3, dérivé du v2, encodé
-depuis l'encodage 3. Son passage réel n'a pas encore eu lieu : ce qui suit est ce que
-la chaîne fait, et ce que ses tests prouvent.
+depuis l'encodage 3. Ce qui suit est ce que la chaîne fait, et ce que ses tests
+prouvent ; son passage réel est décrit à la fin de la section.
 
 - **Avant de lancer** (étape 0 ; sinon code 20, et rien n'est écrit) : toutes les
   migrations du dépôt appliquées à la préproduction (voir l'installation, point 6) ;
@@ -398,6 +398,29 @@ la chaîne fait, et ce que ses tests prouvent.
 2. **La chaîne s'est arrêtée après l'étape 3** (la version et son encodage existent) :
    la préproduction se recrée, `make preprod-creer`, puis on y applique la 030 et la
    031 (installation, point 6), et le passage repart de zéro.
+
+**Exemple réel.** Le 11 décembre 2026, la préproduction a été recréée depuis la
+production du serveur : 8 critiques de libraires publiées, 30 migrations, auxquelles on
+a ajouté la 030 et la 031. Deux critiques portaient un mot qui est aussi un pseudonyme de
+membre. Max l'a qualifié de nom de personnage, et les deux couples sont entrés à la liste
+des homonymes admis. Il a ensuite écrit trois questions de démonstration avant toute
+mesure. Le passage réel a duré 54 minutes, dont environ 25 pour chacune des deux
+constructions de la version (étapes 1 et 2). Résultat :
+
+- code 0, promotion proposée ;
+- corpus v3 : 56 783 documents, 77 014 fragments, l'héritage identique au v2 ;
+- encodage 4 : 77 006 vecteurs repris de l'encodage 3 à l'octet près, 8 encodés ;
+- équivalence : les 8 ajouts, minimum 0,99999999999952 ; 200 repris, minimum
+  0,99999889 ;
+- règle du v3 : 31 sur 59, 21 sur 23, 10 sur 36 ;
+- démonstration : 3 sur 3, chaque critique visée au premier rang des passages de sa
+  série.
+
+Max a promu le v3. La vérification a tenu : la mesure rejouée était identique à son run,
+et l'égalité de l'API avec le banc a tenu sur ce run. Il est ensuite revenu à l'encodage
+3, avec l'équivalence de l'API à 69 sur 69. Puis il a promu le v3 une seconde fois, de
+nouveau vérifié. Le journal de la préproduction lit depuis : 3, promotion du 4, retour au
+3, promotion du 4. La production n'a pas été écrite.
 
 ## Déployer en préproduction : la promotion
 
@@ -519,9 +542,9 @@ validé, et la chaîne refuse de la viser. Pour un futur candidat (un corpus v3,
    production (point 3), `make chaine-revenir` la remet en service, sans effacer de
    vecteur.
 
-Pourquoi pas maintenant : le passage réel du v3, puis sa mise en production, sont l'objet
-d'étapes à part, décidées par Max ; et la séparation des machines (préproduction et
-production sur deux serveurs) est prévue en E4.
+Pourquoi pas maintenant : le v3 est jugé et promu en préproduction (décembre 2026), mais
+sa mise en production est une étape à part, décidée par Max ; et la séparation des
+machines (préproduction et production sur deux serveurs) est prévue en E4.
 
 ## Les rôles et les secrets
 
@@ -570,5 +593,13 @@ jamais affichée ni écrite.
   la pièce de ce run dans le magasin MLflow du poste.
 - Dans la requalification, l'encodage est sauté par conception : le candidat réutilise
   l'encodage 3. L'encodage a tourné pour de vrai dans le passage de BGE-M3.
+- Pour une version dérivée, le passage à blanc montre encore les commandes d'un
+  candidat du v2. Aux étapes 1 et 2, il affiche `corpus.construire_v2` au lieu de
+  `corpus.construire_version`. À l'étape 6, il n'affiche ni la règle désignée, ni la
+  démonstration, et il omet aussi les préalables propres à une version dérivée. Le
+  passage réel joue bien les commandes de la version. Correction prévue, avec un test
+  qui compare les deux.
+- Un motif n'est refusé que vide : un texte d'exemple collé tel quel passe au journal
+  des promotions. Refuser un chevron ou un texte d'exemple est prévu, avec un test.
 - La mise en production d'un candidat n'est pas faite par la chaîne (voir
   [la procédure écrite](#mettre-en-production-un-futur-candidat)).
