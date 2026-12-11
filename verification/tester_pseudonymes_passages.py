@@ -38,8 +38,12 @@ ZORGLUB = methode.empreinte("Zorglub")
 PLUME = methode.empreinte("Plume42")
 
 
-def controler(fragments, connus=()):
-    return pp.controler(fragments, PSEUDOS, connus, methode.motif)
+def controler(fragments, connus=(), signatures=None):
+    return pp.controler(fragments, PSEUDOS, connus, methode.motif, signatures)
+
+
+#: Un en-tête de critique de libraire, signée d'un nom inventé homonyme d'un membre.
+ENTETE = "Critique de libraire Zorglub — Manga Série 1 — note 8/10"
 
 
 class Controle(unittest.TestCase):
@@ -71,6 +75,31 @@ class Controle(unittest.TestCase):
             {("ms_review:7", ZORGLUB)},
         )
         self.assertEqual(bilan["hors_liste"], [[1, "ms_review:7", PLUME]])
+
+    def test_la_signature_du_libraire_est_admise_pour_son_document(self):
+        bilan = controler(
+            {1: ("critique_libraire:1", f"{ENTETE}\nUn récit soutenu.")},
+            signatures={"critique_libraire:1": "Zorglub"},
+        )
+        self.assertEqual(bilan["hors_liste"], [])
+        self.assertEqual((bilan["couples_trouves"], bilan["couples_connus"]), (1, 1))
+
+    def test_la_signature_ne_vaut_pas_pour_un_autre_document(self):
+        bilan = controler(
+            {
+                1: ("critique_libraire:1", f"{ENTETE}\nUn récit soutenu."),
+                2: ("ms_review:8", "Zorglub, encore."),
+            },
+            signatures={"critique_libraire:1": "Zorglub"},
+        )
+        self.assertEqual(bilan["hors_liste"], [[2, "ms_review:8", ZORGLUB]])
+
+    def test_un_autre_pseudonyme_reste_rapporte_malgre_la_signature(self):
+        bilan = controler(
+            {1: ("critique_libraire:1", f"{ENTETE}\nComme Plume42 le dit.")},
+            signatures={"critique_libraire:1": "Zorglub"},
+        )
+        self.assertEqual(bilan["hors_liste"], [[1, "critique_libraire:1", PLUME]])
 
     def test_mot_entier_et_casse_ignoree(self):
         bilan = controler(

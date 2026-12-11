@@ -57,6 +57,17 @@ SQL_METADONNEES = (
     " demographie, annee_fr, auteurs FROM manga.v_metadonnees_serie"
     " WHERE series_id = ANY(%s)"
 )
+#: Les sources des documents du corpus, contrôlées au démarrage contre la table des
+#: types (`recherche.controler_sources`).
+SQL_SOURCES = "SELECT DISTINCT source FROM bench.corpus_docs WHERE corpus_id = %s"
+#: La signature de chaque critique de libraire du corpus, lue là où la construction
+#: (module 05, corpus v3) l'a posée : l'en-tête, première ligne du document, et le nom
+#: du libraire dans les métadonnées. Aucun droit de plus : `modele_ro` lit la table
+#: (migration 023).
+SQL_SIGNATURES = (
+    "SELECT doc_key, split_part(doc_text, E'\\n', 1), metadata_json ->> 'libraire'"
+    " FROM bench.corpus_docs WHERE corpus_id = %s AND source = 'critique_libraire'"
+)
 SQL_PASSAGES = """
 SELECT k.chunk_id, k.doc_key, d.source, k.chunk_text
   FROM bench.corpus_chunks k
@@ -87,6 +98,15 @@ class EncodageEnService:
             "prefixe_requete": self.prefixe_requete,
             "outil_version": self.outil_version,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class Signature:
+    """La signature d'une critique de libraire : son en-tête (nom, titre, note,
+    label), et le nom du libraire tel que la construction l'a écrit."""
+
+    entete: str
+    libraire: str | None
 
 
 def creer_pool(reglages: Reglages) -> Pool:
@@ -160,6 +180,19 @@ def lire_corpus(
         None if ligne[1] is None else int(ligne[1]),
         None if ligne[2] is None else int(ligne[2]),
     )
+
+
+def lire_sources(cx: Connection[TupleRow], corpus_id: str) -> set[str]:
+    """Les sources des documents du corpus."""
+    return {str(s) for (s,) in cx.execute(SQL_SOURCES, (corpus_id,)).fetchall()}
+
+
+def lire_signatures(cx: Connection[TupleRow], corpus_id: str) -> dict[str, Signature]:
+    """La signature de chaque critique de libraire du corpus, par document."""
+    return {
+        str(doc): Signature(str(entete or ""), None if nom is None else str(nom))
+        for doc, entete, nom in cx.execute(SQL_SIGNATURES, (corpus_id,)).fetchall()
+    }
 
 
 def lire_titres(

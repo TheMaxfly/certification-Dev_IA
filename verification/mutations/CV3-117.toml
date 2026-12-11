@@ -1,0 +1,9 @@
+id = "CV3-117"
+origine = "Corpus v3, spec 05, bloc D1 (2026-12-11) — la signature d'un passage de libraire envoyé non admise par le contrôle « aucun nom de membre » : un libraire homonyme d'un membre ferait refuser toute réponse qui le cite"
+fichier = "11_api_modele/src/api_modele/pseudonymes.py"
+avant = '''            if any(self._signe(doc, m) and m.search(t) for doc, t in envoyes):
+                continue
+'''
+apres = ''''''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_libraire.py", "-k", "passage_envoye_est_admise"]

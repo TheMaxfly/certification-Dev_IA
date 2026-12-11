@@ -73,6 +73,7 @@ from api_modele.modeles import (
     Latences,
     Metadonnees,
     MotifRefus,
+    Passage,
     Recherche,
     ReglagesAppliques,
     ReglagesReponseAppliques,
@@ -110,6 +111,11 @@ LIBELLES = {
     "synopsis_kitsu": "synopsis",
     "resume_serie": "résumé de série",
 }
+#: Un passage de critique de libraire (corpus v3) est servi sous le type `critique` ;
+#: le modèle de langage le reçoit sous son propre libellé, reconnu au début de sa clé
+#: de document, telle que la construction la pose.
+PREFIXE_LIBRAIRE = "critique_libraire:"
+LIBELLE_LIBRAIRE = "critique d'un libraire du réseau"
 STATUTS_DE_SERIE = {"termine": "terminé", "en_cours": "en cours"}
 DISPONIBILITES = {
     "edite_en_france": "édité en France",
@@ -164,12 +170,20 @@ def ce_que_dit_la_ligne(m: Metadonnees) -> str:
     )
 
 
+def libelle(p: Passage) -> str:
+    """Le libellé du passage dans le contexte : celui de son type, sauf pour un
+    passage de libraire."""
+    if p.doc_key.startswith(PREFIXE_LIBRAIRE):
+        return LIBELLE_LIBRAIRE
+    return LIBELLES[p.type_document]
+
+
 def contexte_des_passages(series: list[Serie]) -> str:
     """Les passages, série par série dans l'ordre du classement, textes tels quels ;
     chacun sous sa ligne de titre, qui porte son identifiant `[F:<fragment_id>]`, que
     la sortie cite."""
     return "\n\n".join(
-        f"{entete(s)} — {LIBELLES[p.type_document]}"
+        f"{entete(s)} — {libelle(p)}"
         f" — {ce_que_dit_la_ligne(s.metadonnees)} [F:{p.fragment_id}]\n{p.extrait}"
         for s in series
         for p in s.passages

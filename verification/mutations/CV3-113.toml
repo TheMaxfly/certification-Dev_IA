@@ -1,0 +1,7 @@
+id = "CV3-113"
+origine = "Corpus v3, spec 05, bloc B (2026-12-11) — le contrôle des sources neutralisé : une source inconnue ne serait refusée qu'indirectement, sans être nommée (« fragment sans entité »), ou servirait une erreur 500"
+fichier = "11_api_modele/src/api_modele/recherche.py"
+avant = '''    inconnues = sorted(sources - TYPES_DOCUMENT.keys())'''
+apres = '''    inconnues: list[str] = []'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_libraire.py", "-k", "source_inconnue"]

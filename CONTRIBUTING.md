@@ -162,7 +162,10 @@ La seule étape qui lit la base réelle : `verification/etat_apimanga.sh`, dans
   pseudonymes, par la méthode du corpus v2. Hors des occurrences connues
   (`database/donnees/corpus_references_masquees.csv`, `corpus_homonymes_admis.csv`),
   aucune n'est admise ; un témoin retrouve d'abord chaque référence connue dans son
-  document. Sans passages rendus, refus. La sortie ne porte que des nombres, des
+  document. Une critique de libraire (corpus v3) : le pseudonyme présent dans la
+  signature de son document (le nom du libraire, `metadata_json ->> 'libraire'`) est
+  admis pour ce document seulement, comme à la sortie de l'API. Sans passages rendus,
+  refus. La sortie ne porte que des nombres, des
   identifiants et des empreintes.
 - **Les pseudonymes des fichiers suivis** : `verification/pseudonymes_fichiers.py`
   relit chaque fichier suivi, chemin et contenu, contre les 54 noms, par la même
@@ -184,6 +187,11 @@ réelle porte les vecteurs du corpus en service.
   la même et unique instance EmbeddingGemma. Les questions du jeu gelé, rejouées par
   l'API, doivent rendre les mêmes dix premières séries que le run de référence du
   banc. Sautée partout ailleurs, et comptée comme telle (`sauts_attendus.tsv`).
+- **Le run de référence suit l'encodage en service** : l'encodage 3, son run et
+  l'empreinte de sa pièce, en dur ; un autre encodage, le run que l'appelant donne
+  (`API_MODELE_EGALITE_RUN`), dont la pièce doit désigner l'encodage et le corpus que
+  l'API sert et la mesure 8 au catalogue. Le test ne lit aucune table hors de son rôle ;
+  il ne lit pas le journal des promotions.
 - **Sous `modele_ro`** (migration `023`) : `SELECT` sur le corpus, les fragments, les
   vecteurs EmbeddingGemma, le registre des encodages et l'encodage en service, le
   rattachement et le titre des séries — rien d'autre. Le rôle de connexion
@@ -242,6 +250,12 @@ règles.
 - **Une version au registre ne se réécrit pas**, par aucun chemin : une image
   `<nom>:<version>` présente n'est ni reconstruite ni poussée de nouveau. Des sources
   changées sans montée de version refusent : on monte la version du module.
+- **L'API du modèle a deux versions** : celle du paquet (`pyproject.toml`), qui est
+  `version_api` et l'étiquette de son image, monte à chaque changement de ses sources ;
+  celle du contrat (`VERSION_CONTRAT`, `info.version` du document OpenAPI, celui que
+  lisent les clients et la doublure de l'API du module 12) ne monte que lorsque le
+  document change, et le paquet avec elle
+  (`11_api_modele/README.md`, « Ajouter une route sans casser `/v1/` »).
 - **Une étiquette ne se déplace pas** : un workflow rouge se corrige, puis une étiquette
   suivante (`<étiquette>-1`).
 - **La liste des constats admis par la relecture** (`15_livraison/relecture_admises.tsv`)

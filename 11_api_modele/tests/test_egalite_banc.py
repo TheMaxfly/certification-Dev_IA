@@ -2,10 +2,13 @@
 
 Les 69 questions du jeu gelé v2, rejouées par l'API avec les valeurs par défaut :
 les dix premières séries de chaque question égales, dans l'ordre, au `top` de
-`resultat.json` du run a3b7f0e025e4476ea4b60e7d0498876b (mesure 8, corpus v2,
-encodage 3). Puis les mêmes questions hors catalogue : le réglage doit changer au
-moins un classement (le banc n'a pas de run « tout le corpus » sur le v2 : pas
-d'égalité à vérifier de ce côté).
+`resultat.json` du run de référence de l'encodage en service. Encodage 3 : le run
+a3b7f0e025e4476ea4b60e7d0498876b (mesure 8, corpus v2), son empreinte, en dur. Un autre
+encodage (corpus v3) : le run que l'appelant donne par `API_MODELE_EGALITE_RUN`, dont la
+pièce doit désigner l'encodage et le corpus que l'API sert et la mesure 8 au catalogue
+(`egalite_reference.py`) ; sans run donné, une condition manquante. Puis les mêmes
+questions hors catalogue : le réglage doit changer au moins un classement (le banc n'a
+pas de run « tout le corpus » sur le v2 : pas d'égalité à vérifier de ce côté).
 
 Demande la base réelle et l'instance EmbeddingGemma : joué par l'étape
 « équivalence de l'API » de `make verify-poste` (seconde exception de
@@ -23,7 +26,6 @@ relit sous `verif_ro` pour y chercher les pseudonymes (règle 3.1 de l'étape 1)
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 import os
 import secrets
@@ -31,7 +33,9 @@ import statistics
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import NoReturn
 
+import egalite_reference as egalite
 import pytest
 from conftest import RACINE_DEPOT
 from fastapi.testclient import TestClient
@@ -40,22 +44,13 @@ from api_modele import banc, memoire
 from api_modele.application import creer_application
 from api_modele.configuration import charger
 
-RUN = "a3b7f0e025e4476ea4b60e7d0498876b"
-RESULTAT = (
-    RACINE_DEPOT
-    / "10_mesures_recherche"
-    / "mlflow"
-    / "pieces"
-    / RUN
-    / "artifacts"
-    / "resultat.json"
-)
-EMPREINTE_RESULTAT = "5184cc00c9773404629c31eb486e1c618bb3d4a4a1c9fdb2ca5ab0ee5276b50b"
+#: Le magasin MLflow du module 10 : les pièces des runs (celui de la chaîne aussi).
+PIECES = RACINE_DEPOT / "10_mesures_recherche" / "mlflow" / "pieces"
 JEU = RACINE_DEPOT / "database" / "donnees" / "jeu_evaluation" / "v2"
 EMPREINTE_JEU = "31712b0d0b0cbd318ef228da105673af0cba2db431a72462f7635b2f6ec78b30"
 
 
-def manque(raison: str) -> None:
+def manque(raison: str) -> NoReturn:
     if os.environ.get("API_MODELE_EGALITE_EXIGEE") == "1":
         pytest.fail(f"égalité avec le banc exigée, mais {raison}")
     pytest.skip(f"égalité avec le banc : {raison} (étape de make verify-poste)")
@@ -66,18 +61,15 @@ def test_egalite_avec_le_banc_sur_les_69_questions():
     if not dsn:
         manque("API_MODELE_EGALITE_DSN n'est pas posée")
     assert dsn is not None
-    if not RESULTAT.is_file():
-        manque(f"la pièce du run de référence est absente : {RESULTAT}")
-
-    # Les entrées, vérifiées avant toute comparaison.
-    assert hashlib.sha256(RESULTAT.read_bytes()).hexdigest() == EMPREINTE_RESULTAT
-    reference = json.loads(RESULTAT.read_text(encoding="utf-8"))
-    assert (
-        reference["mesure"],
-        reference["corpus_id"],
-        reference["encodage_id"],
-        reference["perimetre_entites"],
-    ) == (8, "v2", 3, "catalogue")
+    # Les entrées, vérifiées avant toute comparaison : le run et sa pièce (son
+    # empreinte pour l'encodage 3), puis le jeu.
+    try:
+        ref = egalite.reference(os.environ.get("API_MODELE_EGALITE_RUN"), PIECES)
+        reference = egalite.lire_piece(ref)
+    except egalite.Manque as exc:
+        manque(str(exc))
+    except egalite.Refus as exc:
+        pytest.fail(f"refus de comparer : {exc}")
     assert banc.module("jeu").empreinte_fichiers(JEU) == EMPREINTE_JEU
     assert reference["jeu_empreinte"] == EMPREINTE_JEU
     with (JEU / "questions.csv").open(encoding="utf-8", newline="") as f:
@@ -106,12 +98,12 @@ def test_egalite_avec_le_banc_sur_les_69_questions():
     fragments_rendus: set[int] = set()
     with TestClient(creer_application(reglages, environ=environ)) as api:
         info = api.get("/v1/info", headers=entetes).json()
-        if (info["encodage_id"], info["corpus_id"]) != (3, "v2"):
-            pytest.fail(
-                f"la vue désigne l'encodage {info['encodage_id']} (corpus"
-                f" {info['corpus_id']}) : la référence est celle de l'encodage 3 —"
-                " refus de comparer"
-            )
+        try:
+            egalite.confronter(ref, reference, info["encodage_id"], info["corpus_id"])
+        except egalite.Manque as exc:
+            manque(str(exc))
+        except egalite.Refus as exc:
+            pytest.fail(f"refus de comparer : {exc}")
         rss_apres_demarrage = memoire.rss_octets()
         for qid, texte in sorted(questions.items()):
             debut = time.perf_counter()
@@ -144,7 +136,7 @@ def test_egalite_avec_le_banc_sur_les_69_questions():
         pic = memoire.pic_octets()
 
     bilan = {
-        "run_de_reference": RUN,
+        "run_de_reference": ref.run,
         "questions": len(questions),
         "egales": len(questions) - len(differentes),
         "differentes": differentes,

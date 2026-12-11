@@ -1,0 +1,7 @@
+id = "CV3-125"
+origine = "Corpus v3, spec 05, bloc E (2026-12-11) — la pièce d'une autre mesure que la 8, ou hors du catalogue, acceptée"
+fichier = "11_api_modele/tests/egalite_reference.py"
+avant = '''    if (piece.get("mesure"), piece.get("perimetre_entites")) != (8, "catalogue"):'''
+apres = '''    if False:'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_egalite_reference.py"]
