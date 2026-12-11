@@ -38,9 +38,11 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 from test_traces_route import SECRETE, cle_publique, etapes, par_nom
 
 from api_modele import base, traces
+from api_modele import reponse as route
 from api_modele.application import creer_application
 from api_modele.configuration import ReglagesTraces, charger
 from api_modele.demarrage import DemarrageRefuse
+from api_modele.modeles import Passage
 from api_modele.recherche import TYPES_DOCUMENT
 
 #: Une sortie du modèle qui cite le second fragment de la critique de libraire.
@@ -297,3 +299,71 @@ def test_la_trace_porte_la_signature_avec_le_texte_de_son_passage_seulement(
         if n not in ("recherche", "generation")
     ] + [e["recherche"].entree, sans_textes, e["generation"].sortie]
     assert LIBRAIRE not in json.dumps(reste, ensure_ascii=False, default=str)
+
+
+# --------------------------------------------------------------------------- #
+#  Le libellé du libraire (P2)
+# --------------------------------------------------------------------------- #
+def lignes_de_titre(contexte: str) -> dict[int, str]:
+    """La ligne de titre de chaque passage du contexte, par fragment."""
+    return {
+        int(ligne.rsplit("[F:", 1)[1].rstrip("]")): ligne
+        for ligne in contexte.splitlines()
+        if ligne.startswith("[S:") and "[F:" in ligne
+    }
+
+
+def test_le_modele_recoit_le_libelle_du_libraire(api_libraire, doublures):
+    DoublureFournisseur.contenu = SORTIE_LIBRAIRE
+    r = api_libraire.post(
+        "/v1/reponse",
+        json={
+            "question": QUESTION_LIBRAIRE,
+            "nombre_series": 1,
+            "passages_par_serie": 2,
+        },
+        headers=entetes(),
+    )
+    assert r.status_code == 200, r.json()
+    (recu,) = [x for x in doublures.recus() if x["corps"]]
+    lignes = lignes_de_titre(recu["corps"]["messages"][-1]["content"])
+
+    assert set(lignes) == {705, 706}
+    for ligne in lignes.values():
+        assert ligne.split(" — ")[1] == "critique d'un libraire du réseau"
+
+
+def test_les_trois_autres_libelles_sont_inchanges(api_libraire, doublures):
+    DoublureFournisseur.lire_le_contexte = True
+    r = api_libraire.post(
+        "/v1/reponse",
+        json={"question": QUESTION, "nombre_series": 2, "passages_par_serie": 2},
+        headers=entetes(),
+    )
+    assert r.status_code == 200, r.json()
+    (recu,) = [x for x in doublures.recus() if x["corps"]]
+    lignes = lignes_de_titre(recu["corps"]["messages"][-1]["content"])
+
+    assert {k: v.split(" — ")[1] for k, v in lignes.items()} == {
+        701: "critique de tome",
+        702: "critique de tome",
+        703: "synopsis",
+    }
+    assert route.LIBELLES == {
+        "critique": "critique de tome",
+        "synopsis_kitsu": "synopsis",
+        "resume_serie": "résumé de série",
+    }
+    for type_document, doc_key in (
+        ("critique", "ms_review:1"),
+        ("synopsis_kitsu", "kitsu:50"),
+        ("resume_serie", "ms_synopsis:1"),
+    ):
+        p = Passage(
+            fragment_id=1,
+            doc_key=doc_key,
+            type_document=type_document,
+            score=0.5,
+            extrait="x",
+        )
+        assert route.libelle(p) == route.LIBELLES[type_document]
