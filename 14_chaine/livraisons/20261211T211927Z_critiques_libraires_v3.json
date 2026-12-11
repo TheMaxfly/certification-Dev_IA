@@ -1,0 +1,293 @@
+{
+ "livraison": "20261211T211927Z_critiques_libraires_v3",
+ "environnement": "préproduction",
+ "base": "apimanga_preprod",
+ "dossier_echantillons": "09_service_embedding/mesures/equivalence_preprod",
+ "candidat": {
+  "fichier": "14_chaine/candidats/critiques_libraires_v3.toml",
+  "nom": "critiques_libraires_v3",
+  "motif": "la version dérivée du corpus : le v2 hérité à l'identique, les critiques des libraires ajoutées, les vecteurs du parent repris",
+  "corpus": "v3",
+  "mesure": 8,
+  "reference_run": null
+ },
+ "commit": "1937ee288181ed8e4736956ee0035d7cbb26047c",
+ "encodage": 4,
+ "run": "9528659c13d94e3c8688b2795986dd2a",
+ "experience": "E3-chaine-preprod",
+ "mesure": {
+  "questions": 59,
+  "global": 31,
+  "reconnaissance": 21,
+  "proposition": 10,
+  "ndcg_10": 0.37404635322386043
+ },
+ "regle": {
+  "fichier": "10_mesures_recherche/config/promotion_corpus_v3.toml",
+  "commit": "9b0be7d333948a205f7a2e557c258ea235925b08",
+  "date": "2026-12-10T14:30:42+01:00"
+ },
+ "verdict": "promotion proposée",
+ "conditions_manquantes": [],
+ "image": "sha256:2b5434e59d507db3c7ae79c42dbbc6f885a8d5b61633a6ec6a1a8f2e4f739492",
+ "etapes": [
+  {
+   "numero": 0,
+   "nom": "Préalables",
+   "statut": "tenue",
+   "duree_s": 0.2,
+   "details": {
+    "base": "apimanga_preprod",
+    "dossier": "09_service_embedding/mesures/equivalence_preprod",
+    "commit": "1937ee288181ed8e4736956ee0035d7cbb26047c",
+    "instance": "embeddinggemma",
+    "info": {
+     "model_id": "google/embeddinggemma-300m",
+     "model_sha": "57c266a740f537b4dc058e1b0cda161fd15afa75",
+     "model_dtype": "float32",
+     "version": "1.9.4"
+    },
+    "encodage_en_service": 3,
+    "version_derivee": {
+     "corpus_parent": "v2",
+     "encodage_parent": 3,
+     "migrations": 32,
+     "image_instance": "ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d"
+    }
+   }
+  },
+  {
+   "numero": 1,
+   "nom": "Tester les données",
+   "statut": "tenue",
+   "duree_s": 1551.9,
+   "details": {
+    "jeu": "31712b0d0b0cbd318ef228da105673af0cba2db431a72462f7635b2f6ec78b30",
+    "empreintes": {
+     "docs": [
+      "56775",
+      "ef95cb474897e314b03bad89ddb9acba"
+     ],
+     "fragments": [
+      "77006",
+      "254549aba3841608511f9e526631bfc0"
+     ]
+    },
+    "reconstruction_a_blanc": {
+     "documents_ajoutes": {
+      "critique_libraire": 8,
+      "kitsu_synopsis": 37049,
+      "ms_review": 11041,
+      "ms_synopsis": 8685
+     },
+     "fragments_ajoutes": {
+      "critique_libraire": 8,
+      "kitsu": 38179,
+      "ms_review": 27934,
+      "ms_synopsis": 10893
+     },
+     "critiques_publiees": 8
+    }
+   }
+  },
+  {
+   "numero": 2,
+   "nom": "Construire",
+   "statut": "tenue",
+   "duree_s": 1502.0,
+   "details": {
+    "construction": "faite",
+    "documents_ajoutes": {
+     "critique_libraire": 8,
+     "kitsu_synopsis": 37049,
+     "ms_review": 11041,
+     "ms_synopsis": 8685
+    },
+    "fragments_ajoutes": {
+     "critique_libraire": 8,
+     "kitsu": 38179,
+     "ms_review": 27934,
+     "ms_synopsis": 10893
+    },
+    "critiques_publiees": 8
+   }
+  },
+  {
+   "numero": 3,
+   "nom": "Encoder",
+   "statut": "tenue",
+   "duree_s": 42.8,
+   "details": {
+    "encodage": 4,
+    "encodage_parent": 3,
+    "vecteurs_repris": 77006,
+    "vecteurs_encodes": 8,
+    "vecteurs": 77014,
+    "fragments": 77014,
+    "duree_encodage_s": 3.1,
+    "memoire_video_pic": 90177536,
+    "memoire_vive_pic": 3105898496,
+    "service": {
+     "modele": "google/embeddinggemma-300m",
+     "revision": "57c266a740f537b4dc058e1b0cda161fd15afa75",
+     "precision": "float32",
+     "version": "1.9.4",
+     "digest": "sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d"
+    }
+   }
+  },
+  {
+   "numero": 4,
+   "nom": "Tester le modèle",
+   "statut": "tenue",
+   "duree_s": 112.2,
+   "details": {
+    "echantillon": "09_service_embedding/mesures/equivalence_preprod/encodage_4.json",
+    "verdict": "equivalent",
+    "cos_min": 0.9999988922514492,
+    "n": 208,
+    "sous_0999": 0,
+    "groupes": {
+     "ajouts": {
+      "n": 8,
+      "cos_min": 0.9999999999995199,
+      "cos_mediane": 0.9999999999999999,
+      "verdict": "equivalent",
+      "porteurs_d_un_homonyme_admis": 2,
+      "porteurs_de_la_signature": 0
+     },
+     "repris": {
+      "n": 200,
+      "cos_min": 0.9999988922514492,
+      "cos_mediane": 0.9999997694455713,
+      "verdict": "equivalent",
+      "mesure": "mesure de la cohabitation : les vecteurs repris du parent, calculés ailleurs, contre l'instance en marche"
+     }
+    }
+   }
+  },
+  {
+   "numero": 5,
+   "nom": "Évaluer",
+   "statut": "tenue",
+   "duree_s": 28.4,
+   "details": {
+    "run": "9528659c13d94e3c8688b2795986dd2a",
+    "experience": "E3-chaine-preprod",
+    "global": {
+     "hit_rate@5/atteignables": 0.4407,
+     "hit_rate@10/atteignables": 0.5254,
+     "mrr@10/atteignables": 0.3653,
+     "ndcg@10/atteignables": 0.374,
+     "hit_rate@5/toutes": 0.4407,
+     "hit_rate@10/toutes": 0.5254,
+     "mrr@10/toutes": 0.3653,
+     "ndcg@10/toutes": 0.374
+    }
+   }
+  },
+  {
+   "numero": 6,
+   "nom": "Valider",
+   "statut": "tenue",
+   "duree_s": 19.2,
+   "details": {
+    "verdict": "promotion proposée",
+    "global": 31,
+    "reconnaissance": 21,
+    "proposition": 10,
+    "questions": 59,
+    "ndcg_10": 0.37404635322386043,
+    "regle": {
+     "fichier": "10_mesures_recherche/config/promotion_corpus_v3.toml",
+     "commit": "9b0be7d333948a205f7a2e557c258ea235925b08",
+     "date": "2026-12-10T14:30:42+01:00"
+    },
+    "demonstration": {
+     "tenue": true,
+     "tenues": 3,
+     "sur": 3,
+     "questions": [
+      {
+       "rang": 1,
+       "document": "critique_libraire:3",
+       "tenue": true
+      },
+      {
+       "rang": 2,
+       "document": "critique_libraire:4",
+       "tenue": true
+      },
+      {
+       "rang": 3,
+       "document": "critique_libraire:8",
+       "tenue": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "numero": 7,
+   "nom": "Packaging",
+   "statut": "tenue",
+   "duree_s": 0.7,
+   "details": {
+    "image": "api-modele:1.5.2-preprod",
+    "empreinte": "sha256:2b5434e59d507db3c7ae79c42dbbc6f885a8d5b61633a6ec6a1a8f2e4f739492",
+    "cache": "toutes les étapes reprises du cache (18), même contenu (l'empreinte peut changer : métadonnées)"
+   }
+  }
+ ],
+ "code": 0,
+ "code_nom": "PROMOTION_PROPOSEE",
+ "sens": "toutes les étapes tenues, règle tenue ; arrêt avant la promotion",
+ "version_derivee": {
+  "corpus_parent": "v2",
+  "encodage_parent": 3,
+  "migrations": 32,
+  "image_instance": "ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d",
+  "vecteurs_repris": 77006,
+  "vecteurs_encodes": 8,
+  "groupes": {
+   "ajouts": {
+    "n": 8,
+    "cos_min": 0.9999999999995199,
+    "cos_mediane": 0.9999999999999999,
+    "verdict": "equivalent",
+    "porteurs_d_un_homonyme_admis": 2,
+    "porteurs_de_la_signature": 0
+   },
+   "repris": {
+    "n": 200,
+    "cos_min": 0.9999988922514492,
+    "cos_mediane": 0.9999997694455713,
+    "verdict": "equivalent",
+    "mesure": "mesure de la cohabitation : les vecteurs repris du parent, calculés ailleurs, contre l'instance en marche"
+   }
+  },
+  "demonstration": {
+   "tenue": true,
+   "tenues": 3,
+   "sur": 3,
+   "questions": [
+    {
+     "rang": 1,
+     "document": "critique_libraire:3",
+     "tenue": true
+    },
+    {
+     "rang": 2,
+     "document": "critique_libraire:4",
+     "tenue": true
+    },
+    {
+     "rang": 3,
+     "document": "critique_libraire:8",
+     "tenue": true
+    }
+   ]
+  }
+ },
+ "piece_mlflow": "attachée"
+}
