@@ -1,0 +1,7 @@
+id = "CV3-118"
+origine = "Corpus v3, spec 05, bloc D1 (2026-12-11) — la signature d'un libraire admise sans que son passage soit envoyé pour la requête : le nom d'un membre homonyme passerait dans n'importe quelle réponse"
+fichier = "11_api_modele/src/api_modele/pseudonymes.py"
+avant = '''            if any(self._signe(doc, m) and m.search(t) for doc, t in envoyes):'''
+apres = '''            if any(m.search(s) for s in self._signatures.values()):'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_libraire.py", "-k", "sans_son_passage"]

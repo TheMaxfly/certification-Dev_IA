@@ -247,7 +247,12 @@ def creer_application(
                 pool, reglages, coherence.encodage.corpus_id
             )
             classeur = charger_classement(pool, reglages, coherence)
-            noms = pseudonymes.charger(pool, reglages, homonymes)
+            noms = pseudonymes.charger(
+                pool,
+                reglages,
+                homonymes,
+                {d: s.libraire for d, s in signatures.items() if s.libraire},
+            )
             try:
                 await fournisseurs.demarrer()
             except ErreurFournisseur as exc:

@@ -14,6 +14,7 @@ from dataclasses import replace
 import psycopg
 import pytest
 from conftest import (
+    AUTEURS,
     CLES_FACTICES,
     DOCUMENT_LIBRAIRE,
     ENTETE_LIBRAIRE,
@@ -37,7 +38,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 )
 from test_traces_route import SECRETE, cle_publique, etapes, par_nom
 
-from api_modele import base, traces
+from api_modele import base, pseudonymes, traces
 from api_modele import reponse as route
 from api_modele.application import creer_application
 from api_modele.configuration import ReglagesTraces, charger
@@ -367,3 +368,80 @@ def test_les_trois_autres_libelles_sont_inchanges(api_libraire, doublures):
             extrait="x",
         )
         assert route.libelle(p) == route.LIBELLES[type_document]
+
+
+# --------------------------------------------------------------------------- #
+#  La liste blanche à la sortie : la signature d'un passage envoyé
+# --------------------------------------------------------------------------- #
+def sortie_qui_nomme(nom: str, fragment_id: int) -> str:
+    return json.dumps(
+        {
+            "refus": False,
+            "motif_refus": None,
+            "reponse": f"D'après {nom}, une suite qui tient ses promesses [S:1].",
+            "series_citees": [{"serie_id": 1, "fragment_ids": [fragment_id]}],
+        }
+    )
+
+
+def repondre(api: TestClient, question: str, **corps: object):
+    return api.post(
+        "/v1/reponse",
+        json={"question": question, "nombre_series": 1, "passages_par_serie": 1}
+        | corps,
+        headers=entetes(),
+    )
+
+
+def test_la_regle_de_la_signature_dans_le_controle():
+    p = pseudonymes.Pseudonymes(AUTEURS, [], {DOCUMENT_LIBRAIRE: LIBRAIRE})
+    sortie = f"D'après {LIBRAIRE}, une bonne suite."
+    signe = (DOCUMENT_LIBRAIRE, f"{ENTETE_LIBRAIRE}\n{TEXTES_LIBRAIRE[1]}")
+
+    assert p.fautifs(sortie, [signe]) == 0
+    assert p.fautifs(sortie, [("ms_review:1", "Un texte sans nom.")]) == 1
+    assert p.fautifs(sortie, [("ms_review:1", signe[1])]) == 1  # autre document
+    assert p.fautifs(sortie, [(DOCUMENT_LIBRAIRE, TEXTES_LIBRAIRE[1])]) == 1
+    assert p.fautifs(sortie, [], f"une critique de {LIBRAIRE}") == 1
+    assert p.fautifs(f"{AUTEURS[1]} l'a lue.", [signe]) == 1
+    assert repr(p) == "Pseudonymes(noms=2, homonymes_admis=0)"
+
+
+def test_la_signature_d_un_passage_envoye_est_admise(api_libraire, doublures):
+    DoublureFournisseur.contenu = sortie_qui_nomme(LIBRAIRE, 706)
+
+    r = repondre(api_libraire, QUESTION_LIBRAIRE)
+
+    assert r.status_code == 200, r.json()
+    assert LIBRAIRE in r.json()["reponse"]
+
+
+def test_la_signature_sans_son_passage_est_refusee(api_libraire, doublures):
+    DoublureFournisseur.contenu = sortie_qui_nomme(LIBRAIRE, 702)
+
+    r = repondre(api_libraire, QUESTION)
+
+    assert (r.status_code, r.json()["details"]["motif"]) == (503, "pseudonyme")
+
+
+def test_le_nom_d_un_autre_membre_reste_refuse(api_libraire, doublures):
+    DoublureFournisseur.contenu = sortie_qui_nomme(AUTEURS[1], 706)
+
+    r = repondre(api_libraire, QUESTION_LIBRAIRE)
+
+    assert (r.status_code, r.json()["details"]["motif"]) == (503, "pseudonyme")
+
+
+def test_le_complement_admet_la_signature_d_un_passage_envoye(api_libraire, doublures):
+    DoublureFournisseur.contenu = json.dumps(
+        json.loads(SORTIE_LIBRAIRE)
+        | {
+            "complement": f"Un libraire, {LIBRAIRE}, la recommande aussi.",
+            "complement_titres": [],
+        }
+    )
+
+    r = repondre(api_libraire, QUESTION_LIBRAIRE, mode="enrichi")
+
+    assert r.status_code == 200, r.json()
+    assert LIBRAIRE in r.json()["complement"]
