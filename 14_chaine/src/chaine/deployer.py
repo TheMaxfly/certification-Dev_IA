@@ -72,8 +72,9 @@ class Verification:
     instance: str = "embeddinggemma"
     #: L'instance levée sur l'image processeur : une version dérivée (point 7).
     processeur: bool = False
-    #: Ce que la chaîne dit au lieu de le jouer.
-    mention: str = ""
+    #: Après le rejeu, l'égalité de l'API avec le banc, sur le run du rapport : une
+    #: version dérivée (spec 06 ; le module 11 la sait jouer depuis la spec 05).
+    egalite: bool = False
 
 
 VERIFICATIONS: dict[int, Verification] = {
@@ -84,14 +85,15 @@ VERIFICATIONS: dict[int, Verification] = {
         "rejeu", "28aa0e60e8014b078bf48f5c7c2ce78a", "mesure 8 rejouée, 104 / 104"
     ),
 }
-EGALITE_DERIVEE = "égalité de l'API d'une version dérivée : spec 05, non jouée"
+VARIABLE_RUN_EGALITE = "API_MODELE_EGALITE_RUN"
 
 
 def verification_de(encodage: int, d: dict[str, Any] | None) -> Verification | None:
     """La vérification d'un encodage, choisie avant toute écriture : 3 et 2, les
     leurs ; un autre, la mesure de son rapport de livraison `d` rejouée sur lui,
-    identique à son run, sur l'instance de son passage (image processeur pour une
-    version dérivée). Sans rapport qui la porte : aucune."""
+    identique à son run, sur l'instance de son passage ; pour une version dérivée,
+    sur l'image processeur, puis l'égalité de l'API avec ce run. Sans rapport qui la
+    porte : aucune."""
     if encodage in VERIFICATIONS:
         return VERIFICATIONS[encodage]
     if d is None or d.get("encodage") != encodage:
@@ -106,15 +108,18 @@ def verification_de(encodage: int, d: dict[str, Any] | None) -> Verification | N
     if not isinstance(mesure, int) or not run or not isinstance(instance, str):
         return None
     derivee = bool(d.get("version_derivee"))
+    libelle = (
+        f"mesure {mesure} du rapport rejouée sur l'encodage {encodage}, identique à"
+        " son run"
+    )
     return Verification(
         "rejeu",
         str(run),
-        f"mesure {mesure} du rapport rejouée sur l'encodage {encodage}, identique à"
-        " son run",
+        libelle + (" ; égalité de l'API avec le banc sur ce run" if derivee else ""),
         mesure=mesure,
         instance=instance,
         processeur=derivee,
-        mention=EGALITE_DERIVEE if derivee else "",
+        egalite=derivee,
     )
 
 
@@ -316,9 +321,35 @@ def deployer(
     }
 
 
+def commande_egalite(cb: Cible, run: str | None) -> Commande:
+    """L'égalité de l'API avec le banc (module 11), exigée. Sur l'encodage 3, sans run :
+    le module 11 tient le sien. Sur un autre, le run du rapport, dont la pièce doit
+    désigner l'encodage, le corpus et la mesure servis."""
+    env = {
+        "API_MODELE_EGALITE_DSN": cb.dsn("modele_api"),
+        "API_MODELE_EGALITE_EXIGEE": "1",
+    }
+    if run is not None:
+        env[VARIABLE_RUN_EGALITE] = run
+    return Commande(
+        "11.egalite",
+        uv_run(
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "tests/test_egalite_banc.py",
+            extra_dev=True,
+        ),
+        dossier=etapes.M11,
+        env=env,
+    )
+
+
 def verifier(o: Outils, cb: Cible, encodage: int, v: Verification) -> dict[str, Any]:
     """La vérification de l'encodage déployé, sur l'instance du 09, levée puis
-    arrêtée."""
+    arrêtée ; pour une version dérivée, le rejeu puis l'égalité, sur la même
+    instance."""
     if v.processeur:
         o.lanceur(lever_instance_processeur(v.instance))
     else:
@@ -330,24 +361,7 @@ def verifier(o: Outils, cb: Cible, encodage: int, v: Verification) -> dict[str, 
             DELAI_INSTANCE_S,
         )
         if v.nature == "api":
-            s = o.lanceur(
-                Commande(
-                    "11.egalite",
-                    uv_run(
-                        "pytest",
-                        "-q",
-                        "-p",
-                        "no:cacheprovider",
-                        "tests/test_egalite_banc.py",
-                        extra_dev=True,
-                    ),
-                    dossier=etapes.M11,
-                    env={
-                        "API_MODELE_EGALITE_DSN": cb.dsn("modele_api"),
-                        "API_MODELE_EGALITE_EXIGEE": "1",
-                    },
-                )
-            )
+            s = o.lanceur(commande_egalite(cb, None))
             tenue = s.code == 0
         else:
             travail = o.travail / "verification"
@@ -375,6 +389,9 @@ def verifier(o: Outils, cb: Cible, encodage: int, v: Verification) -> dict[str, 
                 )
             )
             tenue = etapes.lire_rejeu(s)
+            if v.egalite and tenue:
+                s = o.lanceur(commande_egalite(cb, v.run))
+                tenue = s.code == 0
     finally:
         o.lanceur(arreter_instances())
     if not tenue:
@@ -383,10 +400,7 @@ def verifier(o: Outils, cb: Cible, encodage: int, v: Verification) -> dict[str, 
             f"vérification non tenue : {v.libelle} attendue (référence {v.run[:8]})",
             s.stderr,
         )
-    r: dict[str, Any] = {"verification": v.libelle, "reference": v.run, "tenue": True}
-    if v.mention:
-        r["mention"] = v.mention
-    return r
+    return {"verification": v.libelle, "reference": v.run, "tenue": True}
 
 
 def journaliser(o: Outils, entree: dict[str, Any], journal: Path | None = None) -> None:
@@ -508,8 +522,6 @@ def promouvoir(
     o.afficher(f"API de préproduction : /v1/info désigne l'encodage {encodage}.")
     resultat |= verifier(o, cb, encodage, v)
     o.afficher(f"Vérification tenue : {resultat['verification']}.")
-    if v.mention:
-        o.afficher(f"Non jouée : {v.mention}.")
     journaliser(
         o,
         {"geste": "promouvoir", "livraison": js.stem, "encodage": encodage, "run": run}
@@ -590,8 +602,6 @@ def revenir(motif: str, environ: Mapping[str, str], o: Outils) -> Code:
     o.afficher(f"API de préproduction : /v1/info désigne l'encodage {encodage}.")
     resultat |= verifier(o, cb, encodage, v)
     o.afficher(f"Vérification tenue : {resultat['verification']}.")
-    if v.mention:
-        o.afficher(f"Non jouée : {v.mention}.")
     journaliser(o, {"geste": "revenir", "encodage": encodage} | resultat)
     return Code.PROMOTION_PROPOSEE
 

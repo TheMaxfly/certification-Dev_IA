@@ -1,0 +1,7 @@
+id = "CV3-138"
+origine = "Corpus v3, spec 06, bloc B2 (2026-12-11) — l'égalité de l'encodage 3 jouée avec un run donné, que le module 11 refuse : rien ne doit changer pour lui"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''            s = o.lanceur(commande_egalite(cb, None))'''
+apres = '''            s = o.lanceur(commande_egalite(cb, v.run))'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "suit_l_ordre_et_verifie_l_api"]
