@@ -243,6 +243,9 @@ def creer_application(
                 ) from exc
             coherence = demarrage.verifier(pool, client, inst, reglages)
             recherche.controler_sources(pool, reglages, coherence.encodage.corpus_id)
+            signatures = recherche.charger_signatures(
+                pool, reglages, coherence.encodage.corpus_id
+            )
             classeur = charger_classement(pool, reglages, coherence)
             noms = pseudonymes.charger(pool, reglages, homonymes)
             try:
@@ -274,6 +277,7 @@ def creer_application(
             fournisseurs=fournisseurs,
             pseudonymes=noms,
             traces=traces_,
+            signatures=signatures,
         )
         contexte.update(corpus_id=encodage.corpus_id, encodage_id=encodage.encodage_id)
         metriques.encodage.labels(

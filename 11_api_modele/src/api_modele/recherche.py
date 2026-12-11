@@ -12,7 +12,10 @@
 
 Chaque source du corpus a son type au contrat (`TYPES_DOCUMENT`) : une source sans
 type refuse le démarrage, nommée (`controler_sources`), avant le chargement du
-classement. Aucune écriture en base.
+classement. Un passage de critique de libraire porte la signature de sa critique :
+le découpage ne la laisse qu'au premier fragment, l'API la place devant l'extrait de
+chacun des suivants (`extrait`), sans toucher au texte du fragment. Aucune écriture
+en base.
 """
 
 from __future__ import annotations
@@ -65,6 +68,27 @@ def controler_sources(pool: base.Pool, reglages: Reglages, corpus_id: str) -> No
             f" {', '.join(inconnues)} (sources servies :"
             f" {', '.join(sorted(TYPES_DOCUMENT))})"
         )
+
+
+def charger_signatures(
+    pool: base.Pool, reglages: Reglages, corpus_id: str
+) -> dict[str, base.Signature]:
+    """Les signatures des critiques de libraire du corpus en service, gardées en
+    mémoire jusqu'à l'arrêt."""
+    try:
+        with base.transaction(pool, reglages, reglages.delai_chargement_s) as cx:
+            return base.lire_signatures(cx, corpus_id)
+    except (ErreurBase, PoolTimeout) as exc:
+        raise demarrage.DemarrageRefuse(f"signatures des libraires : {exc}") from exc
+
+
+def extrait(etat: EtatApi, doc_key: str, texte: str) -> str:
+    """Le texte du fragment ; pour une critique de libraire, précédé de son en-tête
+    s'il ne commence pas déjà par lui (le premier fragment le porte)."""
+    signature = etat.signatures.get(doc_key)
+    if signature is None or texte.startswith(signature.entete):
+        return texte
+    return f"{signature.entete}\n{texte}"
 
 
 def encoder(etat: EtatApi, question: str) -> list[float]:
@@ -193,7 +217,7 @@ def completer(etat: EtatApi, entites: list[EntiteClassee]) -> list[Serie]:
                 doc_key=textes[f.chunk_id][0],
                 type_document=TYPES_DOCUMENT[textes[f.chunk_id][1]],
                 score=f.score,
-                extrait=textes[f.chunk_id][2],
+                extrait=extrait(etat, textes[f.chunk_id][0], textes[f.chunk_id][2]),
             )
             for f in e.fragments
         ]

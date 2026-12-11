@@ -1,0 +1,7 @@
+id = "CV3-115"
+origine = "Corpus v3, spec 05, bloc C1 (2026-12-11) — l'en-tête placé même devant le premier fragment, qui le porte déjà : la signature doublée (P1)"
+fichier = "11_api_modele/src/api_modele/recherche.py"
+avant = '''    if signature is None or texte.startswith(signature.entete):'''
+apres = '''    if signature is None:'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_libraire.py", "-k", "premier_fragment"]

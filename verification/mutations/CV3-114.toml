@@ -1,0 +1,7 @@
+id = "CV3-114"
+origine = "Corpus v3, spec 05, bloc C1 (2026-12-11) — l'en-tête du libraire non placé devant un fragment suivant : seul le premier fragment d'une critique découpée resterait signé (P1)"
+fichier = "11_api_modele/src/api_modele/recherche.py"
+avant = '''    return f"{signature.entete}\n{texte}"'''
+apres = '''    return texte'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_libraire.py", "-k", "fragment_suivant_porte"]

@@ -16,7 +16,11 @@ import pytest
 from conftest import (
     CLES_FACTICES,
     DOCUMENT_LIBRAIRE,
+    ENTETE_LIBRAIRE,
+    FRAGMENTS,
+    FRAGMENTS_LIBRAIRE,
     LIBRAIRE,
+    QUESTION,
     QUESTION_LIBRAIRE,
     TEXTES_LIBRAIRE,
     DoublureFournisseur,
@@ -28,10 +32,14 @@ from conftest import (
     reglages_factices,
 )
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
+from test_traces_route import SECRETE, cle_publique, etapes, par_nom
 
-from api_modele import base
+from api_modele import base, traces
 from api_modele.application import creer_application
-from api_modele.configuration import charger
+from api_modele.configuration import ReglagesTraces, charger
 from api_modele.demarrage import DemarrageRefuse
 from api_modele.recherche import TYPES_DOCUMENT
 
@@ -156,3 +164,136 @@ def test_ni_journal_ni_metriques_ne_portent_le_texte_ni_le_nom_du_libraire(
         assert LIBRAIRE not in porte
         for texte in TEXTES_LIBRAIRE:
             assert texte not in porte
+
+
+# --------------------------------------------------------------------------- #
+#  La signature suit le fragment (P1)
+# --------------------------------------------------------------------------- #
+def passages_par_fragment(api: TestClient, question: str) -> dict[int, dict]:
+    """Tous les passages que la question atteint, catalogue ou non."""
+    r = api.post(
+        "/v1/recherche",
+        json={
+            "question": question,
+            "nombre_series": 10,
+            "passages_par_serie": 5,
+            "catalogue_seul": False,
+        },
+        headers=entetes(),
+    )
+    assert r.status_code == 200, r.json()
+    return {p["fragment_id"]: p for s in r.json()["series"] for p in s["passages"]}
+
+
+def test_le_premier_fragment_ne_porte_l_entete_qu_une_fois(api_libraire):
+    premier = passages_par_fragment(api_libraire, QUESTION_LIBRAIRE)[705]
+
+    assert premier["extrait"] == FRAGMENTS_LIBRAIRE[705][1]
+    assert premier["extrait"].count(ENTETE_LIBRAIRE) == 1
+
+
+def test_un_fragment_suivant_porte_l_entete_devant_son_extrait(api_libraire, doublures):
+    suivant = passages_par_fragment(api_libraire, QUESTION_LIBRAIRE)[706]
+    DoublureFournisseur.contenu = SORTIE_LIBRAIRE
+    r = api_libraire.post(
+        "/v1/reponse",
+        json={"question": QUESTION_LIBRAIRE, "nombre_series": 1},
+        headers=entetes(),
+    )
+    assert r.status_code == 200, r.json()
+    (recu,) = [x for x in doublures.recus() if x["corps"]]
+    contexte = recu["corps"]["messages"][-1]["content"]
+
+    attendu = f"{ENTETE_LIBRAIRE}\n{TEXTES_LIBRAIRE[1]}"
+    assert suivant["extrait"] == attendu
+    assert f"[F:706]\n{attendu}" in contexte  # ce que reçoit le modèle de langage
+
+
+def test_le_texte_du_fragment_est_rendu_inchange(api_libraire, base_libraire):
+    passages = passages_par_fragment(api_libraire, QUESTION_LIBRAIRE)
+    with psycopg.connect(base_libraire.dsn_admin) as cx:
+        textes = dict(
+            cx.execute(
+                "SELECT chunk_id, chunk_text FROM bench.corpus_chunks"
+                " WHERE corpus_id = 'v7' AND chunk_id IN (705, 706)"
+            ).fetchall()
+        )
+
+    assert textes == {k: v for k, (_, v) in FRAGMENTS_LIBRAIRE.items()}
+    for chunk_id, texte in textes.items():
+        assert passages[chunk_id]["extrait"].endswith(texte)
+
+
+def test_un_passage_d_une_autre_source_n_est_jamais_prefixe(api_libraire):
+    passages = passages_par_fragment(api_libraire, QUESTION)
+
+    autres = {k: p for k, p in passages.items() if p["doc_key"] != DOCUMENT_LIBRAIRE}
+    assert {k: p["extrait"] for k, p in autres.items()} == {
+        k: texte for k, (_, texte) in FRAGMENTS.items()
+    }
+
+
+def test_les_signatures_sont_lues_ou_la_construction_les_a_posees(
+    base_libraire, pgpass
+):
+    with psycopg.connect(dsn_du_role(base_libraire.dsn_admin)) as cx:
+        signatures = base.lire_signatures(cx, "v7")
+
+    assert signatures == {
+        DOCUMENT_LIBRAIRE: base.Signature(ENTETE_LIBRAIRE, LIBRAIRE),
+    }
+
+
+def test_la_trace_porte_la_signature_avec_le_texte_de_son_passage_seulement(
+    base_libraire, pgpass, service_doublure, doublures, horloge, tmp_path
+):
+    env = (
+        environnement(dsn_du_role(base_libraire.dsn_admin))
+        | CLES_FACTICES
+        | {"LANGFUSE_PUBLIC_KEY": cle_publique(), "LANGFUSE_SECRET_KEY": SECRETE}
+    )
+    reglages = replace(
+        charger(env, reglages_factices(tmp_path, doublures)),
+        pool_attente_s=2.0,
+        traces=ReglagesTraces(actives=True, delai_s=1, adresse="http://127.0.0.1:9"),
+    )
+    memoire = InMemorySpanExporter()
+    application = creer_application(
+        reglages,
+        instance=service_doublure.instance,
+        horloge=horloge,
+        environ=env,
+        ouvrir_traces=lambda r, e: traces.ouvrir(r, e, exportateur=memoire),
+    )
+    DoublureFournisseur.contenu = SORTIE_LIBRAIRE
+    with TestClient(application, client=("127.0.0.1", 50000)) as api:
+        r = api.post(
+            "/v1/reponse",
+            json={
+                "question": QUESTION_LIBRAIRE,
+                "nombre_series": 1,
+                "passages_par_serie": 2,
+            },
+            headers=entetes(),
+        )
+    assert r.status_code == 200, r.json()
+    e = par_nom(etapes(memoire))
+    rendus = {
+        p["fragment_id"]: p["extrait"]
+        for s in r.json()["series"]
+        for p in s["passages"]
+    }
+    passages = e["recherche"].sortie["passages"]
+
+    # Le texte d'un passage de libraire entre dans la trace tel qu'il est rendu,
+    # signature comprise, comme celui d'un passage ordinaire.
+    assert {p["fragment_id"]: p["texte"] for p in passages} == rendus
+    assert all(t.startswith(ENTETE_LIBRAIRE) for t in rendus.values())
+    # Ailleurs que dans ces textes et dans ce que reçoit le modèle, nulle part.
+    sans_textes = [{k: v for k, v in p.items() if k != "texte"} for p in passages]
+    reste = [
+        (v.entree, v.sortie, v.meta)
+        for n, v in e.items()
+        if n not in ("recherche", "generation")
+    ] + [e["recherche"].entree, sans_textes, e["generation"].sortie]
+    assert LIBRAIRE not in json.dumps(reste, ensure_ascii=False, default=str)
