@@ -24,7 +24,8 @@ facturé, borné). Deux routes métier, sous `/v1/` :
 - classe les séries du catalogue. Le score d'une série est celui de son meilleur
   fragment, sur les vecteurs de **l'encodage en service** et de lui seul ;
 - rend, pour chaque série, ses meilleurs passages : le texte même des fragments du
-  corpus ;
+  corpus (celui d'une critique de libraire précédé de sa signature, « Passage de
+  libraire ») ;
 - dit dans chaque réponse ce qui a servi : réglages, modèle, révision, corpus,
   encodage, identifiant de requête, durée.
 
@@ -140,11 +141,16 @@ si :
    modèle, révision des poids, précision, version de l'outil, préfixe de question ;
 5. une question de 500 caractères pourrait dépasser la longueur maximale annoncée par
    `/info` ;
-6. les vecteurs de l'encodage en service ne se chargent pas tous (77 006 en 17 s le
+6. une source du corpus en service n'a pas de type au contrat : le refus nomme les
+   sources inconnues et celles que l'API sert (`ms_review`, `critique_libraire`,
+   `ms_synopsis`, `kitsu_synopsis`), avant le chargement du classement, qui sinon
+   refuserait sans la nommer (« fragment sans entité ») ; ou les signatures des
+   critiques de libraire ne se lisent pas ;
+7. les vecteurs de l'encodage en service ne se chargent pas tous (77 006 en 17 s le
    2026-10-20 ; pic de 1,5 à 1,8 Go de mémoire, puis 0,5 Go résidents) ;
-7. la liste des pseudonymes ne se lit pas (vue `manga.v_pseudonymes` illisible ou vide),
+8. la liste des pseudonymes ne se lit pas (vue `manga.v_pseudonymes` illisible ou vide),
    ou celle des homonymes admis (`database/donnees/corpus_homonymes_admis.csv`) ;
-8. le contrôle d'exploitation, s'il est demandé (`API_MODELE_VERIFIER_MODELES=1`), ne
+9. le contrôle d'exploitation, s'il est demandé (`API_MODELE_VERIFIER_MODELES=1`), ne
    trouve pas le modèle du profil actif chez son fournisseur.
 
 Une configuration fautive (clé d'accès absente, DSN avec mot de passe, réglage hors
@@ -435,6 +441,28 @@ X-Identifiant-Requete: 7c0e6a52-3d1b-4f6e-9a7d-2b8f1c4e5a90
 - Les passages sont classés par score décroissant, puis par `fragment_id`.
 - `metadonnees` : ce que le catalogue dit de la série (« Les métadonnées d'une série ») ;
   six `null` pour une œuvre hors catalogue.
+- `type_document` : la source du document, par une table (`recherche.TYPES_DOCUMENT`) —
+  `ms_review` → `critique`, `critique_libraire` (corpus v3) → `critique`, `ms_synopsis` →
+  `resume_serie`, `kitsu_synopsis` → `synopsis_kitsu`. Le contrat n'a que ces trois
+  types ; une source sans type refuse le démarrage (« Démarrer », point 6).
+
+#### Passage de libraire (corpus v3)
+
+Une critique de libraire est servie sous le type `critique` ; sa clé de document
+commence par `critique_libraire:`. La construction (module 05) pose sa **signature** en
+première ligne du document — `Critique de libraire <nom> — Manga <titre>[ <tome>] — note
+<n>/10[ — <label>]` — et le nom du libraire dans ses métadonnées (`libraire`). Le
+découpage ne la laisse qu'au premier fragment : l'API la place devant l'`extrait` de
+chaque fragment suivant, séparée par un saut de ligne, sans toucher au texte du fragment.
+Le passage rendu, celui qu'on envoie au modèle et celui de la trace portent donc tous la
+signature.
+
+**Une lecture de plus, au démarrage** (aucun droit nouveau : `modele_ro` lit la table
+`bench.corpus_docs`, migration 023) : pour chaque critique de libraire du corpus en
+service, la première ligne du document (`split_part(doc_text, E'\n', 1)`) et
+`metadata_json ->> 'libraire'`. Elles restent **en mémoire** jusqu'à l'arrêt : un
+en-tête et un nom par critique de libraire du corpus ; rien sur un corpus sans
+libraire. Elles ne sont ni journalisées ni rendues ailleurs que dans les passages.
 
 
 ### `POST /v1/reponse`
@@ -636,8 +664,12 @@ Depuis la version 1.2.0, chaque série de `/v1/recherche` et de `/v1/reponse` po
 **ligne de titre** :
 
 ```text
-[S:<id>] <titre> — <type> — auteur : <noms | inconnu> — tomes : <N> (champ) | au moins <N> | inconnu — <terminé | en cours | statut inconnu> — public : <public | inconnu> — disponibilité : <édité en France | seulement au Japon | inconnue> [F:<id>]
+[S:<id>] <titre> — <libellé> — auteur : <noms | inconnu> — tomes : <N> (champ) | au moins <N> | inconnu — <terminé | en cours | statut inconnu> — public : <public | inconnu> — disponibilité : <édité en France | seulement au Japon | inconnue> [F:<id>]
 ```
+
+Le libellé dit la nature du passage : « critique de tome » (`critique`), « synopsis »
+(`synopsis_kitsu`), « résumé de série » (`resume_serie`) ; pour un passage de libraire,
+reconnu au début de sa clé de document, « critique d'un libraire du réseau ».
 
 **La source** : la vue `manga.v_metadonnees_serie` (migrations 025 et 026), calculée à la lecture sur
 les volumes et la fiche de Manga Sanctuary, le moyeu d'identité et Kitsu, lue une fois par
@@ -675,7 +707,7 @@ série sous `modele_api`, qui ne lit pas ces tables.
 `GET /v1/info` (avec la clé) — le modèle d'embedding servi, et le modèle de langage :
 
 ```json
-{"version_api": "1.5.1", "modele": "google/embeddinggemma-300m",
+{"version_api": "1.5.2", "modele": "google/embeddinggemma-300m",
  "revision": "57c266a740f537b4dc058e1b0cda161fd15afa75", "precision": "float32", "dimension": 768,
  "outil": "text-embeddings-inference", "outil_version": "1.9.4",
  "corpus_id": "v2", "encodage_id": 3, "nb_fragments": 77006,
@@ -854,7 +886,9 @@ n'y changera rien ; `details.code_fournisseur` le distingue quand le fournisseur
   Ce rôle n'a de `SELECT` que sur les tables, colonnes et vues que l'API lit, et ses
   sessions sont en lecture seule. Il lit les pseudonymes par la vue
   `manga.v_pseudonymes` (les noms distincts), **jamais** la table des critiques : l'API
-  ne sait pas qui a écrit quelle critique.
+  ne sait pas qui a écrit quelle critique de membre. La signature d'une critique de
+  libraire (corpus v3), publique par conception, est lue dans le corpus (« Passage de
+  libraire »).
 - **Aucun nom de membre** dans une sortie : après chaque appel, la réponse et la
   question reformulée sont confrontées aux pseudonymes, par la méthode du corpus v2 (mot
   entier, casse ignorée). Un nom n'est admis que s'il figure dans un passage envoyé pour
@@ -864,8 +898,15 @@ n'y changera rien ; `details.code_fournisseur` le distingue quand le fournisseur
   admise pour un document au moins : le modèle peut répéter un nom de personnage qu'on
   lui a donné, dans un passage ou dans la question, il ne peut en produire aucun autre ;
   tout autre nom est un 503. La liste vit en mémoire ; seuls ses nombres sortent.
+  **Le nom d'un libraire** peut être celui d'un membre : il est admis s'il figure dans la
+  signature d'une critique de libraire dont un passage a été envoyé **pour cette
+  requête**, et dans le texte de ce passage (qui commence par la signature). La
+  signature est le nom que la construction a posé dans les métadonnées du document ;
+  elle ne vaut que pour son document, jamais par la question. La règle vaut pour la
+  réponse et le complément (mêmes passages envoyés), pas pour la question reformulée.
 - **Ce qui part chez le fournisseur** : l'invite système, la question, l'historique et
-  les passages de la recherche (le texte des critiques compris, tel qu'il est au corpus).
+  les passages de la recherche (le texte des critiques compris, tel qu'il est au corpus ;
+  celui d'une critique de libraire précédé de sa signature).
   **Ce qui n'en part pas** : l'identité (`identite`), la clé d'accès, rien de la base hors
   des passages envoyés. **Aucune conservation côté projet** : ni question, ni historique,
   ni réponse ne sont gardés ou journalisés par l'API ; seuls leurs nombres (tours,
@@ -1212,7 +1253,10 @@ requête en erreur dans la route (422 de profil, 503) en a une, avec son code.
 
 **N'entre jamais dans une trace : aucun secret** — ni clé de fournisseur, ni clé de
 consommateur, ni clé secrète de Langfuse —, aucun en-tête, aucun DSN, ni le libellé
-d'identité transmis par l'application, ni le nom de l'auteur d'une critique.
+d'identité transmis par l'application, ni le nom de l'auteur d'une critique collectée.
+**La signature d'un libraire** (corpus v3), publique par conception, y entre avec le
+texte de son passage, comme elle entre dans ce que reçoit le modèle de langage : un test
+le vérifie, et vérifie qu'elle n'entre nulle part ailleurs.
 
 **Y entre, écrite par le client** : la clé publique du projet Langfuse (`pk-lf-…`),
 dans les métadonnées de chaque observation (attribut de portée
@@ -1354,9 +1398,9 @@ jusqu'à ce que le registre l'accueille.
 | **Finalité** | Comprendre une réponse du conseiller lors d'une mesure : passages retrouvés, invite, sortie du modèle, verdict des contrôles |
 | **Base légale** | Intérêt légitime — contrôle de la qualité du service, dans le prolongement de la collecte des critiques et du conseiller |
 | **Personnes concernées** | Les rédacteurs des critiques collectées, par le texte des passages. **Aucun utilisateur de l'application** : les traces ne sont jamais allumées en production |
-| **Données** | Les questions du jeu d'évaluation (écrites par l'exploitant) et leur reformulation ; les passages, texte de critiques compris, avec les mentions de membres connues qu'il peut porter ; les invites ; la sortie du modèle, y compris une sortie refusée par les contrôles ; des nombres (jetons, coût, latences) |
+| **Données** | Les questions du jeu d'évaluation (écrites par l'exploitant) et leur reformulation ; les passages, texte de critiques compris, avec les mentions de membres connues qu'il peut porter, et la signature d'un libraire avec le texte de son passage (corpus v3) ; les invites ; la sortie du modèle, y compris une sortie refusée par les contrôles ; des nombres (jetons, coût, latences) |
 | **Statut** | **En place depuis le 2026-12-01** : premières traces réelles, la mesure de l'étape 7 en préproduction — 29 traces dans le projet `senpai-traces` (26 de la mesure, 3 d'essai d'installation), conservées comme le dit la ligne « Durée » |
-| **Ce qui n'y entre jamais** | Le nom de l'auteur d'une critique ; un secret (clé de fournisseur, clé de consommateur, clé secrète de Langfuse) ; un en-tête ; un compte ou l'identité d'un utilisateur. La clé publique du projet Langfuse y entre, posée par le client : elle ne lit rien (« Ce qu'une trace contient ») |
+| **Ce qui n'y entre jamais** | Le nom de l'auteur d'une critique collectée (la signature d'un libraire, publique, entre avec son passage) ; un secret (clé de fournisseur, clé de consommateur, clé secrète de Langfuse) ; un en-tête ; un compte ou l'identité d'un utilisateur. La clé publique du projet Langfuse y entre, posée par le client : elle ne lit rien (« Ce qu'une trace contient ») |
 | **Destinataires** | Aucun. Langfuse est auto-hébergé sur le poste de l'exploitant, joignable de lui seul, télémétrie de l'outil coupée. Les traces n'entrent pas dans les sauvegardes |
 | **Transfert hors UE** | Aucun |
 | **Durée** | Jusqu'à l'oral de janvier 2027 ; puis suppression des volumes de Langfuse, à la clôture du projet. Aucune purge automatique : la suppression est un geste, `make traces-effacer` |
@@ -1367,6 +1411,12 @@ qui est conservé par le projet », « rien, sauf lors d'une mesure tracée, hor
 (traitement des traces) ».
 
 ## Limites déclarées
+
+- **La signature d'un libraire, à la lettre.** Le nom admis est celui des métadonnées ;
+  l'en-tête l'écrit sur une ligne. Un nom affiché qui contiendrait un saut de ligne
+  différerait de l'en-tête, et un pseudonyme qui le chevauche pourrait ne plus y être
+  reconnu : il serait alors refusé (un 503 de trop, jamais une fuite). Une critique sans nom dans ses métadonnées
+  n'a pas de signature admise.
 
 - **Le profil actif est plafonné par le compte Mistral à 15 requêtes par minute (2026-11-03), soit
   environ 7 tours de conversation : au-delà, un 503 après un seul nouvel essai.** Ce 503 rend
@@ -1514,6 +1564,24 @@ Pour ajouter une route :
    majeure reste celle de l'adresse. Un en-tête documenté, sans champ ni route, monte la
    corrective (1.3.1 pour `Retry-After`).
 
+**Deux versions, depuis 1.5.2** (corpus v3) :
+
+- **la version du paquet** (`pyproject.toml`, `api_modele.__version__`) : celle de
+  `version_api` dans chaque réponse et dans `/v1/info`, et l'étiquette de l'image
+  (`api-modele:<version>`, que le Compose désigne à l'identique). Elle monte **à chaque
+  changement des sources servies** : une image au contenu changé sous un numéro déjà
+  publié est refusée à la livraison. Un comportement compatible, sans changement du
+  document OpenAPI, monte la corrective du paquet seule ;
+- **la version du contrat** (`api_modele.VERSION_CONTRAT`, `info.version` du document
+  OpenAPI) : celle que lisent les clients du contrat. Elle ne monte **que lorsque le
+  document change**, selon les règles ci-dessus (mineure, corrective), et le paquet monte
+  avec elle. Un test vérifie qu'une autre version du paquet laisse le document identique,
+  à l'octet.
+
+1.5.2 : le passage de libraire, la signature, le libellé, la liste blanche — le paquet
+seul ; le contrat reste 1.5.1. L'application affiche la `version_api` de `/v1/info`
+(1.5.2) ; sa doublure de test lit le document (1.5.1).
+
 **Toute rupture ouvre `/v2/`** : retirer ou renommer un champ, restreindre un type ou
 une borne, changer un défaut, changer la définition du score ou du classement. Il faut
 alors :
@@ -1556,7 +1624,14 @@ make verify MODULE=11        # depuis la racine du dépôt
 `make verify-poste` ajoute ce qui ne tourne que sur le poste, sous des rôles en lecture
 seule :
 
-- l'égalité avec le banc sur les 69 questions, avec le service et la base réels ;
+- l'égalité avec le banc sur les 69 questions, avec le service et la base réels. Le run
+  de référence suit l'encodage en service (`tests/egalite_reference.py`) : l'encodage 3,
+  le run `a3b7f0e0…` et l'empreinte de sa pièce, en dur ; un autre encodage, le run que
+  l'appelant donne par `API_MODELE_EGALITE_RUN`, dont la pièce (magasin MLflow du module
+  10) doit désigner l'encodage et le corpus que `/v1/info` déclare servir et la mesure 8
+  au catalogue — sans run donné, une condition manquante (échec si l'égalité est exigée,
+  saut sinon) ; un run donné ne remplace jamais celui de l'encodage 3. Le test ne lit
+  aucune table ;
 - le contrôle des pseudonymes dans les passages rendus ;
 - l'état de la base.
 
