@@ -16,6 +16,14 @@ jamais : elle le vérifie par une connexion (« la base n'existe pas » : le mot
 est trouvé ; « pas de mot de passe » : la ligne manque), et donne la forme de la ligne
 qui manque, sans mot de passe.
 
+LA SOURCE DE LA COPIE. Par défaut, l'`apimanga` du poste. Avec la source `serveur`, la
+production du serveur : une seule commande `ssh`, qui joue un script fixé — un relevé en
+nombres, le dump sur la sortie standard, le même relevé —, sous le rôle `postgres` de la
+base, en sessions de lecture seule, sans `sudo` ; rien n'est écrit au serveur. Le dump
+arrive dans un dossier temporaire du poste ; avant toute suppression, il doit se lire
+(`pg_restore --list`) et les deux relevés doivent être égaux ; après la restauration, le
+relevé de la copie doit leur être égal.
+
 LES COMMANDES passent toutes par un `Lanceur` : le vrai lance un sous-processus, dans un
 environnement vidé (comme `verification/verifier.sh`) ; les tests en donnent un factice.
 """
@@ -23,6 +31,8 @@ environnement vidé (comme `verification/verifier.sh`) ; les tests en donnent un
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import subprocess  # nosec B404 — commandes fixes, sans shell
 import tempfile
 import time
@@ -50,6 +60,12 @@ REFERENCE_ETAT = RACINE_DEPOT / "verification" / "etat_apimanga.tsv"
 EMPREINTES_SQL = RACINE_DEPOT / "database" / "outils" / "empreintes_corpus.sql"
 PROJET_PILE = "api-modele"
 LECTURE_SEULE = "-c default_transaction_read_only=on"
+SOURCE_POSTE = "poste"
+SOURCE_SERVEUR = "serveur"
+SOURCES = (SOURCE_POSTE, SOURCE_SERVEUR)
+HOTE_SERVEUR = "senpai"
+#: L'agent SSH du poste, seule variable transmise en plus à la commande `ssh`.
+TRANSMISES_SSH = ("SSH_AUTH_SOCK",)
 
 
 # --------------------------------------------------------------------------- #
@@ -60,13 +76,15 @@ LECTURE_SEULE = "-c default_transaction_read_only=on"
 @dataclass(frozen=True)
 class Commande:
     """Une commande existante : son nom stable, ses arguments, son dossier, ce qu'elle
-    reçoit de plus dans son environnement, et ce qu'elle écrirait."""
+    reçoit de plus dans son environnement, et ce qu'elle écrirait. Avec `sortie`, sa
+    sortie standard va dans ce fichier, créé pour elle, sans être lue."""
 
     nom: str
     argv: tuple[str, ...]
     dossier: Path = RACINE_DEPOT
     env: Mapping[str, str] = field(default_factory=dict[str, str])
     ecrit: str = "rien"
+    sortie: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -91,16 +109,28 @@ def environnement_propre(ajouts: Mapping[str, str]) -> dict[str, str]:
 
 
 def lancer_reel(commande: Commande) -> Sortie:
-    """Le vrai lanceur : la commande, sans shell, dans son dossier."""
-    r = subprocess.run(  # nosec B603 — arguments fixés par la chaîne, sans shell
-        list(commande.argv),
-        cwd=commande.dossier,
-        env=environnement_propre(commande.env),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return Sortie(r.returncode, r.stdout, r.stderr)
+    """Le vrai lanceur : la commande, sans shell, dans son dossier. Une sortie binaire
+    (un dump) va dans son fichier, qui ne doit pas exister : il n'écrase rien."""
+    if commande.sortie is None:
+        r = subprocess.run(  # nosec B603 — arguments fixés par la chaîne, sans shell
+            list(commande.argv),
+            cwd=commande.dossier,
+            env=environnement_propre(commande.env),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return Sortie(r.returncode, r.stdout, r.stderr)
+    with commande.sortie.open("xb") as flux:
+        b = subprocess.run(  # nosec B603 — arguments fixés par la chaîne, sans shell
+            list(commande.argv),
+            cwd=commande.dossier,
+            env=environnement_propre(commande.env),
+            stdout=flux,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    return Sortie(b.returncode, "", b.stderr.decode("utf-8", errors="replace"))
 
 
 Http = Callable[[str, Mapping[str, str]], tuple[int, str]]
@@ -407,19 +437,184 @@ def commandes_copie(dump: Path) -> list[Commande]:
     ]
 
 
+#: Le relevé en nombres — comptes par rôle, critiques par statut, migrations ; aucun
+#: texte, aucun nom —, lu au serveur avant et après le dump, puis sur la copie.
+RELEVE_SQL = (
+    "SELECT 'compte', role, count(*) FROM application.comptes GROUP BY role"
+    " UNION ALL SELECT 'critique', statut, count(*) FROM application.critiques"
+    " GROUP BY statut"
+    " UNION ALL SELECT 'migrations', '-', count(*) FROM public.schema_migrations"
+    " ORDER BY 1, 2"
+)
+
+#: Le script joué au serveur par `sh`, dans la seule connexion SSH. Il lit et n'écrit
+#: rien, ni en base ni dans un fichier. Le relevé d'avant vaut vérification de la
+#: connexion : `-w`, jamais de mot de passe demandé ; il vient du `~/.pgpass` du
+#: serveur, que la chaîne n'ouvre pas. Le dump sort sur la sortie standard, les relevés
+#: sur la sortie d'erreur, préfixés. Codes : 81, 82, 83 (`ARRETS_SERVEUR`).
+SCRIPT_SERVEUR = "\n".join(
+    [
+        f"export PGOPTIONS='{LECTURE_SEULE}'",
+        f"RELEVE={shlex.quote(RELEVE_SQL)}",
+        "releve() {",
+        "  r=$(psql -X -q -A -t -w -h localhost -p 5432 -U postgres -d apimanga"
+        ' -v ON_ERROR_STOP=1 -c "$RELEVE") || exit "$2"',
+        '  printf \'%s\\n\' "$r" | sed "s/^/releve|$1|/" >&2',
+        "}",
+        "releve avant 81",
+        "pg_dump -w -h localhost -p 5432 -U postgres -d apimanga -Fc || exit 82",
+        "releve apres 83",
+    ]
+)
+
+DUMP_D_APIMANGA = re.compile(rf"^;\s+dbname: {BASE_PRODUCTION}$", re.M)
+
+Releve = tuple[tuple[str, str, str], ...]
+
+
+def commande_serveur(dump: Path) -> Commande:
+    """La seule commande vers le serveur : `ssh`, sans interaction (aucune question,
+    aucun mot de passe demandé), qui fait jouer `SCRIPT_SERVEUR` par `sh` ; sa sortie
+    standard, le dump, va dans le fichier temporaire du poste."""
+    return Commande(
+        "ssh.serveur",
+        (
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=15",
+            "-o",
+            "ServerAliveInterval=30",
+            "-T",
+            HOTE_SERVEUR,
+            "sh -c " + shlex.quote(SCRIPT_SERVEUR),
+        ),
+        env={cle: os.environ[cle] for cle in TRANSMISES_SSH if cle in os.environ},
+        ecrit="un fichier temporaire hors dépôt, au poste ; rien au serveur",
+        sortie=dump,
+    )
+
+
+def triplet(champs: Sequence[str]) -> tuple[str, str, str] | None:
+    """Une ligne de relevé : (objet, clé, nombre), ou rien si elle n'en est pas une."""
+    if len(champs) != 3 or not champs[2].isdigit():
+        return None
+    return (champs[0], champs[1], champs[2])
+
+
+def releves_du_serveur(stderr: str) -> dict[str, Releve]:
+    """Les relevés d'avant et d'après, lus sur la sortie d'erreur de la commande `ssh`
+    (lignes `releve|<moment>|<objet>|<clé>|<nombre>`) ; le reste est ignoré."""
+    lus: dict[str, list[tuple[str, str, str]]] = {"avant": [], "apres": []}
+    for ligne in stderr.splitlines():
+        champs = ligne.strip().split("|")
+        if len(champs) == 5 and champs[0] == "releve" and champs[1] in lus:
+            t = triplet(champs[2:])
+            if t is not None:
+                lus[champs[1]].append(t)
+    return {moment: tuple(sorted(r)) for moment, r in lus.items()}
+
+
+def releve_de_la_copie(lanceur: Lanceur, dsn: str) -> Releve:
+    """Le même relevé, sur la copie, sous `postgres`, en lecture seule."""
+    s = lanceur(psql("psql.releve.copie", dsn, sql=RELEVE_SQL))
+    if s.code != 0:
+        raise Arret(Code.PREREQUIS, "relevé de la copie illisible", s.stderr)
+    lus = [triplet(ligne.split("\t")) for ligne in lignes(s)]
+    return tuple(sorted(t for t in lus if t is not None))
+
+
+def releve_en_clair(r: Releve) -> str:
+    """Le relevé tel qu'on le lit : des catégories et des nombres."""
+    comptes = ", ".join(f"{cle} {n}" for objet, cle, n in r if objet == "compte")
+    critiques = ", ".join(f"{cle} {n}" for objet, cle, n in r if objet == "critique")
+    migrations = next((n for objet, _, n in r if objet == "migrations"), "?")
+    return (
+        f"comptes {comptes or 'aucun'} ; critiques {critiques or 'aucune'} ;"
+        f" migrations {migrations}"
+    )
+
+
+def motif_serveur(s: Sortie) -> str:
+    """Pourquoi la lecture du serveur a échoué, d'après son code."""
+    rien = " ; rien n'est supprimé"
+    if s.code == 255:
+        return f"le serveur ne répond pas (ssh {HOTE_SERVEUR}, code 255){rien}"
+    if s.code == 81 and connexion(Sortie(2, "", s.stderr)) == "mot_de_passe_absent":
+        return (
+            "au serveur, le rôle postgres n'a pas de mot de passe pour apimanga : ligne"
+            " à poser dans le ~/.pgpass du serveur (geste de Max) : "
+            + ligne_pgpass(BASE_PRODUCTION, "postgres")
+            + rien
+        )
+    return ARRETS_SERVEUR.get(s.code, f"lecture du serveur : code {s.code}") + rien
+
+
+ARRETS_SERVEUR = {
+    81: "au serveur, la connexion à apimanga sous le rôle postgres a échoué",
+    82: "au serveur, pg_dump a échoué",
+    83: "au serveur, le relevé d'après le dump a échoué",
+}
+
+
+def lire_le_serveur(lanceur: Lanceur, dump: Path) -> Releve:
+    """La lecture du serveur, puis ses contrôles, tous avant la moindre suppression :
+    la commande a abouti, le dump se lit et vient d'`apimanga`, les deux relevés sont
+    présents et égaux. Rend le relevé."""
+    lecture = lanceur(commande_serveur(dump))
+    if lecture.code != 0:
+        raise Arret(Code.PREREQUIS, motif_serveur(lecture), lecture.stderr)
+    if not dump.is_file() or dump.stat().st_size == 0:
+        raise Arret(
+            Code.PREREQUIS, "le dump reçu du serveur est vide ; rien n'est supprimé"
+        )
+    liste = lanceur(Commande("pg_restore.liste", ("pg_restore", "--list", str(dump))))
+    if liste.code != 0 or not DUMP_D_APIMANGA.search(liste.stdout):
+        raise Arret(
+            Code.PREREQUIS,
+            "le dump reçu du serveur ne se lit pas, ou ne vient pas d'apimanga"
+            " (pg_restore --list) ; rien n'est supprimé",
+            liste.stderr,
+        )
+    releves = releves_du_serveur(lecture.stderr)
+    avant, apres = releves["avant"], releves["apres"]
+    if not any(objet == "migrations" for objet, _, _ in avant):
+        raise Arret(
+            Code.PREREQUIS,
+            "relevé du serveur absent ou incomplet ; rien n'est supprimé",
+            lecture.stderr,
+        )
+    if avant != apres:
+        raise Arret(
+            Code.PREREQUIS,
+            "le serveur a changé pendant la copie : relevés d'avant et d'après"
+            " différents ; rien n'est supprimé",
+            f"avant : {releve_en_clair(avant)}\naprès : {releve_en_clair(apres)}",
+        )
+    return avant
+
+
 def creer_preproduction(
     lanceur: Lanceur,
     c: Cible,
     *,
+    source: str = SOURCE_POSTE,
     dossier_temporaire: Callable[[], tempfile.TemporaryDirectory[str]] = (
         lambda: tempfile.TemporaryDirectory(prefix="chaine_preprod_")
     ),
     horloge: Callable[[], float] = time.monotonic,
 ) -> dict[str, object]:
-    """Copie la production dans `apimanga_preprod` (supprimée puis recréée si elle
-    existe), puis contrôle la copie et la production contre la référence."""
+    """Copie la production — l'`apimanga` du poste, ou celle du serveur — dans
+    `apimanga_preprod` (supprimée puis recréée si elle existe), puis contrôle la copie
+    et l'`apimanga` du poste contre la référence ; depuis le serveur, aussi le relevé
+    de la copie contre celui du serveur."""
     if c.base != BASE_PREPROD:
         raise Arret(Code.PREREQUIS, f"la copie ne crée que {BASE_PREPROD}")
+    if source not in SOURCES:
+        raise Arret(
+            Code.PREREQUIS, f"source {source!r} : {' ou '.join(SOURCES)} seulement"
+        )
     manquent = verifier_mots_de_passe(lanceur, c)
     if manquent:
         raise Arret(
@@ -429,8 +624,14 @@ def creer_preproduction(
             + "\n  ".join(manquent),
         )
     debut = horloge()
+    releve_serveur: Releve | None = None
     with dossier_temporaire() as tmp:
-        for commande in commandes_copie(Path(tmp) / "apimanga.dump"):
+        dump = Path(tmp) / "apimanga.dump"
+        commandes = commandes_copie(dump)
+        if source == SOURCE_SERVEUR:
+            releve_serveur = lire_le_serveur(lanceur, dump)
+            commandes = commandes_copie(dump)[1:]
+        for commande in commandes:
             s = lanceur(commande)
             if s.code != 0:
                 raise Arret(
@@ -461,7 +662,23 @@ def creer_preproduction(
             "la copie diffère de la référence de la production",
             "\n".join(ecarts_copie),
         )
-    return {"base": BASE_PREPROD, "duree_s": duree, "taille": taille}
+    d: dict[str, object] = {
+        "base": BASE_PREPROD,
+        "source": source,
+        "duree_s": duree,
+        "taille": taille,
+    }
+    if releve_serveur is not None:
+        releve_copie = releve_de_la_copie(lanceur, c.dsn("postgres"))
+        if releve_copie != releve_serveur:
+            raise Arret(
+                Code.PREREQUIS,
+                "la copie diffère du relevé du serveur",
+                f"serveur : {releve_en_clair(releve_serveur)}\n"
+                f"copie : {releve_en_clair(releve_copie)}",
+            )
+        d["releve"] = releve_en_clair(releve_serveur)
+    return d
 
 
 # --------------------------------------------------------------------------- #

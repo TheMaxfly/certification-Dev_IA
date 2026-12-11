@@ -34,7 +34,9 @@
 #                            en lecture seule (pseudonymes des passages rendus compris),
 #                            ensemble de règles de GitHub
 #   make preprod-creer       la préproduction : copie de la production dans apimanga_preprod
-#                            (supprimée et recréée si elle existe), contrôlée
+#                            (supprimée et recréée si elle existe), contrôlée ;
+#                            SOURCE=serveur : la production du serveur, par une seule
+#                            connexion SSH, en lecture seule
 #   make chaine CANDIDAT=…   la chaîne de livraison du modèle, en préproduction : étapes 0
 #                            à 8, jamais la promotion (A_BLANC=1 : la séquence, sans rien
 #                            lancer) ; chaine-promouvoir LIVRAISON=… MOTIF="…" et
@@ -68,6 +70,7 @@ FORCER ?=
 MUTATIONS ?=
 CONSTRUIRE ?=
 CANDIDAT ?=
+SOURCE ?=
 A_BLANC ?=
 LIVRAISON ?=
 MOTIF ?=
@@ -176,7 +179,7 @@ CHAINE = cd 14_chaine && EQUIVALENCE_DOSSIER="$(EQUIVALENCE_DOSSIER)" \
 	uv run --quiet --locked --no-env-file python -m chaine
 
 preprod-creer:
-	@$(CHAINE) preprod
+	@$(CHAINE) preprod $(if $(SOURCE),--source $(SOURCE))
 
 chaine:
 	@$(CHAINE) lancer "$(CANDIDAT)" $(if $(A_BLANC),--a-blanc)
