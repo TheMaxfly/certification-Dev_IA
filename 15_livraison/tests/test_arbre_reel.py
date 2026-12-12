@@ -26,6 +26,7 @@ import pytest
 from conftest import (
     CIBLES,
     E4,
+    ECHANTILLON_STAGING,
     FICHIERS,
     FICHIERS_SONDE,
     JOBS,
@@ -93,7 +94,7 @@ def depot_reel(tmp_path: Path) -> tuple[Path, Path]:
     (r / ".gitignore").write_text(
         ".env\n09_service_embedding/mesures/\n", encoding="utf-8"
     )
-    for f in (*ENV_MODULES, *FICHIERS_SONDE):
+    for f in (*ENV_MODULES, *FICHIERS_SONDE, ECHANTILLON_STAGING):
         (r / f).parent.mkdir(parents=True, exist_ok=True)
         (r / f).write_text("", encoding="utf-8")
     journal = r / "15_livraison" / "journal"

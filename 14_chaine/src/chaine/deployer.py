@@ -429,6 +429,34 @@ def journal_des_promotions(cb: Cible, *arguments: str) -> Commande:
 # --------------------------------------------------------------------------- #
 
 
+#: Le motif d'un geste de Max dit pourquoi : dix caractères au moins, sans les blancs.
+MOTIF_MINIMUM = 10
+
+
+def exiger_motif(motif: str) -> str:
+    """Le motif de Max, contrôlé avant toute commande, pour la promotion comme pour le
+    retour arrière : ni vide, ni un texte d'exemple (un chevron est la marque d'un
+    gabarit, `<…>`), ni trop court pour dire pourquoi. Rend le motif sans ses blancs
+    de bord ; sinon 20."""
+    m = motif.strip()
+    if not m:
+        raise Arret(
+            Code.PREREQUIS, 'le motif est obligatoire (MOTIF="…"), et il est de Max'
+        )
+    if "<" in m or ">" in m:
+        raise Arret(
+            Code.PREREQUIS,
+            "le motif porte un chevron : c'est un texte d'exemple, pas le motif de Max",
+        )
+    if len("".join(m.split())) < MOTIF_MINIMUM:
+        raise Arret(
+            Code.PREREQUIS,
+            f"le motif est trop court ({MOTIF_MINIMUM} caractères au moins, blancs non"
+            " comptés) : il dit pourquoi",
+        )
+    return m
+
+
 def fichier_livraison(nom: str, dossier: Path) -> Path:
     base = nom.removesuffix(".json").removesuffix(".md")
     return dossier / f"{Path(base).name}.json"
@@ -439,10 +467,7 @@ def promouvoir(
 ) -> Code:
     """La promotion de Max : le rapport commité et poussé, au verdict « promotion
     proposée » ; puis l'API de préproduction et la vérification."""
-    if not motif.strip():
-        raise Arret(
-            Code.PREREQUIS, 'le motif est obligatoire (MOTIF="…"), et il est de Max'
-        )
+    motif = exiger_motif(motif)
     js = fichier_livraison(livraison, o.livraisons)
     if not js.is_file():
         raise Arret(Code.PREREQUIS, f"rapport de livraison introuvable : {js.name}")
@@ -573,10 +598,7 @@ def retour_et_verification(o: Outils, cb: Cible) -> tuple[int, Verification]:
 def revenir(motif: str, environ: Mapping[str, str], o: Outils) -> Code:
     """Le retour arrière de Max : sa vérification choisie d'abord, puis une ligne au
     journal, l'API et la vérification."""
-    if not motif.strip():
-        raise Arret(
-            Code.PREREQUIS, 'le motif est obligatoire (MOTIF="…"), et il est de Max'
-        )
+    motif = exiger_motif(motif)
     cb, pgpass, cle = prealables_communs(environ, o)
     vers, v = retour_et_verification(o, cb)
     image_presente(o)

@@ -1,6 +1,6 @@
 # 13_monitorage
 
-Le monitorage du modèle et de l'application (0.5.0) : **Prometheus collecte, Grafana restitue
+Le monitorage du modèle et de l'application (0.5.1) : **Prometheus collecte, Grafana restitue
 et alerte, MLflow garde la qualité**. Une sonde d'équivalence et un exporteur de qualité publient un indicateur du
 modèle comme métrique, pour qu'une alerte puisse porter sur le modèle et pas seulement sur
 la machine. Les traces par requête du modèle de langage vivent à part, dans Langfuse
@@ -28,8 +28,14 @@ make monitorage-arret  # tout s'arrête ; les données de Prometheus restent sur
   (`api-modele`) et, depuis le module 15 en 0.1.3, le staging (`senpai-staging`), aux mêmes ports
   — elles ne tournent jamais ensemble. En staging, la sonde ne lit pas la base et n'écrit pas dans
   le journal de la production (`MONITORAGE_LECTURE_BASE=0`, `MONITORAGE_JOURNAL_SONDE=/dev/null`,
-  posés par le fichier de cible ; défauts inchangés ici).
-- **L'image de la sonde est `monitorage-sonde:0.5.0`** : son code change en 0.5.0 (la cadence).
+  posés par le fichier de cible ; défauts inchangés ici). L'encodage que la sonde juge et son
+  échantillon se règlent ensemble par `MONITORAGE_ENCODAGE_SONDE` et
+  `MONITORAGE_ECHANTILLON_SONDE` (par défaut : l'encodage 3 et
+  `09_service_embedding/mesures/equivalence/encodage_3.json`) ; le staging juge l'encodage 4 de
+  la préproduction.
+- **L'image de la sonde est `monitorage-sonde:0.5.1`** : ses sources changent en 0.5.1 (le
+  module 09 qu'elle embarque juge aussi l'équivalence d'un encodage dérivé, corpus v3) ; en
+  0.5.0, la cadence.
   De 0.2.0 à 0.4.0, elle était restée `monitorage-sonde:0.1.0`, son code n'ayant pas changé —
   les tableaux et les règles sont des fichiers montés, pas dans l'image. **Depuis le module 15 en
   0.5.0, `livrer construire` la construit à l'étiquette**, à la version de ce module, comme les

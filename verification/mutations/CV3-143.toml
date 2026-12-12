@@ -1,0 +1,7 @@
+id = "CV3-143"
+origine = "Corpus v3, spec 07, bloc B5 (2026-12-12) — un motif à chevron admis : un texte d'exemple collé tel quel (`<…>`) entrerait au journal des promotions (dette 16)"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''    if "<" in m or ">" in m:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "motif_vide_d_exemple and gabarit"]

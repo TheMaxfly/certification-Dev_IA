@@ -16,6 +16,7 @@ from conftest import (
     DEPUIS,
     E3,
     E4,
+    ECHANTILLON_STAGING,
     FICHIERS_SONDE,
     IMAGE_TEI_CPU,
     RELEVE_AVANT,
@@ -646,6 +647,26 @@ def test_10_un_fichier_de_la_sonde_absent_ou_dossier_est_refuse(
     )
 
 
+def test_10_le_staging_exige_l_echantillon_que_sa_sonde_montera(
+    o: Outils, poste: Poste
+):
+    """0.6.1 : le contrôle suit `MONITORAGE_ECHANTILLON_SONDE` — le fichier que la sonde
+    montera, pas celui de la production ; refus avant tout lever."""
+    poste.en_marche, poste.reseaux = {}, {}
+    (o.racine / "pgpass").write_text("", encoding="utf-8")
+    (o.racine / "12_application/.env.staging").write_text("", encoding="utf-8")
+    o.environ = {"PREPROD_PGPASS_CONTENEUR": str(o.racine / "pgpass")}
+    (o.racine / ECHANTILLON_STAGING).unlink()
+    with pytest.raises(
+        Arret, match=f"fichier de la sonde absent : {ECHANTILLON_STAGING}"
+    ):
+        deployer.deployer(o, "staging")
+    assert composes(poste) == [] and journaux(o) == []
+    (o.racine / ECHANTILLON_STAGING).write_text("", encoding="utf-8")
+    (o.racine / FICHIERS_SONDE[0]).unlink()
+    deployer.exiger_fichiers(o, deployer.cibles.lire("staging"))
+
+
 def test_10_le_journal_de_la_sonde_suit_le_fichier_de_cible(o: Outils, tmp_path):
     """En staging, `/dev/null` (un fichier spécial, ni absent ni dossier) : admis ; le
     journal de production n'est pas exigé. Un chemin relatif part du dossier du projet
@@ -653,7 +674,7 @@ def test_10_le_journal_de_la_sonde_suit_le_fichier_de_cible(o: Outils, tmp_path)
     (o.racine / FICHIERS_SONDE[1]).unlink()
     staging = deployer.cibles.lire("staging")
     assert deployer.cibles.fichiers_sonde(staging, o.racine) == [
-        o.racine / FICHIERS_SONDE[0],
+        o.racine / ECHANTILLON_STAGING,
         Path("/dev/null"),
     ]
     deployer.exiger_fichiers(o, dataclasses.replace(staging, nom="production"))

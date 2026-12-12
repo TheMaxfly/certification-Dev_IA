@@ -22,7 +22,7 @@ from conftest import (
     reponses_derivees,
     verdict_rend,
 )
-from test_executer import lancer
+from test_executer import commandes_du_plan, ecarts_au_plan, lancer
 
 from chaine import environnement, etapes
 from chaine.codes import Code
@@ -170,6 +170,32 @@ def test_les_commandes_d_une_version_derivee(monde: Monde, derive):
 # --------------------------------------------------------------------------- #
 #  Les préalables (étape 0)
 # --------------------------------------------------------------------------- #
+
+
+def test_le_passage_a_blanc_montre_les_commandes_du_passage_reel_derive(
+    monde: Monde, derive
+):
+    """Dette 14 (spec 06) : à blanc, la version dérivée montre ses préalables, sa
+    construction (`construire_version`), sa règle désignée et sa démonstration —
+    les commandes mêmes du passage réel, dans l'ordre ; hors du plan, seules les
+    lectures de `HORS_PLAN`."""
+    monde.lanceur.reponses["10.promotion"] = verdict_rend("promotion proposée", 31, 21)
+    p = lancer(monde, derive(AVEC_DEMONSTRATION))
+    assert p.code == Code.PROMOTION_PROPOSEE
+    plan = commandes_du_plan(monde, p)
+    noms = [c.nom for c in plan]
+    for attendu in (
+        "psql.migrations",
+        "psql.parent",
+        "docker.instance",
+        "05.construire_version.dry_run",
+        "05.construire_version",
+        "10.promotion",
+        "10.demonstration",
+    ):
+        assert attendu in noms, attendu
+    assert "--regle" in plan[noms.index("10.promotion")].argv
+    assert ecarts_au_plan(plan, monde.lanceur.lancees) == ([], [])
 
 
 def test_une_migration_absente_rend_20_en_la_nommant(monde: Monde, derive):

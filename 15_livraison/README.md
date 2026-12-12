@@ -96,10 +96,12 @@ chaque hôte tire la même empreinte. Une version présente dont les sources ont
 - **l'autre cible arrêtée** ;
 - les fichiers d'environnement présents (jamais ouverts) ;
 - pour une cible avec monitorage, **les deux fichiers que monte la sonde du 13**
-  (0.2.0) : `09_service_embedding/mesures/equivalence/encodage_3.json` et le journal de
-  la sonde (`MONITORAGE_JOURNAL_SONDE` du fichier de cible, relatif à `11_api_modele/`,
-  sinon le défaut du 13). Des fichiers, ni absents ni dossiers : absent, Docker créerait
-  un dossier à sa place, sans erreur. Ils ne sont pas ouverts ;
+  (0.2.0) : l'échantillon de l'encodage qu'elle juge et son journal. L'échantillon est
+  `MONITORAGE_ECHANTILLON_SONDE` du fichier de cible (0.6.1), sinon le défaut du 13,
+  `09_service_embedding/mesures/equivalence/encodage_3.json`. Le journal est
+  `MONITORAGE_JOURNAL_SONDE`, sinon le défaut du 13. Les chemins du fichier de cible
+  partent de `11_api_modele/`. Des fichiers, ni absents ni dossiers : absent, Docker
+  créerait un dossier à sa place, sans erreur. Ils ne sont pas ouverts ;
 - **zéro migration en attente** sur la base de la cible : `livrer` ne migre jamais.
 
 Puis il lance `docker compose … up -d --no-build`, attend `/sante` (180 s : l'API charge
@@ -459,7 +461,12 @@ environnement de l'application, monitorage ; en staging, aucun contrôle des mod
 démarrage (`API_MODELE_VERIFIER_MODELES=false`, comme le 13 en production), et la sonde du
 13 tenue à l'écart de la production (`MONITORAGE_LECTURE_BASE=0`, `MONITORAGE_DSN_LECTURE`
 vide, `MONITORAGE_JOURNAL_SONDE=/dev/null` ; variables facultatives, la production ne les
-pose pas, les défauts du 13 valent). Il est passé **en dernier** à `docker compose
+pose pas, les défauts du 13 valent). **La sonde juge l'encodage que sert la base de la
+cible** (0.6.1) : `MONITORAGE_ENCODAGE_SONDE` et `MONITORAGE_ECHANTILLON_SONDE`, ensemble,
+facultatives — en staging, l'encodage 4 et l'échantillon que la chaîne a exporté pour la
+préproduction (`equivalence_preprod/encodage_4.json`, hors dépôt) ; sans elles, l'encodage
+3 et son échantillon, comme avant. L'une sans l'autre est refusée avant tout lever, de
+même qu'un échantillon qui ne s'appelle pas `encodage_<n>.json`. Il est passé **en dernier** à `docker compose
 --env-file`, après ceux des modules (11, 12, 02 ; 13 s'il existe) et
 `12_application/.env.<cible>` s'il existe. **Aucun secret** :
 un test y cherche les noms de secrets des fichiers d'exemple des modules, et les motifs du

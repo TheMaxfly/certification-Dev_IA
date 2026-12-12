@@ -99,6 +99,8 @@ def livrer(m: Monde, verdict: str, encodage: int, image: str = IMAGE) -> str:
 
 
 NOM = "20261107T030000Z_requalification_v2"
+#: Un motif ordinaire, tel que Max l'écrit.
+MOTIF_ESSAI = "Motif de l'essai, écrit par Max."
 
 
 def livrer_arrete_a_7(m: Monde) -> None:
@@ -193,38 +195,63 @@ def test_la_promotion_refusee_n_ecrit_rien_au_journal(
 ):
     preparer(max_)
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM, "motif", max_.environ, max_.outils)
+        deployer.promouvoir(NOM, MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PREREQUIS and motif_attendu in e.value.motif
     assert "10.journal.promouvoir" not in max_.lanceur.noms()
 
 
-def test_un_motif_vide_est_refuse(max_: Monde):
-    for geste in (
-        lambda: deployer.promouvoir(NOM, "  ", max_.environ, max_.outils),
-        lambda: deployer.revenir("", max_.environ, max_.outils),
-    ):
-        with pytest.raises(Arret) as e:
-            geste()
-        assert e.value.code == Code.PREREQUIS and "motif" in e.value.motif
+@pytest.mark.parametrize(
+    "motif",
+    [
+        "",
+        "  ",
+        "…",
+        "<le motif de Max>",
+        "Promu, parce que <…>",
+        "motif",
+        "a b c d e f g h i",
+    ],
+    ids=["vide", "blancs", "ellipse", "gabarit", "chevron", "court", "court-espace"],
+)
+@pytest.mark.parametrize("geste", ["promouvoir", "revenir"])
+def test_un_motif_vide_d_exemple_ou_trop_court_est_refuse(
+    max_: Monde, geste: str, motif: str
+):
+    """Dette 16 (spec 06) : refusé avant toute commande, aux deux gestes."""
+    with pytest.raises(Arret) as e:
+        if geste == "promouvoir":
+            deployer.promouvoir(NOM, motif, max_.environ, max_.outils)
+        else:
+            deployer.revenir(motif, max_.environ, max_.outils)
+    assert e.value.code == Code.PREREQUIS and "motif" in e.value.motif
     assert max_.lanceur.lancees == []
+
+
+def test_un_motif_ordinaire_passe_le_controle():
+    assert deployer.exiger_motif("  abcde fghij  ") == "abcde fghij"
+    assert deployer.exiger_motif(MOTIF_ESSAI) == MOTIF_ESSAI
+    with pytest.raises(Arret):
+        deployer.exiger_motif("abcde fghi")
 
 
 def test_un_rapport_absent_est_refuse(max_: Monde):
     with pytest.raises(Arret):
-        deployer.promouvoir("20990101T000000Z_absent", "m", max_.environ, max_.outils)
+        deployer.promouvoir(
+            "20990101T000000Z_absent", MOTIF_ESSAI, max_.environ, max_.outils
+        )
 
 
 def test_une_promotion_refusee_par_le_module_10_rend_20(max_: Monde):
     max_.lanceur.reponses["10.journal.promouvoir"] = Sortie(1, "", "DecisionRefusee")
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM, "m", max_.environ, max_.outils)
+        deployer.promouvoir(NOM, MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PREREQUIS
 
 
 def test_un_info_qui_ne_designe_pas_l_encodage_rend_80_et_arrete_l_api(max_: Monde):
     max_.http.reponses["http://127.0.0.1:8011/v1/info"] = (200, '{"encodage_id": 2}')
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM, "m", max_.environ, max_.outils)
+        deployer.promouvoir(NOM, MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PACKAGING
     assert max_.lanceur.noms()[-1] == "11.api.down", "l'API est arrêtée quand même"
 
@@ -232,21 +259,21 @@ def test_un_info_qui_ne_designe_pas_l_encodage_rend_80_et_arrete_l_api(max_: Mon
 def test_une_api_qui_ne_se_leve_pas_rend_80(max_: Monde):
     max_.lanceur.reponses["11.api.up"] = Sortie(1, "", "erreur")
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM, "m", max_.environ, max_.outils)
+        deployer.promouvoir(NOM, MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PACKAGING
 
 
 def test_une_api_muette_rend_80_apres_le_delai(max_: Monde):
     del max_.http.reponses["http://127.0.0.1:8011/v1/sante"]
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM, "m", max_.environ, max_.outils)
+        deployer.promouvoir(NOM, MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PACKAGING and "ne répond pas" in e.value.motif
 
 
 def test_une_verification_non_tenue_rend_70(max_: Monde):
     max_.lanceur.reponses["11.egalite"] = Sortie(1, "1 failed", "AssertionError")
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM, "m", max_.environ, max_.outils)
+        deployer.promouvoir(NOM, MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.MESURE
     assert max_.lanceur.noms()[-1] == "09.instances.arret"
 
@@ -274,7 +301,7 @@ def test_le_retour_arriere_verifie_l_encodage_2_par_le_rejeu(max_: Monde):
 def test_un_retour_arriere_refuse_par_le_module_10_rend_20(max_: Monde):
     max_.lanceur.reponses["10.journal.revenir"] = Sortie(1, "", "DecisionRefusee")
     with pytest.raises(Arret) as e:
-        deployer.revenir("m", max_.environ, max_.outils)
+        deployer.revenir(MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PREREQUIS
 
 
@@ -282,7 +309,7 @@ def test_un_rejeu_non_identique_apres_le_retour_rend_70(max_: Monde):
     max_.http.reponses["http://127.0.0.1:8011/v1/info"] = (200, '{"encodage_id": 2}')
     max_.lanceur.reponses["10.executer.rejeu"] = rejeu_rend(False)
     with pytest.raises(Arret) as e:
-        deployer.revenir("m", max_.environ, max_.outils)
+        deployer.revenir(MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.MESURE
 
 
@@ -296,7 +323,7 @@ def test_un_retour_vers_un_encodage_sans_verification_rend_20_sans_rien_ecrire(
         (1, "promu", 1, None, None), (2, "promu", 3, 1, "b" * 32)
     )
     with pytest.raises(Arret) as e:
-        deployer.revenir("m", max_.environ, max_.outils)
+        deployer.revenir(MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PREREQUIS and "encodage 1" in e.value.motif
     assert "rien n'est écrit" in e.value.motif
     noms = max_.lanceur.noms()
@@ -306,7 +333,7 @@ def test_un_retour_vers_un_encodage_sans_verification_rend_20_sans_rien_ecrire(
 def test_un_retour_sans_precedent_rend_20_sans_rien_ecrire(max_: Monde):
     max_.lanceur.reponses["10.journal.etat"] = journal_etat((1, "promu", 2, None, None))
     with pytest.raises(Arret) as e:
-        deployer.revenir("m", max_.environ, max_.outils)
+        deployer.revenir(MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PREREQUIS and "précédent" in e.value.motif
     assert "10.journal.revenir" not in max_.lanceur.noms()
 
@@ -316,7 +343,7 @@ def test_un_retour_que_le_module_10_porte_ailleurs_rend_90(max_: Monde):
         0, '{"apres": {"encodage_id": 1}}'
     )
     with pytest.raises(Arret) as e:
-        deployer.revenir("m", max_.environ, max_.outils)
+        deployer.revenir(MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.INTERNE
     assert "11.api.up" not in max_.lanceur.noms()
 
@@ -432,9 +459,9 @@ def test_sans_image_de_preproduction_rien_n_est_ecrit_au_journal(
     max_.lanceur.reponses["docker.image"] = Sortie(1, "", "No such image")
     with pytest.raises(Arret) as e:
         if geste == "promouvoir":
-            deployer.promouvoir(NOM, "motif", max_.environ, max_.outils)
+            deployer.promouvoir(NOM, MOTIF_ESSAI, max_.environ, max_.outils)
         else:
-            deployer.revenir("motif", max_.environ, max_.outils)
+            deployer.revenir(MOTIF_ESSAI, max_.environ, max_.outils)
     assert e.value.code == Code.PREREQUIS
     assert "est absente du poste" in e.value.motif
     assert f"10.journal.{geste}" not in max_.lanceur.noms()
@@ -522,7 +549,7 @@ def test_la_promotion_d_un_derive_passe_sa_regle_rejoue_sa_mesure_et_joue_l_egal
 def test_un_rejeu_non_identique_d_un_derive_rend_70(derive_: Monde):
     derive_.lanceur.reponses["10.executer.rejeu"] = rejeu_rend(False)
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+        deployer.promouvoir(NOM_DERIVE, MOTIF_ESSAI, derive_.environ, derive_.outils)
     assert e.value.code == Code.MESURE
     assert "11.egalite" not in derive_.lanceur.noms(), "pas d'égalité après un échec"
 
@@ -530,7 +557,7 @@ def test_un_rejeu_non_identique_d_un_derive_rend_70(derive_: Monde):
 def test_une_egalite_non_tenue_d_un_derive_rend_70(derive_: Monde):
     derive_.lanceur.reponses["11.egalite"] = Sortie(1, "1 failed", "AssertionError")
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+        deployer.promouvoir(NOM_DERIVE, MOTIF_ESSAI, derive_.environ, derive_.outils)
     assert e.value.code == Code.MESURE and "AssertionError" in e.value.sortie
     assert derive_.lanceur.noms()[-1] == "09.instances.arret"
     assert not deployer.JOURNAL.exists() or '"geste": "promouvoir"' not in (
@@ -551,14 +578,14 @@ def test_une_demonstration_non_tenue_refuse_la_promotion_sans_rien_ecrire(
 ):
     livrer_derive(derive_, demonstration)
     with pytest.raises(Arret) as e:
-        deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+        deployer.promouvoir(NOM_DERIVE, MOTIF_ESSAI, derive_.environ, derive_.outils)
     assert e.value.code == Code.PREREQUIS and "démonstration" in e.value.motif
     assert "10.journal.promouvoir" not in derive_.lanceur.noms()
 
 
 def test_une_demonstration_tenue_laisse_promouvoir(derive_: Monde):
     livrer_derive(derive_, {"tenue": True, "tenues": 2, "sur": 2, "questions": []})
-    code = deployer.promouvoir(NOM_DERIVE, "m", derive_.environ, derive_.outils)
+    code = deployer.promouvoir(NOM_DERIVE, MOTIF_ESSAI, derive_.environ, derive_.outils)
     assert code == Code.PROMOTION_PROPOSEE
 
 

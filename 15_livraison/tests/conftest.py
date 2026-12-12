@@ -544,23 +544,28 @@ def bouclage_sain(port_app: int = 8020, port_cat: int = 8000) -> Bouclage:
     )
 
 
-#: Les deux fichiers hors dépôt que la sonde du 13 monte (0.2.0 : exigés).
+#: Les deux fichiers hors dépôt que la sonde du 13 monte (0.2.0 : exigés) — les défauts
+#: du 13, ceux de la production.
 FICHIERS_SONDE = (
     "09_service_embedding/mesures/equivalence/encodage_3.json",
     "09_service_embedding/mesures/equivalence/journal_sonde.jsonl",
 )
+#: L'échantillon que la sonde du staging monte (0.6.1) : celui de l'encodage 4, exporté
+#: par la chaîne pour la préproduction.
+ECHANTILLON_STAGING = "09_service_embedding/mesures/equivalence_preprod/encodage_4.json"
 
 
 @pytest.fixture
 def racine(tmp_path: Path) -> Path:
     """Un dépôt de travail : les fichiers d'environnement des modules (vides), et les
-    deux fichiers de la sonde."""
+    fichiers de la sonde (ceux de la production, l'échantillon du staging)."""
     r = tmp_path / "depot"
     for f in (
         "11_api_modele/.env",
         "12_application/.env",
         "02_api_manga/.env",
         *FICHIERS_SONDE,
+        ECHANTILLON_STAGING,
     ):
         (r / f).parent.mkdir(parents=True, exist_ok=True)
         (r / f).write_text("", encoding="utf-8")

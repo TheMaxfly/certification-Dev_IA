@@ -208,6 +208,12 @@ uv run python -m corpus.construire_version --config config/corpus_v3.toml
   avant validation (sources, rattachement des critiques, une critique par publication,
   héritage égal au parent, parent inchangé, fragments) ; rapport
   `data/rapports/corpus_<version>_<dryrun|execution>_<horodatage>.md`, hors dépôt.
+- **La durée** : environ 25 minutes par passage. Le passage réel du v3 dans la chaîne
+  de livraison (préproduction, parent v2, 2026-12-11) le mesure à 1 551,9 s pour la
+  construction à blanc avec les empreintes du parent (étape 1), et à 1 502,0 s pour la
+  construction validée (étape 2). Le rapport de livraison le date :
+  `14_chaine/livraisons/20261211T211927Z_critiques_libraires_v3.md`. La part de
+  chaque requête n'a pas été mesurée ; aucun seuil de durée n'est promis.
 
 ### Jeu d'évaluation (bloc 2)
 

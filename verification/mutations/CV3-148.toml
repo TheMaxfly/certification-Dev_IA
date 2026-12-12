@@ -1,0 +1,9 @@
+id = "CV3-148"
+origine = "Corpus v3, spec 07, bloc B3 (2026-12-12) — une commande retirée du plan à blanc (le rejeu de la requalification) : le plan resterait une sous-suite du passage réel ; seule la liste fermée des lectures hors plan voit la commande réelle sans raison (valeur de contrôle 5)"
+fichier = "14_chaine/src/chaine/executer.py"
+avant = '''                [etapes.rejouer(c, cb, n, c.reference_run, travail)]
+                if c.reference_run
+                else []'''
+apres = '''                []'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_executer.py", "-k", "passage_reel_v2"]
