@@ -1,0 +1,8 @@
+id = "CV3-145"
+origine = "Corpus v3, spec 07, bloc B5 (2026-12-12) — le retour arrière sans le contrôle du motif : seul le vide y serait refusé, par le module 10 (dette 16)"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''    motif = exiger_motif(motif)
+    cb, pgpass, cle = prealables_communs(environ, o)'''
+apres = '''    cb, pgpass, cle = prealables_communs(environ, o)'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "motif_vide_d_exemple and revenir"]
