@@ -397,6 +397,91 @@ def test_le_passage_a_blanc_de_la_requalification_montre_le_rejeu(monde: Monde):
     assert "[3] Encoder — non" in texte
 
 
+def commandes_du_plan(m: Monde, p: executer.Passage) -> list[Commande]:
+    """Le plan du passage à blanc, rempli des valeurs du passage réel `p` (dossier de
+    travail, encodage, run, rapport) : ses commandes, étapes non lancées exclues."""
+    assert p.candidat is not None and p.cible is not None and p.encodage is not None
+    lancees = {r.numero for r in p.resultats if r.statut != "non lancée"} | {8}
+    return [
+        commande
+        for numero, _condition, commandes in executer.plan(
+            p.candidat,
+            p.cible,
+            m.outils.travail / p.nom_livraison,
+            p.encodage,
+            p.run or "",
+            m.outils.livraisons / f"{p.nom_livraison}.md",
+        )
+        if numero in lancees
+        for commande in commandes
+        if isinstance(commande, Commande)
+    ]
+
+
+#: Les commandes que le passage réel joue et que le passage à blanc ne montre pas en
+#: commande (valeur de contrôle 5 : l'écart entre « mêmes commandes » et « le plan,
+#: dans l'ordre, parmi les commandes réelles »). Toutes des lectures, qui n'écrivent
+#: rien, et dont le résultat conditionne le passage : le passage à blanc les résume en
+#: une ligne de texte, ou n'a rien à en montrer (le commit de la règle, lu pour le
+#: rapport). LISTE FERMÉE : une commande réelle hors du plan et hors d'ici, ou qui
+#: écrirait, fait échouer les tests du plan.
+HORS_PLAN = {
+    "git.status": "étape 0, l'arbre propre — résumé à blanc : « git status »",
+    "git.rev-parse": "étape 0, le commit de HEAD — résumé : « rev-parse »",
+    "git.contient": "étape 0, HEAD poussé — résumé : « branch -r --contains HEAD »",
+    "git.suivi": "étape 0, le candidat et les deux fichiers de sa version suivis"
+    " — résumé : « candidat suivi »",
+    "git.inchange": "étape 0, les mêmes, identiques à HEAD — résumé : « candidat"
+    " suivi »",
+    "docker.pile": "étape 0, la pile du monitorage arrêtée — résumé : « docker ps"
+    " (pile) »",
+    "psql.encodages": "étape 0, le registre comparé à ce que sert l'instance — résumé :"
+    " « /info de l'instance »",
+    "psql.en_service": "étapes 0 et 3, l'encodage en service, inchangé — résumé :"
+    " « encodage en service attendu »",
+    "psql.jeu": "étape 1, l'empreinte du jeu gelé — résumé : « psql"
+    " empreintes_corpus.sql »",
+    "psql.empreintes.<corpus>": "étape 1, les empreintes du corpus jugé — résumé :"
+    " « psql empreintes_corpus.sql »",
+    "git.regle": "étape 6, le commit du fichier de la règle, lu pour le rapport",
+}
+
+
+def ecarts_au_plan(
+    plan: list[Commande], lancees: list[Commande]
+) -> tuple[list[str], list[str]]:
+    """Les deux suites comparées en entier : (commandes du plan qu'on ne retrouve pas,
+    dans l'ordre, argument pour argument, parmi les commandes lancées ; commandes
+    lancées hors du plan sans raison écrite à `HORS_PLAN`, ou qui écriraient)."""
+    i, sans_raison = 0, []
+    for c in lancees:
+        if i < len(plan) and c == plan[i]:
+            i += 1
+            continue
+        nom = re.sub(r"^psql\.empreintes\..+$", "psql.empreintes.<corpus>", c.nom)
+        if nom not in HORS_PLAN or c.ecrit != "rien":
+            sans_raison.append(c.nom)
+    return [c.nom for c in plan[i:]], sans_raison
+
+
+@pytest.mark.parametrize(
+    ("candidat", "code"),
+    [(REQUALIFICATION, Code.PROMOTION_PROPOSEE), (REFUS, Code.REFUS_REGLE)],
+)
+def test_le_passage_a_blanc_montre_les_commandes_du_passage_reel_v2(
+    monde: Monde, candidat: Path, code: Code
+):
+    """Dette 14 (spec 06) : une seule source pour les deux passages ; hors du plan,
+    seules les lectures de `HORS_PLAN`."""
+    if candidat == REQUALIFICATION:
+        requalification(monde)
+    p = lancer(monde, candidat)
+    assert p.code == code
+    plan = commandes_du_plan(monde, p)
+    assert len(plan) >= 7
+    assert ecarts_au_plan(plan, monde.lanceur.lancees) == ([], [])
+
+
 # --------------------------------------------------------------------------- #
 #  Le rapport
 # --------------------------------------------------------------------------- #

@@ -297,7 +297,16 @@ l'étape 0, les lectures git des deux fichiers de la version).
   jetable.
 - **Le passage à blanc** : `make chaine CANDIDAT=14_chaine/candidats/refus_bgem3_v2.toml A_BLANC=1`.
   Il affiche les commandes, leurs arguments, la base visée et ce que chaque commande
-  écrirait, sans rien lancer.
+  écrirait, sans rien lancer. Ces commandes sont celles du passage réel : les deux
+  passages les tiennent d'une même source (`executer.plan`). Pour une version dérivée,
+  ce sont ses préalables, `corpus.construire_version`, sa règle désignée et sa
+  démonstration. Un test compare les deux suites en entier, pour les deux candidats du v2
+  et pour une version dérivée. Le plan doit se retrouver dans l'ordre, argument pour
+  argument, parmi les commandes du passage réel. Hors du plan, seules sont admises des
+  lectures d'une liste fermée, qui n'écrivent rien : arbre et candidat suivis (`git`),
+  pile arrêtée, registre et encodage en service, jeu gelé et empreintes du corpus. Le
+  passage à blanc les résume en une ligne. Le commit de la règle, lu pour le rapport, en
+  fait aussi partie.
 - **Sur GitHub** : la tâche `verify 14` joue les mêmes tests, avec Ruff (le style), Pyright
   (les types), Bandit (la sécurité du code) et pip-audit (les failles connues des
   dépendances). Elle tourne à chaque demande de fusion qui touche la chaîne, un module dont
@@ -593,12 +602,6 @@ jamais affichée ni écrite.
   la pièce de ce run dans le magasin MLflow du poste.
 - Dans la requalification, l'encodage est sauté par conception : le candidat réutilise
   l'encodage 3. L'encodage a tourné pour de vrai dans le passage de BGE-M3.
-- Pour une version dérivée, le passage à blanc montre encore les commandes d'un
-  candidat du v2. Aux étapes 1 et 2, il affiche `corpus.construire_v2` au lieu de
-  `corpus.construire_version`. À l'étape 6, il n'affiche ni la règle désignée, ni la
-  démonstration, et il omet aussi les préalables propres à une version dérivée. Le
-  passage réel joue bien les commandes de la version. Correction prévue, avec un test
-  qui compare les deux.
 - Un motif n'est refusé que vide : un texte d'exemple collé tel quel passe au journal
   des promotions. Refuser un chevron ou un texte d'exemple est prévu, avec un test.
 - La mise en production d'un candidat n'est pas faite par la chaîne (voir
