@@ -46,14 +46,16 @@ def fichier_compose() -> dict[str, Any]:
 
 
 @cache
-def fusion() -> dict[str, Any]:
-    """Les trois fichiers Compose, tels que `make monitorage` les fusionne."""
+def fusion(ajouts: tuple[tuple[str, str], ...] = ()) -> dict[str, Any]:
+    """Les trois fichiers Compose, tels que `make monitorage` les fusionne ; `ajouts` :
+    des variables de plus, comme un fichier de cible les poserait."""
     environnement = {
         **os.environ,
         "API_MODELE_PGPASS": "/dev/null",
         "GRAFANA_MOT_DE_PASSE_FICHIER": "/dev/null",
         "GRAFANA_SMTP_MOT_DE_PASSE_FICHIER": "/dev/null",
         "MONITORAGE_PGPASS_FICHIER": "/dev/null",
+        **dict(ajouts),
     }
     sortie = subprocess.run(
         [
@@ -257,6 +259,46 @@ def test_le_journal_de_la_sonde_se_regle_par_variable_et_garde_celui_de_la_produ
     assert monte["source"].endswith(
         "/09_service_embedding/mesures/equivalence/journal_sonde.jsonl"
     )
+
+
+def echantillon_monte(compose: dict[str, Any]) -> tuple[str, str, str]:
+    """L'encodage que juge la sonde, et la source et la cible de son échantillon."""
+    sonde = compose["services"]["sonde"]
+    (v,) = [x for x in sonde["volumes"] if x["target"].endswith(".json")]
+    return sonde["environment"]["SONDE_ENCODAGE"], v["source"], v["target"]
+
+
+def test_par_defaut_la_sonde_juge_l_encodage_3_sur_son_echantillon():
+    """Sans les variables de la cible (la production, un retour arrière), le montage
+    et l'encodage d'avant : rien ne change."""
+    encodage, source, cible = echantillon_monte(fusion())
+    assert encodage == "3"
+    assert source == str(
+        RACINE / "09_service_embedding/mesures/equivalence/encodage_3.json"
+    )
+    assert cible == "/app/09_service_embedding/mesures/equivalence/encodage_3.json"
+    assert fichier_compose()["services"]["sonde"]["image"] == "monitorage-sonde:0.5.1"
+
+
+def test_la_cible_regle_l_encodage_de_la_sonde_et_son_echantillon():
+    """Le staging : l'encodage 4 de la préproduction, l'échantillon exporté par la
+    chaîne, monté là où la sonde lit celui de l'encodage 4."""
+    encodage, source, cible = echantillon_monte(
+        fusion(
+            (
+                ("MONITORAGE_ENCODAGE_SONDE", "4"),
+                (
+                    "MONITORAGE_ECHANTILLON_SONDE",
+                    "../09_service_embedding/mesures/equivalence_preprod/encodage_4.json",
+                ),
+            )
+        )
+    )
+    assert encodage == "4"
+    assert source == str(
+        RACINE / "09_service_embedding/mesures/equivalence_preprod/encodage_4.json"
+    )
+    assert cible == "/app/09_service_embedding/mesures/equivalence/encodage_4.json"
 
 
 def test_discord_est_ecarte():

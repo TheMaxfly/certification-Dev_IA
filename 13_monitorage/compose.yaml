@@ -116,7 +116,7 @@ services:
     build:
       context: ..
       dockerfile: 13_monitorage/Dockerfile
-    image: monitorage-sonde:0.5.0
+    image: monitorage-sonde:0.5.1
     depends_on:
       embedding:
         condition: service_healthy
@@ -126,7 +126,10 @@ services:
     # L'utilisateur de l'hôte, propriétaire de l'échantillon et du journal.
     user: "${HOTE_UID:-1000}:${HOTE_GID:-1000}"
     environment:
-      SONDE_ENCODAGE: "3"
+      # L'encodage que la sonde juge : le 3 par défaut (la production) ; une cible le
+      # règle avec son échantillon (MONITORAGE_ENCODAGE_SONDE et MONITORAGE_ECHANTILLON_SONDE,
+      # ensemble, contrôlées par livrer).
+      SONDE_ENCODAGE: "${MONITORAGE_ENCODAGE_SONDE:-3}"
       SONDE_PERIODE_S: "900"
       SONDE_HOTE_SERVICE: embedding
       # La mesure de la dernière promotion, lue sous verif_lecture : ces deux variables, le pgpass monté,
@@ -138,10 +141,12 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      # Hors dépôt : l'échantillon exporté, en lecture seule, et le journal de la sonde. Le
-      # journal se règle par MONITORAGE_JOURNAL_SONDE (le staging : /dev/null, il n'écrit pas
-      # dans celui de la production) ; par défaut, celui de la production.
-      - ../09_service_embedding/mesures/equivalence/encodage_3.json:/app/09_service_embedding/mesures/equivalence/encodage_3.json:ro
+      # Hors dépôt : l'échantillon exporté, en lecture seule, et le journal de la sonde.
+      # L'échantillon suit l'encodage jugé (MONITORAGE_ECHANTILLON_SONDE ; par défaut, celui
+      # de l'encodage 3), monté là où la sonde le lit : encodage_<n>.json. Le journal se règle
+      # par MONITORAGE_JOURNAL_SONDE (le staging : /dev/null, il n'écrit pas dans celui de la
+      # production) ; par défaut, celui de la production.
+      - ${MONITORAGE_ECHANTILLON_SONDE:-../09_service_embedding/mesures/equivalence/encodage_3.json}:/app/09_service_embedding/mesures/equivalence/encodage_${MONITORAGE_ENCODAGE_SONDE:-3}.json:ro
       - ${MONITORAGE_JOURNAL_SONDE:-../09_service_embedding/mesures/equivalence/journal_sonde.jsonl}:/app/09_service_embedding/mesures/equivalence/journal_sonde.jsonl
     networks: [collecte_embedding, collecte, publication_monitorage]
     restart: "no"

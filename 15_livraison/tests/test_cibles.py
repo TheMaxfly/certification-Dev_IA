@@ -273,3 +273,92 @@ def test_5_l_option_l_emporte_sur_la_variable_la_variable_sur_le_defaut(
     option, environ, attendu
 ):
     assert cibles.hote_choisi(option, environ) == attendu
+
+
+# --------------------------------------------------------------------------- #
+#  0.6.1 : l'encodage que juge la sonde, réglé par la cible
+# --------------------------------------------------------------------------- #
+
+ECHANTILLON_PREPROD = (
+    "../09_service_embedding/mesures/equivalence_preprod/encodage_4.json"
+)
+
+
+def sans_lignes(texte: str, *cles: str) -> str:
+    return "".join(
+        ligne
+        for ligne in texte.splitlines(keepends=True)
+        if not ligne.startswith(tuple(f"{c}=" for c in cles))
+    )
+
+
+def test_la_sonde_du_staging_juge_l_encodage_4_de_la_preproduction():
+    s = cibles.lire("staging")
+    assert (s.encodage_sonde, s.echantillon_sonde) == (4, ECHANTILLON_PREPROD)
+    assert cibles.fichiers_sonde(s, Path("/r"))[0] == Path(
+        "/r/09_service_embedding/mesures/equivalence_preprod/encodage_4.json"
+    )
+
+
+def test_sans_les_deux_variables_la_sonde_juge_l_encodage_3_comme_avant(tmp_path):
+    """La production, et toute cible qui ne les pose pas : l'encodage 3 et son
+    échantillon, les défauts du Compose du 13 — rien ne change, un retour arrière
+    non plus."""
+    assert cibles.ECHANTILLON_SONDE == (
+        "09_service_embedding/mesures/equivalence/encodage_3.json"
+    )
+    production = cibles.lire("production")
+    sans = cibles.lire(
+        "staging",
+        ecrire(
+            tmp_path,
+            "staging",
+            sans_lignes(
+                VALIDE, "MONITORAGE_ENCODAGE_SONDE", "MONITORAGE_ECHANTILLON_SONDE"
+            ),
+        ),
+    )
+    for c in (production, sans):
+        assert (c.encodage_sonde, c.echantillon_sonde) == (None, None)
+        assert cibles.fichiers_sonde(c, Path("/r"))[0] == Path(
+            "/r/09_service_embedding/mesures/equivalence/encodage_3.json"
+        )
+    assert cibles.fichiers_sonde(production, Path("/r")) == [
+        Path("/r") / cibles.ECHANTILLON_SONDE,
+        Path("/r") / cibles.JOURNAL_SONDE_DEFAUT,
+    ]
+
+
+@pytest.mark.parametrize(
+    "retiree", ["MONITORAGE_ENCODAGE_SONDE", "MONITORAGE_ECHANTILLON_SONDE"]
+)
+def test_l_une_sans_l_autre_est_refusee(tmp_path, retiree: str):
+    with pytest.raises(Arret, match="vont ensemble") as e:
+        cibles.lire(
+            "staging", ecrire(tmp_path, "staging", sans_lignes(VALIDE, retiree))
+        )
+    assert e.value.code == Code.PREREQUIS
+
+
+@pytest.mark.parametrize(
+    ("encodage", "echantillon", "motif"),
+    [
+        ("3", ECHANTILLON_PREPROD, "s'appelle encodage_3.json"),
+        ("4", "../09_service_embedding/mesures/equivalence/encodage_3.json", "4"),
+        ("quatre", ECHANTILLON_PREPROD, "identifiant d'encodage"),
+        ("0", "../x/encodage_0.json", "identifiant d'encodage"),
+    ],
+    ids=["autre-encodage", "autre-echantillon", "illisible", "zero"],
+)
+def test_un_echantillon_qui_n_est_pas_celui_de_l_encodage_est_refuse(
+    tmp_path, encodage: str, echantillon: str, motif: str
+):
+    texte = sans_lignes(
+        VALIDE, "MONITORAGE_ENCODAGE_SONDE", "MONITORAGE_ECHANTILLON_SONDE"
+    ) + (
+        f"MONITORAGE_ENCODAGE_SONDE={encodage}\n"
+        f"MONITORAGE_ECHANTILLON_SONDE={echantillon}\n"
+    )
+    with pytest.raises(Arret, match=motif) as e:
+        cibles.lire("staging", ecrire(tmp_path, "staging", texte))
+    assert e.value.code == Code.PREREQUIS

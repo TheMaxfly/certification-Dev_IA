@@ -1,0 +1,7 @@
+id = "CV3-147"
+origine = "Corpus v3, spec 07, bloc B6 (2026-12-12) — une seule des deux variables de la sonde admise : elle serait ignorée en silence, et la sonde jugerait l'encodage 3 là où la cible en voulait un autre (P2, condition 3)"
+fichier = "15_livraison/src/livraison/cibles.py"
+avant = '''    if (encodage is None) != (echantillon is None):'''
+apres = '''    if False:'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_cibles.py", "-k", "une_sans_l_autre"]
