@@ -56,6 +56,10 @@ def test_masquer_remplace_toutes_les_occurrences():
 
 
 def test_listes_du_depot_valides():
+    """Le seul test qui fige le compte des homonymes admis (dette 12 du corpus v3,
+    spec 07) : le module 05 est propriétaire de la liste. Les autres lecteurs (le test
+    suivant, le module 11) n'en vérifient que des propriétés ; ajouter un homonyme ne
+    demande qu'une correction, ici."""
     masquage, homonymes = p.lire_listes(DONNEES)
     assert len(masquage) == 20
     assert len({e.doc_key for e in masquage}) == 19
