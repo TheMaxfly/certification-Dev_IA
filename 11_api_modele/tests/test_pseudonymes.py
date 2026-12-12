@@ -119,7 +119,9 @@ def test_seuls_des_nombres_sortent():
 def test_la_liste_versionnee_des_homonymes_se_lit():
     admis = pseudonymes.lire_homonymes()
 
-    assert len(admis) == 155  # rapport de l'étape 1 : 155 occurrences admises
+    # 155 occurrences admises à l'étape 1, plus 2 critiques de libraires du corpus v3
+    # (préfixe `critique_libraire`, motif `personnage`).
+    assert len(admis) == 157
     assert all(len(h) == 16 for _, h in admis)
 
 
@@ -135,7 +137,7 @@ def test_l_api_garde_la_liste_en_memoire_et_n_en_dit_que_des_nombres(
     with TestClient(application) as client:
         etat = client.app.state.etat  # type: ignore[attr-defined]
         assert etat.pseudonymes.nb_noms == len(AUTEURS)
-        assert etat.pseudonymes.nb_admis == 155
+        assert etat.pseudonymes.nb_admis == 157  # 155 + 2 critiques de libraires
 
     lignes = "\n".join(FormatJson().format(r) for r in caplog.records)
     assert f'"pseudonymes": {len(AUTEURS)}' in lignes
