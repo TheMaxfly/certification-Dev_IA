@@ -158,3 +158,25 @@ def test_6_le_journal_porte_l_hote_apres_la_cible(o: Outils, tmp_path):
         o, cibles.lire("staging", hote="serveur"), Etiquette(E4, "a" * 40), "x"
     )
     assert (lue.hote, lue.fichiers_hote) == ("serveur", cibles.HOTES["serveur"])
+
+
+def test_swagger_le_journal_dit_l_etat_de_la_documentation(o: Outils, tmp_path):
+    """0.7.0 : une ligne juste après « Hôte », à chaque passage, ouverte ou fermée ;
+    l'adresse écrite est le bouclage, que le hook et le journal admettent."""
+    ouverte, fermee = (
+        deployer.nouvelle_entree(
+            o,
+            cibles.lire("production", hote="serveur", swagger=swagger),
+            Etiquette(E4, "a" * 40),
+            "déploiement",
+        )
+        for swagger in (True, False)
+    )
+    relire = relecture_reelle(tmp_path)
+    for e, attendu in ((ouverte, "ouverte (127.0.0.1:8010)"), (fermee, "fermée")):
+        texte = journal.rendre(e)
+        t = texte.splitlines()
+        (i,) = [n for n, ligne in enumerate(t) if ligne.startswith("| Hôte |")]
+        assert t[i + 1] == f"| Documentation de l'API | {attendu} |"
+        assert journal.adresses_hors_bouclage(texte) == []
+        assert relire(texte) == []

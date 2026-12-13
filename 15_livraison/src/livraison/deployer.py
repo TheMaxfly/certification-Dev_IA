@@ -377,6 +377,7 @@ def nouvelle_entree(
         utilisateur=o.utilisateur(),
         hote=cible.hote,
         fichiers_hote=cibles.HOTES[cible.hote],
+        documentation=cible.documentation,
     )
 
 
@@ -582,9 +583,17 @@ def etat_de(o: Outils, cible: Cible) -> tuple[str, list[str]]:
     return "arrêtée et retirée", tournent
 
 
+def documentation_lue(o: Outils, cible: Cible) -> str:
+    """L'état réel de la documentation d'une cible en marche, lu sur le port de l'API
+    que Docker publie : ni l'option du terminal, ni le dernier journal."""
+    adresses = sante.adresses_api(o, cible.projet)
+    return f"ouverte ({', '.join(adresses)})" if adresses else "fermée"
+
+
 def etat(o: Outils, hote: str = cibles.HOTE_DEFAUT) -> Code:
     """Les deux cibles : leur état (en marche ; arrêtée et retirée ; arrêtée, non
-    retirée, avec le geste), les images servies, le dernier journal."""
+    retirée, avec le geste), les images servies, le dernier journal ; en marche, la
+    documentation de l'API, ouverte ou fermée."""
     for nom in cibles.NOMS:
         cible = cibles.lire(nom, hote=hote)
         texte, tournent = etat_de(o, cible)
@@ -593,4 +602,6 @@ def etat(o: Outils, hote: str = cibles.HOTE_DEFAUT) -> Code:
         if tournent:
             o.afficher(f"  servies : {servies_texte(o, cible)}")
         o.afficher(f"  dernier journal : {dernier.name if dernier else '—'}")
+        if tournent:
+            o.afficher(f"  documentation de l'API : {documentation_lue(o, cible)}")
     return Code.OK

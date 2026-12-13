@@ -26,6 +26,7 @@ from conftest import (
     cible_prometheus,
     cibles,
     cibles_sauf,
+    ouvrir_swagger,
     requete,
     sante_application,
 )
@@ -268,6 +269,53 @@ def test_etat(o: Outils, ecran):
     assert ecran[2].startswith("production (api-modele) : en marche, 4 conteneurs")
     assert "application application-conseiller:0.9.1" in ecran[3]
     assert ecran[4].endswith("_production_e4-livraison.md")
+
+
+@pytest.mark.parametrize(
+    ("publies", "attendu"),
+    [
+        (["127.0.0.1:8010"], "ouverte (127.0.0.1:8010)"),
+        ([], "fermée"),
+        (["0.0.0.0:8010"], "ouverte (adresse non locale:8010)"),
+    ],
+    ids=["ouverte", "fermee", "ailleurs"],
+)
+def test_swagger_etat_lit_le_port_reellement_publie(
+    o: Outils, poste: Poste, ecran, publies: list[str], attendu: str
+):
+    """0.7.0 : `etat` n'a pas l'option ; il dit ce que Docker publie, pour la cible en
+    marche seulement, sans recopier une adresse non locale."""
+    poste.ports_api = publies
+    assert deployer.etat(o, "serveur") == Code.OK
+    lues = [e for e in ecran if "documentation de l'API" in e]
+    assert lues == [f"  documentation de l'API : {attendu}"]
+    (port,) = [c.argv for c in poste.appels if c.nom == "docker.port.api"]
+    assert port == ("docker", "port", "api-modele-api-1", "8010/tcp")
+
+
+def test_swagger_l_oublier_referme(o: Outils, poste: Poste, bouclage: Bouclage):
+    """Un déploiement avec l'option, puis sans elle, puis un retour : après le premier,
+    le fichier de l'option n'est plus passé à Compose, et le journal dit « fermée »."""
+    ouvrir_swagger(poste, bouclage)
+    gestes = (
+        lambda: deployer.deployer(o, "production", hote="serveur", swagger=True),
+        lambda: deployer.deployer(o, "production", hote="serveur"),
+        lambda: retour.retour(o, "production", E4, "essai", hote="serveur"),
+    )
+    lus: list[tuple[bool, bool]] = []
+    for geste in gestes:
+        poste.appels.clear()
+        geste()
+        *_, up = composes(poste)
+        texte = (o.journal / journaux(o)[-1]).read_text(encoding="utf-8")
+        lus.append(
+            (
+                any(x.endswith(deployer.cibles.COMPOSE_SWAGGER) for x in up),
+                "| Documentation de l'API | ouverte (127.0.0.1:8010) |" in texte,
+            )
+        )
+        assert texte.count("| Documentation de l'API |") == 1
+    assert lus == [(True, True), (False, False), (False, False)]
 
 
 def test_etat_d_une_cible_eteinte_avec_le_poste_dit_le_geste(

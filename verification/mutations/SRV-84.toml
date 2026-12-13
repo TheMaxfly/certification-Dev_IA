@@ -1,0 +1,8 @@
+id = "SRV-84"
+origine = "Serveur, spec 11 (2026-12-14) — le journal dit la page fermée alors que l'option l'ouvre"
+fichier = "15_livraison/src/livraison/deployer.py"
+avant = '''        documentation=cible.documentation,
+'''
+apres = ''''''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_journal.py", "-k", "swagger_le_journal"]

@@ -3,8 +3,9 @@
 C'EST LA PREUVE que la grille demande (décision 6 du cadre) : qui (l'utilisateur du
 poste), quand, l'étiquette et son commit, les images et leurs empreintes, les migrations
 avant et après, le verdict de santé, deux durées (pile prête, geste entier), les appels
-facturés relevés, et pour un
-retour arrière le motif et ce qui a été quitté. `index.md` reçoit une ligne par journal.
+facturés relevés, l'état de la documentation de l'API (l'option `--swagger`, ouverte ou
+fermée), et pour un retour arrière le motif et ce qui a été quitté. `index.md` reçoit
+une ligne par journal.
 
 AUCUN SECRET, AUCUNE ADRESSE autre que `127.0.0.1` : avant d'écrire, le texte est relu
 par les motifs **du hook lui-même** (`.githooks/cles-fournisseurs` : clés du poste et
@@ -58,6 +59,8 @@ class Entree:
     #: L'hôte et les fichiers Compose qu'il ajoute (0.2.0).
     hote: str = "poste"
     fichiers_hote: tuple[str, ...] = ()
+    #: L'option `--swagger` du geste (0.7.0) : `Cible.documentation`.
+    documentation: str = "fermée"
     duree_s: float = 0.0
     #: Du lancement des commandes Compose à `/sante` 200 ; `None` si la pile n'a pas
     #: répondu.
@@ -96,6 +99,7 @@ def rendre(e: Entree) -> str:
         "|---|---|",
         f"| Cible | `{e.cible}` |",
         f"| Hôte | {texte_hote(e)} |",
+        f"| Documentation de l'API | {e.documentation} |",
         f"| Geste | {e.geste} |",
         f"| Étiquette | `{e.etiquette}` (commit `{e.commit[:12]}`) |",
         f"| Début (UTC) | {e.debut.strftime('%Y-%m-%d %H:%M:%S')} |",
