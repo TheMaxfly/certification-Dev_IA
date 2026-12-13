@@ -1,0 +1,7 @@
+id = "SRV-74"
+origine = "Serveur, spec 11 (2026-12-14) — le fichier de l'option ajouté sans qu'elle soit demandée : l'oubli ouvrirait la page"
+fichier = "15_livraison/src/livraison/cibles.py"
+avant = '''            *((COMPOSE_SWAGGER,) if swagger else ()),'''
+apres = '''            *((COMPOSE_SWAGGER,) if hote == HOTE_SWAGGER else ()),'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_cibles.py", "-k", "swagger_sans_l_option"]

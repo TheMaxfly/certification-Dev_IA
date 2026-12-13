@@ -24,6 +24,13 @@ processeur du 11 puis son fichier d'hôte versionné (`hotes/serveur.compose.yam
 politique de redémarrage), **après** les Compose des modules 11, 12 et 13 : le dernier
 fichier l'emporte. L'hôte vient de `--hote`, sinon de `LIVRER_HOTE`, sinon `poste` ;
 `lire` le valide.
+
+L'OPTION `--swagger` (0.7.0) ajoute un dernier fichier
+(`options/swagger.compose.yaml`) : la documentation interactive de l'API ouverte, son
+port publié sur l'adresse locale. Elle se demande à chaque geste, par la commande seule
+(aucune variable d'environnement, aucun fichier) : l'oublier referme, jamais l'inverse.
+Elle n'est admise que sur l'hôte `serveur` ; sur le poste, la même page s'ouvre par
+`make demo-direct`.
 """
 
 from __future__ import annotations
@@ -49,6 +56,11 @@ HOTES: dict[str, tuple[str, ...]] = {
     "serveur": (COMPOSE_CPU, COMPOSE_SERVEUR),
 }
 HOTE_DEFAUT = "poste"
+#: L'option `--swagger` : son fichier Compose, passé après ceux de l'hôte ; le seul hôte
+#: qui l'admet ; l'adresse qu'il publie.
+COMPOSE_SWAGGER = "15_livraison/options/swagger.compose.yaml"
+HOTE_SWAGGER = "serveur"
+ADRESSE_API = "127.0.0.1:8010"
 VARIABLE_HOTE = "LIVRER_HOTE"
 ENV_MODULES = ("11_api_modele/.env", "12_application/.env", "02_api_manga/.env")
 ENV_13 = "13_monitorage/.env"
@@ -115,6 +127,13 @@ class Cible:
     #: `None` : les défauts du 13 (l'encodage 3, son échantillon).
     encodage_sonde: int | None = None
     echantillon_sonde: str | None = None
+    #: L'option `--swagger` : la documentation de l'API ouverte, son port publié.
+    swagger: bool = False
+
+    @property
+    def documentation(self) -> str:
+        """L'état de l'option, tel que l'écran et le journal l'écrivent."""
+        return f"ouverte ({ADRESSE_API})" if self.swagger else "fermée"
 
     @property
     def autre(self) -> str:
@@ -147,14 +166,26 @@ def hote_choisi(option: str | None, environ: Mapping[str, str]) -> str:
     return option or environ.get(VARIABLE_HOTE) or HOTE_DEFAUT
 
 
-def lire(nom: str, dossier: Path | None = None, hote: str = HOTE_DEFAUT) -> Cible:
-    """La cible `nom` sur l'hôte `hote`, lue et contrôlée ; sinon refus."""
+def lire(
+    nom: str,
+    dossier: Path | None = None,
+    hote: str = HOTE_DEFAUT,
+    swagger: bool = False,
+) -> Cible:
+    """La cible `nom` sur l'hôte `hote`, lue et contrôlée ; sinon refus. `swagger` :
+    l'option `--swagger`, admise sur le seul hôte `serveur`."""
     if nom not in NOMS:
         raise Arret(Code.PREREQUIS, f"cible {nom!r} : {' ou '.join(NOMS)} seulement")
     if hote not in HOTES:
         raise Arret(
             Code.PREREQUIS,
             f"hôte {hote!r} : {' ou '.join(HOTES)} seulement (--hote, {VARIABLE_HOTE})",
+        )
+    if swagger and hote != HOTE_SWAGGER:
+        raise Arret(
+            Code.PREREQUIS,
+            f"--swagger : hôte {HOTE_SWAGGER} seulement (hôte {hote} ici) ; sur le"
+            " poste, la documentation de l'API s'ouvre par make demo-direct",
         )
     fichier = (dossier or DOSSIER_CIBLES) / f"{nom}.env"
     if not fichier.is_file():
@@ -218,11 +249,13 @@ def lire(nom: str, dossier: Path | None = None, hote: str = HOTE_DEFAUT) -> Cibl
             COMPOSE_12,
             *((COMPOSE_13,) if monitorage else ()),
             *HOTES[hote],
+            *((COMPOSE_SWAGGER,) if swagger else ()),
         ),
         hote=hote,
         journal_sonde=v.get("MONITORAGE_JOURNAL_SONDE") or None,
         encodage_sonde=encodage_sonde,
         echantillon_sonde=echantillon_sonde,
+        swagger=swagger,
     )
 
 

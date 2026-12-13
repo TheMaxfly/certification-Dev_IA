@@ -388,8 +388,9 @@ def deployer(
     relire: Relecture | None = None,
     hote: str = cibles.HOTE_DEFAUT,
     secours: str | None = None,
+    swagger: bool = False,
 ) -> Code:
-    cible = cibles.lire(nom, hote=hote)
+    cible = cibles.lire(nom, hote=hote, swagger=swagger)
     if a_blanc:
         return a_blanc_deployer(o, cible)
     etiquette = depot.exiger_etiquette(o)
@@ -417,7 +418,16 @@ def deployer(
         f"Déploiement de {etiquette.nom} sur {cible.nom} ({cible.projet}, hôte"
         f" {cible.hote})."
     )
+    o.afficher(texte_documentation(cible))
     return lever_et_verifier(o, entree, cible, at, [up], relire)
+
+
+def texte_documentation(cible: Cible) -> str:
+    """La ligne qui dit si l'option `--swagger` est demandée."""
+    demandee = "demandée" if cible.swagger else "non demandée"
+    return (
+        f"Documentation de l'API : {cible.documentation} — option --swagger {demandee}."
+    )
 
 
 def servies_texte(o: Outils, cible: Cible) -> str:
@@ -432,6 +442,7 @@ def a_blanc_deployer(o: Outils, cible: Cible) -> Code:
         f"À blanc — déploiement sur {cible.nom} ({cible.projet}, {cible.base}, hôte"
         f" {cible.hote})."
     )
+    o.afficher(texte_documentation(cible))
     reference = depot.etiquette_de_head(o) or "HEAD"
     verifs: list[tuple[str, Callable[[], object]]] = [
         ("étiquette", lambda: depot.exiger_etiquette(o)),
@@ -501,10 +512,11 @@ def verifier_sante(
     nom: str,
     etiquette: str | None = None,
     hote: str = cibles.HOTE_DEFAUT,
+    swagger: bool = False,
 ) -> Code:
     """`livrer sante` : les contrôles, aux versions de ce qui a été déployé sur la cible
     (`reference_de_sante`)."""
-    cible = cibles.lire(nom, hote=hote)
+    cible = cibles.lire(nom, hote=hote, swagger=swagger)
     reference, provenance = reference_de_sante(o, cible, etiquette)
     controles = sante.verifier(o, cible, sante.attendus(o, reference.nom, cible))
     for ligne in sante.lignes_verdict(controles):

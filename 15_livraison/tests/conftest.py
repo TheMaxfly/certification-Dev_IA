@@ -80,6 +80,14 @@ COMPOSE_SERVEUR = "services:\n" + "".join(
 )
 
 
+#: Le fichier de l'option `--swagger` (0.7.0) : ni image ni politique.
+COMPOSE_SWAGGER = (
+    "services:\n  api:\n    environment:\n"
+    '      API_MODELE_DOCUMENTATION: "vrai"\n'
+    '    ports:\n      - "127.0.0.1:8010:8010"\n'
+)
+
+
 #: Des Dockerfile réduits, aux deux étiquettes : ce que lit l'empreinte des sources.
 DOCKERFILES = {
     "11_api_modele/Dockerfile": "FROM python AS api\nCOPY 11_api_modele/src /app/src\n",
@@ -119,6 +127,7 @@ FICHIERS = {
         "13_monitorage/compose.yaml": "services: {}\n",
         "11_api_modele/compose.cpu.yml": COMPOSE_CPU,
         "15_livraison/hotes/serveur.compose.yaml": COMPOSE_SERVEUR,
+        "15_livraison/options/swagger.compose.yaml": COMPOSE_SWAGGER,
         "11_api_modele/pyproject.toml": pyproject("1.5.0"),
         "02_api_manga/pyproject.toml": pyproject("0.7.0"),
         "12_application/pyproject.toml": pyproject("0.9.1"),

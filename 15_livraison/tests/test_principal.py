@@ -201,3 +201,94 @@ def test_le_makefile_passe_les_options_du_registre(
     # La commande ainsi formée se lit.
     cible = ["--cible", "staging"] if action == "deployer" else []
     assert principal.analyseur().parse_args([action, *cible, *option])
+
+
+# --------------------------------------------------------------------------- #
+#  0.7.0 : l'option `--swagger`, demandée à chaque geste
+# --------------------------------------------------------------------------- #
+
+OUVERTE = (
+    "Documentation de l'API : ouverte (127.0.0.1:8010) — option --swagger demandée."
+)
+FERMEE = "Documentation de l'API : fermée — option --swagger non demandée."
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["deployer", "--cible", "production"],
+        ["deployer", "--cible", "staging", "--a-blanc"],
+        ["sante", "--cible", "production"],
+    ],
+)
+def test_swagger_sur_le_poste_refuse_avant_toute_action(
+    o: Outils, poste: Poste, bouclage, ecran, arguments
+):
+    assert principal.principal([*arguments, "--swagger"], o) == 20
+    assert len(ecran) == 1 and "make demo-direct" in ecran[0]
+    assert poste.appels == [] and bouclage.demandes == []
+    assert not o.journal.exists()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["retour", "--cible", "production", "--vers", E3, "--motif", "essai"],
+        ["arreter", "--cible", "production"],
+        ["etat"],
+        ["tirer"],
+        ["construire"],
+    ],
+)
+def test_swagger_n_existe_que_pour_deployer_et_sante(o: Outils, poste, arguments):
+    with pytest.raises(SystemExit):
+        principal.principal([*arguments, "--swagger"], o)
+    assert poste.appels == []
+
+
+def test_swagger_l_a_blanc_dit_si_l_option_est_demandee(o: Outils, ecran):
+    texte = a_blanc(o, ecran, "--hote", "serveur", "--swagger")
+    assert OUVERTE in ecran and FERMEE not in ecran
+    assert (
+        "-f 15_livraison/hotes/serveur.compose.yaml"
+        " -f 15_livraison/options/swagger.compose.yaml up -d" in texte
+    )
+    for hote in ("poste", "serveur"):
+        texte = a_blanc(o, ecran, "--hote", hote)
+        assert FERMEE in ecran and OUVERTE not in ecran
+        assert "swagger.compose.yaml" not in texte
+
+
+def test_swagger_aucune_variable_d_environnement_ne_l_ouvre(o: Outils, ecran):
+    o.environ = {"LIVRER_HOTE": "serveur", "SWAGGER": "1", "LIVRER_SWAGGER": "1"}
+    assert "swagger.compose.yaml" not in a_blanc(o, ecran)
+    assert FERMEE in ecran
+
+
+def make_n(*arguments: str, **environ: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603 — commande fixe, rien n'est exécuté
+        ["make", "-n", "-s", "livrer", "CIBLE=staging", "HOTE=serveur", *arguments],  # noqa: S607
+        cwd=DEPOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", **environ},
+    )
+
+
+@pytest.mark.parametrize("action", ["deployer", "sante"])
+def test_swagger_le_makefile_la_passe_sur_sa_seule_ligne_de_commande(action: str):
+    """Exportée dans le terminal de `make`, la variable ne compte pas : `make` importe
+    l'environnement, et l'ouverture se demande à chaque geste."""
+    demandee = make_n(f"ACTION={action}", "SWAGGER=1")
+    assert demandee.returncode == 0 and "--swagger" in demandee.stdout
+    for environ in ({}, {"SWAGGER": "1"}):
+        sans = make_n(f"ACTION={action}", **environ)
+        assert sans.returncode == 0 and "--swagger" not in sans.stdout
+
+
+@pytest.mark.parametrize("valeur", ["0", "oui", "1 2"])
+def test_swagger_le_makefile_refuse_une_autre_valeur(valeur: str):
+    """Ni ouverte par un `0`, ni laissée fermée en silence par un `oui`."""
+    r = make_n("ACTION=deployer", f"SWAGGER={valeur}")
+    assert r.returncode == 2 and "SWAGGER=1, ou rien" in r.stderr

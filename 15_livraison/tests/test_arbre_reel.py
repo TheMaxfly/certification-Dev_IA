@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import yaml
 from conftest import (
     CIBLES,
     E4,
@@ -44,6 +45,7 @@ from livraison.cibles import (
     COMPOSE_13,
     COMPOSE_CPU,
     COMPOSE_SERVEUR,
+    COMPOSE_SWAGGER,
 )
 from livraison.cibles import lire as lire_cible
 from livraison.codes import Arret, Code
@@ -329,3 +331,35 @@ def test_13_les_valeurs_attendues_lues_sur_les_vrais_fichiers(
     )
     cpu = lecture_compose.services(lu(COMPOSE_CPU))
     assert cpu["embedding"]["deploy"] is None  # `!reset {}` : remis au défaut
+
+
+# --------------------------------------------------------------------------- #
+#  Le fichier de l'option `--swagger`, sur les vrais fichiers du dépôt (0.7.0)
+# --------------------------------------------------------------------------- #
+
+
+def test_swagger_le_fichier_n_ouvre_que_la_page_et_le_port_local():
+    """Le seul service `api`, une variable, un port en toutes lettres. Tout le reste
+    est refusé : une autre variable (le contrôle d'exploitation des modèles compris),
+    une autre adresse, un autre port."""
+    assert yaml.safe_load(lu(COMPOSE_SWAGGER)) == {
+        "services": {
+            "api": {
+                "environment": {"API_MODELE_DOCUMENTATION": "vrai"},
+                "ports": ["127.0.0.1:8010:8010"],
+            }
+        }
+    }
+    assert not any("$" in ligne for ligne in lignes_utiles(lu(COMPOSE_SWAGGER)))
+
+
+def test_swagger_la_variable_est_celle_que_le_compose_du_11_transmet():
+    assert "API_MODELE_DOCUMENTATION: ${API_MODELE_DOCUMENTATION:-}" in lu(COMPOSE_11)
+    assert "    ports: !reset []\n" in lu(COMPOSE_12)
+
+
+def test_swagger_ne_change_ni_l_image_ni_la_politique_attendues(o: Outils):
+    ferme = lire_cible("production", hote="serveur")
+    ouvert = lire_cible("production", hote="serveur", swagger=True)
+    reel = arbre_de_travail(o)
+    assert sante.attendus(reel, "HEAD", ouvert) == sante.attendus(reel, "HEAD", ferme)

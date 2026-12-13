@@ -571,9 +571,9 @@ def test_l_autre_cible_est_lue_avec_le_meme_hote(o: Outils, poste: Poste, monkey
     lues: list[tuple[str, str]] = []
     lire = deployer.cibles.lire
 
-    def espion(nom, dossier=None, hote="poste"):
+    def espion(nom, dossier=None, hote="poste", **options):
         lues.append((nom, hote))
-        return lire(nom, dossier, hote)
+        return lire(nom, dossier, hote, **options)
 
     monkeypatch.setattr(deployer.cibles, "lire", espion)
     with pytest.raises(Arret, match="la cible production tourne"):
