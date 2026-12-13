@@ -23,6 +23,7 @@ from conftest import (
     Poste,
     cible_prometheus,
     cibles_sauf,
+    ouvrir_swagger,
     sante_application,
 )
 from conftest import cibles as cibles_reponse
@@ -604,3 +605,111 @@ def test_sans_image_ni_service_lus_les_deux_controles_manquent():
     assert sante.controle_redemarrage(mixte, {"a": "no", "b": "x"}).attendu == (
         "a:no, b:x"
     )
+
+
+# --------------------------------------------------------------------------- #
+#  L'option `--swagger` (0.7.0)
+# --------------------------------------------------------------------------- #
+
+API_PUBLIEE = "http://127.0.0.1:8010"
+SWAGGER = {
+    "api · /v1/docs (port publié)",
+    "api · port publié",
+    "api · /v1/info sans clé (port publié)",
+    "api · /metrics (port publié)",
+}
+
+
+def verifier_serveur(o: Outils, poste: Poste, *, swagger: bool) -> list[sante.Controle]:
+    cible = cibles.lire(PRODUCTION, hote="serveur", swagger=swagger)
+    at = sante.attendus(o, E4, cible)
+    poste.politiques = dict.fromkeys(at.redemarrage, "unless-stopped")
+    poste.en_marche["api-modele"]["embedding"] = IMAGE_TEI_CPU
+    return sante.verifier(o, cible, at)
+
+
+def objets(controles: list[sante.Controle]) -> set[str]:
+    return {f"{c.service} · {c.objet}" for c in controles}
+
+
+def test_swagger_quatre_controles_de_plus(o: Outils, poste: Poste, bouclage: Bouclage):
+    ouvrir_swagger(poste, bouclage)
+    sans = verifier_serveur(o, poste, swagger=False)
+    avec = verifier_serveur(o, poste, swagger=True)
+    assert len(avec) == len(sans) + 4
+    assert objets(avec) - objets(sans) == SWAGGER
+    assert manques(avec) == [] and sante.verte(avec)
+
+
+def test_swagger_sans_l_option_rien_n_est_cherche(
+    o: Outils, poste: Poste, bouclage: Bouclage
+):
+    """Page ouverte ou non, `sante` sans l'option ne juge que ses contrôles d'avant."""
+    ouvrir_swagger(poste, bouclage)
+    assert not objets(verifier_serveur(o, poste, swagger=False)) & SWAGGER
+    assert not [u for u in bouclage.demandes if u.startswith(API_PUBLIEE)]
+    assert "docker.port.api" not in poste.noms()
+
+
+@pytest.mark.parametrize(
+    ("chemin", "statut", "manque"),
+    [
+        ("/v1/docs", 404, "api · /v1/docs (port publié)"),
+        ("/v1/info", 200, "api · /v1/info sans clé (port publié)"),
+        ("/metrics", 200, "api · /metrics (port publié)"),
+    ],
+    ids=["page", "info", "metriques"],
+)
+def test_swagger_une_reponse_inattendue_fait_echouer(
+    o: Outils,
+    poste: Poste,
+    bouclage: Bouclage,
+    chemin: str,
+    statut: int,
+    manque: str,
+):
+    ouvrir_swagger(poste, bouclage)
+    bouclage.reponses[f"{API_PUBLIEE}{chemin}"] = (statut, "{}")
+    c = verifier_serveur(o, poste, swagger=True)
+    assert manques(c) == [manque] and not sante.verte(c)
+
+
+@pytest.mark.parametrize(
+    ("publies", "constate"),
+    [
+        (["0.0.0.0:8010", "[::]:8010"], "adresse non locale:8010, " * 2),
+        (
+            ["127.0.0.1:8010", "10.0.0.2:8010"],
+            "127.0.0.1:8010, adresse non locale:8010",
+        ),
+        (["127.0.0.1:8011"], "127.0.0.1:8011"),
+        ([], "—"),
+    ],
+    ids=["partout", "deux adresses", "autre port", "non publié"],
+)
+def test_swagger_le_port_n_est_lie_qu_a_l_adresse_locale(
+    o: Outils,
+    poste: Poste,
+    bouclage: Bouclage,
+    publies: list[str],
+    constate: str,
+):
+    """Une adresse non locale fait échouer, et n'est jamais recopiée."""
+    ouvrir_swagger(poste, bouclage)
+    poste.ports_api = publies
+    c = verifier_serveur(o, poste, swagger=True)
+    assert manques(c) == ["api · port publié"]
+    assert controle_de(c, "api · port publié").constate == constate.removesuffix(", ")
+
+
+def test_swagger_aucune_cle_n_est_envoyee(o: Outils, poste: Poste, bouclage: Bouclage):
+    """Les requêtes passent par `o.http`, qui ne prend qu'une adresse : ni en-tête, ni
+    clé ; chacune des trois adresses est demandée une fois."""
+    ouvrir_swagger(poste, bouclage)
+    verifier_serveur(o, poste, swagger=True)
+    publiees = [u for u in bouclage.demandes if u.startswith(API_PUBLIEE)]
+    assert publiees == [
+        f"{API_PUBLIEE}/v1/docs",
+        f"{API_PUBLIEE}/v1/info",
+        f"{API_PUBLIEE}/metrics",
+    ]

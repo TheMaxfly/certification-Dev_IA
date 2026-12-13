@@ -34,6 +34,11 @@ L'API N'EST PAS PUBLIÉE (on l'atteint par l'application) : ses deux routes sont
 **dans son conteneur** (`docker exec`), par un court programme Python ; `/v1/info`
 exige une clé, que ce programme prend dans l'environnement du conteneur — elle n'en sort
 pas : `livrer` ne la lit ni ne l'affiche, il ne reçoit que quatre champs.
+
+AVEC L'OPTION `--swagger` (0.7.0), quatre contrôles de plus, joués sans clé par le port
+publié : la page `/v1/docs` répond ; le port de l'API n'est lié qu'à `127.0.0.1:8010`
+(`docker port`, ce que Docker publie réellement) ; `/v1/info` sans clé rend 401 ;
+`/metrics` rend 404. Sans l'option, aucun des quatre : `sante` ne cherche pas la page.
 """
 
 from __future__ import annotations
@@ -44,7 +49,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from livraison import depot, images, lecture_compose
-from livraison.cibles import Cible
+from livraison.cibles import ADRESSE_API, Cible
 from livraison.codes import Arret, Code
 from livraison.outils import Commande, Outils, json_objet, lignes, liste, objet
 
@@ -268,6 +273,41 @@ def controle_redemarrage(at: Attendus, lues: Mapping[str, str]) -> Controle:
         + (f" ({', '.join(ecarts)})" if ecarts else ""),
         bool(attendues) and not ecarts,
     )
+
+
+def adresses_api(o: Outils, projet: str) -> list[str]:
+    """Où Docker publie le port de l'API de la cible (`docker port`) ; aucune adresse :
+    le port n'est pas publié. Une adresse autre que `127.0.0.1` n'est pas recopiée
+    (écran et journal n'en portent aucune) : « adresse non locale:<port> »."""
+    s = o.lanceur(
+        Commande(
+            "docker.port.api",
+            ("docker", "port", f"{projet}-api-1", "8010/tcp"),
+            dossier=o.racine,
+        )
+    )
+    if s.code != 0:
+        return []
+    lues = [ligne.rpartition(":") for ligne in lignes(s)]
+    return [
+        f"{a if a == '127.0.0.1' else 'adresse non locale'}:{port}"
+        for a, _, port in lues
+    ]
+
+
+def controles_swagger(o: Outils, projet: str) -> list[Controle]:
+    """Les quatre contrôles de l'option `--swagger`, sans clé, par le port publié."""
+    base = f"http://{ADRESSE_API}"
+    page, _ = lire_json(o, f"{base}/v1/docs")
+    adresses = ", ".join(adresses_api(o, projet)) or None
+    sans_cle, _ = o.http(f"{base}/v1/info")
+    metriques, _ = o.http(f"{base}/metrics")
+    return [
+        controle("api", "/v1/docs (port publié)", "200", page),
+        controle("api", "port publié", ADRESSE_API, adresses),
+        controle("api", "/v1/info sans clé (port publié)", "401", sans_cle),
+        controle("api", "/metrics (port publié)", "404", metriques),
+    ]
 
 
 def migrations(o: Outils, base: str) -> tuple[int, int]:
@@ -544,6 +584,8 @@ def verifier(
                 bool(prom) and not hors,
             )
         )
+    if cible.swagger:
+        c += controles_swagger(o, cible.projet)
     return c
 
 

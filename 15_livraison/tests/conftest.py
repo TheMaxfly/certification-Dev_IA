@@ -217,6 +217,8 @@ class Poste:
     #: Service → politique de redémarrage lue par `docker inspect` ; `no` sinon (la
     #: forme du poste, où tous les services sont en `restart: "no"`).
     politiques: dict[str, str] = field(default_factory=dict[str, str])
+    #: Où Docker publie le port de l'API ; vide : `docker port` refuse (code 1).
+    ports_api: list[str] = field(default_factory=list[str])
     compose_code: int = 0
     migrations: tuple[int, int] = (30, 0)
     encodage: str = "3"
@@ -336,6 +338,11 @@ class Poste:
             return Sortie(0, "".join(f"{s}\t{i}\n" for s, i in servies.items()))
         if a[:2] == ("docker", "inspect"):
             return Sortie(0, "".join(self.politique(n) for n in a[4:]))
+        if a[:2] == ("docker", "port"):
+            if not self.ports_api:
+                refus = f"no public port '{a[3]}' published for {a[2]}"
+                return Sortie(1, stderr=refus)
+            return Sortie(0, "".join(f"{p}\n" for p in self.ports_api))
         if a[:3] == ("docker", "network", "ls"):
             projet = a[a.index("--filter") + 1].rsplit("=", 1)[1]
             return Sortie(0, "".join(f"{r}\n" for r in self.reseaux.get(projet, [])))
@@ -551,6 +558,18 @@ def bouclage_sain(port_app: int = 8020, port_cat: int = 8000) -> Bouclage:
             COUT: requete("0.0123"),
         }
     )
+
+
+def ouvrir_swagger(poste: Poste, bouclage: Bouclage) -> None:
+    """La pile telle que l'option `--swagger` la lève : le port publié, et ce que
+    l'API y rend sans clé."""
+    poste.ports_api = ["127.0.0.1:8010"]
+    api = "http://127.0.0.1:8010"
+    bouclage.reponses |= {
+        f"{api}/v1/docs": (200, "<!doctype html>"),
+        f"{api}/v1/info": (401, "{}"),
+        f"{api}/metrics": (404, "{}"),
+    }
 
 
 #: Les deux fichiers hors dépôt que la sonde du 13 monte (0.2.0 : exigés) — les défauts
