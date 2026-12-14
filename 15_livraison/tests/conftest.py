@@ -217,8 +217,10 @@ class Poste:
     #: Service → politique de redémarrage lue par `docker inspect` ; `no` sinon (la
     #: forme du poste, où tous les services sont en `restart: "no"`).
     politiques: dict[str, str] = field(default_factory=dict[str, str])
-    #: Où Docker publie le port de l'API ; vide : `docker port` refuse (code 1).
+    #: Où Docker publie le port de l'API ; vide : rien de publié (code 0, sans ligne).
     ports_api: list[str] = field(default_factory=list[str])
+    #: Ce que rend `docker port` s'il échoue (conteneur absent, Docker injoignable).
+    port_refus: Sortie | None = None
     compose_code: int = 0
     migrations: tuple[int, int] = (30, 0)
     encodage: str = "3"
@@ -339,10 +341,9 @@ class Poste:
         if a[:2] == ("docker", "inspect"):
             return Sortie(0, "".join(self.politique(n) for n in a[4:]))
         if a[:2] == ("docker", "port"):
-            if not self.ports_api:
-                refus = f"no public port '{a[3]}' published for {a[2]}"
-                return Sortie(1, stderr=refus)
-            return Sortie(0, "".join(f"{p}\n" for p in self.ports_api))
+            if self.port_refus:
+                return self.port_refus
+            return Sortie(0, "".join(f"8010/tcp -> {p}\n" for p in self.ports_api))
         if a[:3] == ("docker", "network", "ls"):
             projet = a[a.index("--filter") + 1].rsplit("=", 1)[1]
             return Sortie(0, "".join(f"{r}\n" for r in self.reseaux.get(projet, [])))

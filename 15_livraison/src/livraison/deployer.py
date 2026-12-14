@@ -585,15 +585,19 @@ def etat_de(o: Outils, cible: Cible) -> tuple[str, list[str]]:
 
 def documentation_lue(o: Outils, cible: Cible) -> str:
     """L'état réel de la documentation d'une cible en marche, lu sur le port de l'API
-    que Docker publie : ni l'option du terminal, ni le dernier journal."""
-    adresses = sante.adresses_api(o, cible.projet)
+    que Docker publie : ni l'option du terminal, ni le dernier journal. Une lecture qui
+    échoue n'est pas une page fermée : « non lue », et la cause."""
+    try:
+        adresses = sante.adresses_api(o, cible.projet)
+    except sante.PortNonLu as e:
+        return f"non lue ({e})"
     return f"ouverte ({', '.join(adresses)})" if adresses else "fermée"
 
 
 def etat(o: Outils, hote: str = cibles.HOTE_DEFAUT) -> Code:
     """Les deux cibles : leur état (en marche ; arrêtée et retirée ; arrêtée, non
     retirée, avec le geste), les images servies, le dernier journal ; en marche, la
-    documentation de l'API, ouverte ou fermée."""
+    documentation de l'API : ouverte, fermée ou non lue."""
     for nom in cibles.NOMS:
         cible = cibles.lire(nom, hote=hote)
         texte, tournent = etat_de(o, cible)

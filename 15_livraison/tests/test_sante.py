@@ -29,7 +29,7 @@ from conftest import (
 from conftest import cibles as cibles_reponse
 
 from livraison import cibles, deployer, sante
-from livraison.outils import Outils
+from livraison.outils import Outils, Sortie
 
 PRODUCTION = "production"
 
@@ -236,8 +236,6 @@ def test_une_api_illisible_dans_son_conteneur(o: Outils, poste: Poste):
 def test_migrate_illisible_est_un_manque(o: Outils, poste: Poste, monkeypatch):
     def illisible(c):
         if "migrate.py" in c.argv:
-            from livraison.outils import Sortie
-
             return Sortie(1, "", "erreur")
         return Poste.__call__(poste, c)
 
@@ -307,7 +305,6 @@ def test_lire_json_tolere_un_corps_illisible(o: Outils, bouclage: Bouclage):
 
 def test_docker_qui_ne_repond_pas(o: Outils):
     from livraison.codes import Arret
-    from livraison.outils import Sortie
 
     o.lanceur = lambda c: Sortie(1, "", "docker absent")
     with pytest.raises(Arret, match="docker ne répond pas"):
@@ -559,7 +556,6 @@ def test_9_une_politique_vide_se_lit_no_et_docker_muet_est_un_refus(
     o: Outils, poste: Poste
 ):
     from livraison.codes import Arret
-    from livraison.outils import Sortie
 
     appel = Poste.__call__
 
@@ -700,6 +696,16 @@ def test_swagger_le_port_n_est_lie_qu_a_l_adresse_locale(
     c = verifier_serveur(o, poste, swagger=True)
     assert manques(c) == ["api · port publié"]
     assert controle_de(c, "api · port publié").constate == constate.removesuffix(", ")
+
+
+def test_swagger_un_port_non_lu_fait_echouer(
+    o: Outils, poste: Poste, bouclage: Bouclage
+):
+    """Une lecture qui échoue ne passe pas pour un port bien lié."""
+    ouvrir_swagger(poste, bouclage)
+    poste.port_refus = Sortie(1, stderr="No such container: api-modele-api-1")
+    c = verifier_serveur(o, poste, swagger=True)
+    assert manques(c) == ["api · port publié"]
 
 
 def test_swagger_aucune_cle_n_est_envoyee(o: Outils, poste: Poste, bouclage: Bouclage):

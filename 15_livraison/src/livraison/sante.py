@@ -275,20 +275,34 @@ def controle_redemarrage(at: Attendus, lues: Mapping[str, str]) -> Controle:
     )
 
 
+class PortNonLu(Exception):
+    """`docker port` a échoué : l'état du port de l'API n'est pas connu."""
+
+
 def adresses_api(o: Outils, projet: str) -> list[str]:
     """Où Docker publie le port de l'API de la cible (`docker port`) ; aucune adresse :
     le port n'est pas publié. Une adresse autre que `127.0.0.1` n'est pas recopiée
-    (écran et journal n'en portent aucune) : « adresse non locale:<port> »."""
+    (écran et journal n'en portent aucune) : « adresse non locale:<port> ».
+
+    La liste entière du conteneur est lue, sans nommer le port : nommé, un port non
+    publié rend le code 1, comme une lecture qui échoue. Ici, un code non nul ne dit
+    qu'une chose, `PortNonLu`, avec la cause que donne Docker."""
     s = o.lanceur(
         Commande(
             "docker.port.api",
-            ("docker", "port", f"{projet}-api-1", "8010/tcp"),
+            ("docker", "port", f"{projet}-api-1"),
             dossier=o.racine,
         )
     )
     if s.code != 0:
-        return []
-    lues = [ligne.rpartition(":") for ligne in lignes(s)]
+        cause = s.stderr.strip().partition("\n")[0]
+        raise PortNonLu(cause or f"docker port, code {s.code}")
+    prefixe = "8010/tcp -> "
+    lues = [
+        ligne.removeprefix(prefixe).rpartition(":")
+        for ligne in lignes(s)
+        if ligne.startswith(prefixe)
+    ]
     return [
         f"{a if a == '127.0.0.1' else 'adresse non locale'}:{port}"
         for a, _, port in lues
@@ -299,7 +313,10 @@ def controles_swagger(o: Outils, projet: str) -> list[Controle]:
     """Les quatre contrôles de l'option `--swagger`, sans clé, par le port publié."""
     base = f"http://{ADRESSE_API}"
     page, _ = lire_json(o, f"{base}/v1/docs")
-    adresses = ", ".join(adresses_api(o, projet)) or None
+    try:
+        adresses = ", ".join(adresses_api(o, projet)) or None
+    except PortNonLu:
+        adresses = None
     sans_cle, _ = o.http(f"{base}/v1/info")
     metriques, _ = o.http(f"{base}/metrics")
     return [

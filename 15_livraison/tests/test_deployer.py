@@ -34,7 +34,7 @@ from conftest import (
 from livraison import __main__ as principal
 from livraison import deployer, journal, retour
 from livraison.codes import Arret, Code
-from livraison.outils import Outils
+from livraison.outils import Outils, Sortie
 
 
 def composes(poste: Poste) -> list[tuple[str, ...]]:
@@ -290,7 +290,49 @@ def test_swagger_etat_lit_le_port_reellement_publie(
     lues = [e for e in ecran if "documentation de l'API" in e]
     assert lues == [f"  documentation de l'API : {attendu}"]
     (port,) = [c.argv for c in poste.appels if c.nom == "docker.port.api"]
-    assert port == ("docker", "port", "api-modele-api-1", "8010/tcp")
+    assert port == ("docker", "port", "api-modele-api-1")
+
+
+@pytest.mark.parametrize(
+    ("refus", "cause"),
+    [
+        (
+            Sortie(1, stderr="No such container: api-modele-api-1\nune suite\n"),
+            "No such container: api-modele-api-1",
+        ),
+        (Sortie(125), "docker port, code 125"),
+    ],
+    ids=["dite", "muette"],
+)
+def test_swagger_etat_un_port_non_lu_n_est_pas_une_page_fermee(
+    o: Outils, poste: Poste, ecran, refus: Sortie, cause: str
+):
+    """Une lecture qui échoue ne dit rien de la page : « non lue », et la cause sur une
+    ligne ; le reste de l'état est donné quand même."""
+    poste.ports_api, poste.port_refus = ["127.0.0.1:8010"], refus
+    assert deployer.etat(o, "serveur") == Code.OK
+    lues = [e for e in ecran if "documentation de l'API" in e]
+    assert lues == [f"  documentation de l'API : non lue ({cause})"]
+
+
+@pytest.mark.parametrize(
+    ("swagger", "attendu"),
+    [
+        (True, "ouverte (127.0.0.1:8010) — option --swagger demandée."),
+        (False, "fermée — option --swagger non demandée."),
+    ],
+    ids=["demandee", "non demandee"],
+)
+def test_swagger_le_deploiement_reel_dit_l_option_avant_de_lever(
+    o: Outils, poste: Poste, bouclage: Bouclage, ecran, swagger: bool, attendu: str
+):
+    """La même ligne que la commande à blanc, une seule fois, juste après l'annonce du
+    déploiement : Compose n'a encore rien levé."""
+    ouvrir_swagger(poste, bouclage)
+    deployer.deployer(o, "production", hote="serveur", swagger=swagger)
+    lues = [i for i, e in enumerate(ecran) if e.startswith("Documentation de l'API")]
+    assert [ecran[i] for i in lues] == [f"Documentation de l'API : {attendu}"]
+    assert ecran[lues[0] - 1].startswith("Déploiement de e4-livraison")
 
 
 def test_swagger_l_oublier_referme(o: Outils, poste: Poste, bouclage: Bouclage):
@@ -347,8 +389,6 @@ def test_etat_des_reseaux_seuls_restent(o: Outils, poste: Poste, ecran):
 
 
 def test_docker_qui_ne_repond_pas(o: Outils):
-    from livraison.outils import Sortie
-
     o.lanceur = lambda c: Sortie(1, "", "absent")
     with pytest.raises(Arret, match="docker ne répond pas"):
         deployer.en_marche(o, "api-modele")
@@ -600,8 +640,6 @@ def test_un_arret_qui_laisse_des_reseaux_est_un_echec(o: Outils, poste: Poste):
 
 
 def test_docker_qui_ne_dit_pas_ce_qui_reste(o: Outils, poste: Poste):
-    from livraison.outils import Sortie
-
     appel = Poste.__call__
 
     def muet(c):

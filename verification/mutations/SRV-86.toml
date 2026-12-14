@@ -1,0 +1,9 @@
+id = "SRV-86"
+origine = "Serveur, spec 11 (2026-12-14) — etat dit la page fermée quand la lecture du port échoue"
+fichier = "15_livraison/src/livraison/sante.py"
+avant = '''        raise PortNonLu(cause or f"docker port, code {s.code}")
+'''
+apres = '''        return []
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "swagger_etat_un_port_non_lu"]

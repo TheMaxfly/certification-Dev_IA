@@ -50,7 +50,8 @@ COMPOSE_12 = "12_application/compose.yaml"
 COMPOSE_13 = "13_monitorage/compose.yaml"
 COMPOSE_CPU = "11_api_modele/compose.cpu.yml"
 COMPOSE_SERVEUR = "15_livraison/hotes/serveur.compose.yaml"
-#: L'hôte → les fichiers Compose qu'il ajoute, en dernier et dans cet ordre.
+#: L'hôte → les fichiers Compose qu'il ajoute après ceux des modules, dans cet ordre ;
+#: seul celui de l'option `--swagger` passe après eux.
 HOTES: dict[str, tuple[str, ...]] = {
     "poste": (),
     "serveur": (COMPOSE_CPU, COMPOSE_SERVEUR),
