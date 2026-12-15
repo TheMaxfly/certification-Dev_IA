@@ -22,3 +22,4 @@ Une ligne par déploiement, retour arrière ou arrêt, écrite par `livrer`
 | 2026-12-07 15:51:51 | production | déploiement | `serveur-profil-hote` | santé verte | [20261207T155151Z_production_serveur-profil-hote.md](20261207T155151Z_production_serveur-profil-hote.md) |
 | 2026-12-08 01:09:26 | staging | déploiement | `serveur-acces` | santé verte | [20261208T010926Z_staging_serveur-acces.md](20261208T010926Z_staging_serveur-acces.md) |
 | 2026-12-08 01:33:08 | production | déploiement | `serveur-acces` | santé verte | [20261208T013308Z_production_serveur-acces.md](20261208T013308Z_production_serveur-acces.md) |
+| 2026-12-15 08:56:57 | staging | déploiement | `corpus-v3-1` | santé verte | [20261215T085657Z_staging_corpus-v3-1.md](20261215T085657Z_staging_corpus-v3-1.md) |

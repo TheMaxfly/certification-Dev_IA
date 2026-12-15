@@ -55,10 +55,10 @@ locales, comme avant.
 
 **La production en cours, au 8 décembre 2026, a été livrée par l'ancien chemin** : ses
 images ont été construites sur le poste et transférées au serveur par
-`transferer.sh images`, à l'étiquette `serveur-acces`. La chaîne par le registre
-s'éprouve jusqu'au staging du poste, à la livraison `livraison-registre` ; sa première
-utilisation sur le serveur est écrite, non jouée (« La première utilisation sur le
-serveur »).
+`transferer.sh images`, à l'étiquette `serveur-acces`. La chaîne par le registre a été
+jouée jusqu'au staging du poste le 15 décembre 2026, à l'étiquette `corpus-v3-1`
+(« La première utilisation du registre, au poste ») ; sa première utilisation sur le
+serveur est écrite, non jouée (« La première utilisation sur le serveur »).
 
 **Construire** exige un arbre propre, sur `main`, exactement à une étiquette annotée
 (`git describe --exact-match`) ; dans le workflow (`--registre`), la tête détachée est
@@ -313,14 +313,43 @@ du poste au serveur, puis
 
 ### Installer, configurer et tester la chaîne
 
-1. **Le workflow** ne demande rien. Son jeton est celui de GitHub (`GITHUB_TOKEN`), avec
-   `packages: write` sur la seule tâche qui publie. Il crée les paquets à la première
-   publication, liés au dépôt par l'étiquette `org.opencontainers.image.source`.
-2. **La visibilité des paquets** : privés. Elle se relit sur la page des paquets du
-   compte, ou par la garde de `publier` à chaque poussée.
+1. **Le workflow** : son jeton est celui de GitHub (`GITHUB_TOKEN`), avec
+   `packages: write` sur la seule tâche qui publie. Il pousse dans des paquets **qui
+   existent déjà**, créés privés par le mainteneur (point 2), et les lie au dépôt par
+   l'étiquette `org.opencontainers.image.source`.
+2. **La visibilité des paquets** : privés. **Un paquet que le workflow crée lui-même naît
+   public** : le dépôt est public, et le paquet en prend la visibilité. La garde de
+   `publier` l'a arrêté au premier essai (15 décembre 2026, la sonde, seule poussée) ; un
+   paquet public ne redevient pas privé, il se supprime. Les quatre paquets sont donc
+   créés d'avance, une fois, par le mainteneur :
+   - un jeton classique de portée `write:packages` **seule**, par
+     `https://github.com/settings/tokens/new?scopes=write:packages` (le formulaire
+     ordinaire coche d'office `repo` avec `write:packages`), durée la plus courte ;
+     `docker login ghcr.io --username <compte>`, le jeton tapé ;
+   - pour chaque paquet, une image sans rapport, sous une étiquette qui n'est pas une
+     version (`livrer` ne lit le registre que par version) :
+
+     ```bash
+     P=api-modele   # puis api-catalogue, application-conseiller, monitorage-sonde
+     docker tag hello-world:latest "ghcr.io/themaxfly/${P}:amorce"
+     docker push --platform linux/amd64 "ghcr.io/themaxfly/${P}:amorce"   # magasin containerd : une plateforme
+     docker image rm "ghcr.io/themaxfly/${P}:amorce"
+     ```
+
+     (`${P}`, avec les accolades : sous zsh, `$P:a` est un modificateur de chemin) ;
+   - sur la page de chaque paquet : « Private » vérifié, puis **Package settings →
+     Manage Actions access → Add Repository**, le dépôt, rôle **Write** (ajouté en
+     « Read » par défaut). Ne pas lier le paquet au dépôt à la main : la première
+     poussée du workflow le fait ;
+   - `docker logout ghcr.io`, puis le jeton supprimé sur GitHub.
+
+   La visibilité se relit sur la page des paquets du compte, ou sans identifiant :
+   `curl -s -o /dev/null -w '%{http_code}' "https://ghcr.io/token?scope=repository:themaxfly/<paquet>:pull"`
+   rend 401 pour un paquet privé, 403 pour un paquet absent, 200 pour un paquet public.
 3. **Un jeton en lecture seule par hôte** (`read:packages`), créé par le mainteneur sur
-   GitHub, puis `docker login ghcr.io` sur le poste et sur le serveur, le jeton tapé ou
-   lu sur l'entrée standard. Jamais dans le dépôt ni dans un fichier d'environnement de
+   GitHub (`https://github.com/settings/tokens/new?scopes=read:packages`), puis
+   `docker login ghcr.io` sur le poste et sur le serveur, le jeton tapé ou lu sur
+   l'entrée standard. Jamais dans le dépôt ni dans un fichier d'environnement de
    la pile.
 4. **Tester** :
    - pousser une étiquette annotée hors de `main` : la tâche `etiquette` rougit, rien
@@ -342,7 +371,7 @@ Une étiquette ne se déplace pas : on corrige, puis on pose l'étiquette suivan
 | `construire --registre`, code 20, « registre injoignable » | le registre ne répond pas | rejouer le workflow plus tard (`workflow_dispatch`) |
 | `relire`, code 90 | un constat non admis | « Quand la relecture arrête la publication » |
 | `publier`, « déjà au registre » | une version présente : elle ne se réécrit jamais | monter la version |
-| `publier`, code 90, « lisible sans identifiant » | le paquet est public | le mainteneur décide ; rien d'autre n'a été poussé |
+| `publier`, code 90, « lisible sans identifiant » | le paquet est public (créé par le workflow : il naît public) | rien d'autre n'a été poussé ; le mainteneur décide : supprimer le paquet, le recréer privé d'avance (« Installer, configurer et tester la chaîne », point 2), rejouer le workflow sur la même étiquette |
 | `publier`, code 20, poussée en échec | droits du jeton, quota, réseau | relire le journal de l'exécution, rejouer |
 
 ### Pourquoi le déploiement reste un geste
@@ -787,10 +816,46 @@ et le clone finit propre, à l'étiquette. Aucun journal ne se perd.
 L'hébergeur (une machine virtuelle louée, Ubuntu 24.04, 4 processeurs virtuels et 8 Go)
 est hors de ce module.
 
+## La première utilisation du registre, au poste — jouée le 15 décembre 2026
+
+La livraison du corpus v3 est la première à passer par le workflow `images`. Ce qui a été
+joué, dans l'ordre, et ce que chaque pas a appris :
+
+1. **`corpus-v3`** (`8c9ee18`) : workflow rouge à « Construire », rien construit ni
+   publié. Le workflow pose `ETIQUETTE` dans l'environnement, et le `Makefile` passait
+   `--etiquette` à toute action de `livrer`, que `construire` refusait. Correctif : le
+   `Makefile` ne passe `--etiquette` qu'à `sante`, et un test joue chaque commande du
+   workflow avec l'environnement qu'il pose. `corpus-v3` reste en place.
+2. **`corpus-v3-1`** (`2c61b0f`) : construire et relire verts (aucun constat non admis) ;
+   « Publier » rouge, code 90 : la sonde, poussée la première, **lisible sans
+   identifiant** — le paquet, créé par le workflow, était né public. Rien d'autre
+   poussé. Le paquet a été supprimé, puis les quatre créés privés d'avance
+   (« Installer, configurer et tester la chaîne », point 2).
+3. **Rejeu sur `corpus-v3-1`** (`workflow_dispatch`) : vert ; les quatre images
+   construites, relues, publiées ; après chaque poussée, la lecture sans identifiant
+   refusée. Les paquets restent privés.
+
+   | Image | Version | Empreinte au registre |
+   |---|---|---|
+   | `api-modele` | 1.5.2 | `sha256:25fcdda44c23452d9458ac5b3e1744f56f7c769b3a33be3d491b1caba2088834` |
+   | `api-catalogue` | 0.7.3 | `sha256:dd0ea758c26da223696ccb17c70a3206c19d053927b864873c0fd9c9a8d2ac6a` |
+   | `application-conseiller` | 0.9.4 | `sha256:c622b93ffe39ba6d94d8d3ef3dff6e83051653387c620d0749fdb1cf01187ae3` |
+   | `monitorage-sonde` | 0.5.1 | `sha256:e80f74342cf6425bd01c41e474fc06a75fb65efe6234b98421f03b7ff7e2a61d` |
+
+4. **Au poste** : `docker login ghcr.io` avec le jeton `read:packages` ; `tirer` refusé
+   comme attendu (le catalogue et l'application, construits sur le poste avant le
+   registre, différaient) ; `tirer AMORCER=1` : l'API et la sonde tirées, le catalogue
+   et l'application amorcés, les anciennes gardées sous `…-avant-registre`. Les images
+   locales ont l'empreinte du registre.
+5. **Second rejeu** : vert, les quatre « déjà au registre », rien construit ni publié.
+6. **Staging** (`CIBLE=staging HOTE=serveur`), à blanc puis réel : santé verte, API
+   1.5.2 sur l'encodage 4 du corpus v3, application 0.9.4
+   ([journal](journal/20261215T085657Z_staging_corpus-v3-1.md)) ; puis `arreter`.
+
 ## La première utilisation sur le serveur — écrite, non jouée
 
-**Rien de cette section n'a été joué.** À la livraison `livraison-registre`, la chaîne
-par le registre s'éprouve jusqu'au staging du poste ; la production reste à
+**Rien de cette section n'a été joué.** À la livraison `corpus-v3-1`, la chaîne par le
+registre a été jouée jusqu'au staging du poste (section précédente) ; la production reste à
 `serveur-acces`, livrée par l'ancien chemin : images construites sur le poste, transférées
 par `transferer.sh images`.
 Le système servira à la première nécessité : une image à changer sur le serveur, ou une

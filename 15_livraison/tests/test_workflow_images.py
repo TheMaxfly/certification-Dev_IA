@@ -5,11 +5,15 @@ dans l'ordre construire, relire, publier."""
 from __future__ import annotations
 
 import re
+import shlex
+import subprocess  # nosec B404 — essai, `make -n` : rien n'est exécuté
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 import yaml
+
+from livraison import __main__ as principal
 
 DEPOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = DEPOT / ".github" / "workflows"
@@ -130,6 +134,61 @@ def test_la_publication_ne_joue_que_les_commandes_de_livrer_dans_l_ordre():
         "docker save",
     ):
         assert re.search(rf"{mot}\b", TEXTE) is None, mot
+
+
+#: Ce que l'action `setup-uv` ajoute à l'environnement des étapes suivantes : relevé au
+#: journal de l'exécution 49438121321 (étiquette `corpus-v3`, 2026-12-15), seule
+#: variable posée en plus de celles du workflow.
+POSEES_PAR_SETUP_UV = {"UV_PYTHON_INSTALL_DIR": "/home/runner/work/_temp/uv-python-dir"}
+
+
+def environnement(etape: dict[str, Any]) -> dict[str, str]:
+    """L'environnement d'une étape de la publication, tel que le workflow le pose : son
+    niveau, celui de la tâche, celui de l'étape, et ce qu'ajoute `setup-uv`. Une
+    expression `${{ … }}` reçoit une étiquette d'essai."""
+    poses = {
+        **LU.get("env", {}),
+        **TACHES["publication"].get("env", {}),
+        **etape.get("env", {}),
+        **POSEES_PAR_SETUP_UV,
+    }
+    return {
+        str(k): "corpus-v3" if "${{" in str(v) else str(v) for k, v in poses.items()
+    }
+
+
+def commandes_make() -> list[tuple[list[str], dict[str, str]]]:
+    """Chaque commande `make` de la publication, ses arguments et son environnement."""
+    return [
+        (shlex.split(ligne.strip().partition("|")[0]), environnement(e))
+        for e in etapes("publication")
+        for ligne in e.get("run", "").splitlines()
+        if ligne.strip().startswith("make ")
+    ]
+
+
+def test_chaque_commande_de_livrer_est_acceptee_avec_l_environnement_du_workflow():
+    """La commande que `make` forme dans l'environnement du workflow se lit par
+    `livrer`. Le 2026-12-15, `ETIQUETTE`, posée par le workflow, devenait
+    `--etiquette`, que `construire` refuse : rien n'a été construit ni publié."""
+    vues: list[str] = []
+    for arguments, env in commandes_make():
+        assert arguments[:2] == ["make", "livrer"], arguments
+        s = subprocess.run(  # noqa: S603 — `make -n` : rien n'est exécuté
+            [*arguments[:1], "-n", "-s", *arguments[1:]],
+            cwd=DEPOT,
+            capture_output=True,
+            text=True,
+            check=True,
+            env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", **env},
+        )
+        recette = " ".join(s.stdout.replace("\\\n", " ").split())
+        lus = shlex.split(recette.partition(" livrer ")[2])
+        args = principal.analyseur().parse_args(lus)
+        vues.append(args.commande)
+        assert "--etiquette" not in lus
+    assert vues == ["construire", "relire", "publier"]
+    assert {"ETIQUETTE", "UV_PYTHON"} <= set(commandes_make()[0][1])
 
 
 def test_un_echec_de_livrer_n_est_pas_avale_par_le_resume():

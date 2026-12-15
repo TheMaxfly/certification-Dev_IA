@@ -173,6 +173,17 @@ def test_livrer_etat_prend_hote():
     assert "--hote" not in recette("livrer-etat")
 
 
+def test_le_makefile_ne_passe_etiquette_qu_a_sante():
+    """Le workflow `images` pose `ETIQUETTE` dans l'environnement : `make` l'importe, et
+    seule `sante` a l'option `--etiquette`."""
+    texte = recette("livrer", "ACTION=sante", "CIBLE=staging", "ETIQUETTE=corpus-v3")
+    assert 'livrer sante --cible staging --etiquette "corpus-v3"' in texte
+    for action in ("construire", "relire", "publier", "tirer", "deployer", "retour"):
+        assert "--etiquette" not in recette(
+            "livrer", f"ACTION={action}", "ETIQUETTE=corpus-v3"
+        ), action
+
+
 # --------------------------------------------------------------------------- #
 #  0.6.0 : REGISTRE, AMORCER, SECOURS et IMAGE du Makefile
 # --------------------------------------------------------------------------- #
