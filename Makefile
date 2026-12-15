@@ -54,7 +54,10 @@
 #                            fait, sans rien lever ; livrer-etat : les deux cibles ;
 #                            HOTE=serveur (deployer, sante, retour, arreter, etat et
 #                            livrer-etat ; ignoré par construire) : le profil d'hôte,
-#                            mode processeur et redémarrage (sinon LIVRER_HOTE)
+#                            mode processeur et redémarrage (sinon LIVRER_HOTE) ;
+#                            SWAGGER=1 (deployer et sante, HOTE=serveur) : la
+#                            documentation de l'API ouverte, son port publié sur
+#                            l'adresse locale ; sans elle, la page est fermée
 #   make verify-mutations    les mutations versionnées (verification/mutations/),
 #                            rejouées dans un arbre jetable : chacune doit faire
 #                            rougir son test (poste, avant une demande vers main ;
@@ -84,6 +87,9 @@ REGISTRE ?=
 AMORCER ?=
 SECOURS ?=
 IMAGE ?=
+# `:=`, et non `?=` : une variable SWAGGER exportée dans le terminal ne compte pas, seule
+# la ligne de commande de make l'emporte. L'ouverture se demande à chaque geste.
+SWAGGER :=
 # Les fichiers suivent la base : la préproduction écrit ses échantillons dans le sien.
 EQUIVALENCE_DOSSIER ?= $(CURDIR)/09_service_embedding/mesures/equivalence_preprod
 
@@ -199,12 +205,16 @@ chaine-etat:
 # ETIQUETTE ne va qu'à `sante`, la seule action qui a --etiquette : le workflow `images`
 # la pose dans l'environnement, que `make` importe, avant `construire`, `relire`, `publier`.
 ACTIONS_HOTE = deployer sante retour arreter etat
+# SWAGGER=1, ou rien : toute autre valeur arrête make, au lieu de lever la page fermée
+# sans le dire.
+OPTION_SWAGGER = $(if $(SWAGGER),$(if $(filter-out 1,$(SWAGGER)),$(error SWAGGER=1, ou \
+	rien (reçu : $(SWAGGER))),--swagger))
 LIVRER = cd 15_livraison && uv run --quiet --locked --no-env-file livrer
 
 livrer:
 	@$(LIVRER) $(ACTION) $(if $(CIBLE),--cible $(CIBLE)) \
 		$(if $(and $(HOTE),$(filter $(ACTION),$(ACTIONS_HOTE))),--hote $(HOTE)) \
-		$(if $(VERS),--vers "$(VERS)") \
+		$(if $(VERS),--vers "$(VERS)") $(OPTION_SWAGGER) \
 		$(if $(MOTIF),--motif "$(MOTIF)") $(if $(RECONSTRUIRE),--reconstruire) \
 		$(if $(and $(ETIQUETTE),$(filter $(ACTION),sante)),--etiquette "$(ETIQUETTE)") $(if $(A_BLANC),--a-blanc) \
 		$(if $(REGISTRE),--registre) $(if $(AMORCER),--amorcer) \

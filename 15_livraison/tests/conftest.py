@@ -80,6 +80,14 @@ COMPOSE_SERVEUR = "services:\n" + "".join(
 )
 
 
+#: Le fichier de l'option `--swagger` (0.7.0) : ni image ni politique.
+COMPOSE_SWAGGER = (
+    "services:\n  api:\n    environment:\n"
+    '      API_MODELE_DOCUMENTATION: "vrai"\n'
+    '    ports:\n      - "127.0.0.1:8010:8010"\n'
+)
+
+
 #: Des Dockerfile réduits, aux deux étiquettes : ce que lit l'empreinte des sources.
 DOCKERFILES = {
     "11_api_modele/Dockerfile": "FROM python AS api\nCOPY 11_api_modele/src /app/src\n",
@@ -119,6 +127,7 @@ FICHIERS = {
         "13_monitorage/compose.yaml": "services: {}\n",
         "11_api_modele/compose.cpu.yml": COMPOSE_CPU,
         "15_livraison/hotes/serveur.compose.yaml": COMPOSE_SERVEUR,
+        "15_livraison/options/swagger.compose.yaml": COMPOSE_SWAGGER,
         "11_api_modele/pyproject.toml": pyproject("1.5.0"),
         "02_api_manga/pyproject.toml": pyproject("0.7.0"),
         "12_application/pyproject.toml": pyproject("0.9.1"),
@@ -208,6 +217,10 @@ class Poste:
     #: Service → politique de redémarrage lue par `docker inspect` ; `no` sinon (la
     #: forme du poste, où tous les services sont en `restart: "no"`).
     politiques: dict[str, str] = field(default_factory=dict[str, str])
+    #: Où Docker publie le port de l'API ; vide : rien de publié (code 0, sans ligne).
+    ports_api: list[str] = field(default_factory=list[str])
+    #: Ce que rend `docker port` s'il échoue (conteneur absent, Docker injoignable).
+    port_refus: Sortie | None = None
     compose_code: int = 0
     migrations: tuple[int, int] = (30, 0)
     encodage: str = "3"
@@ -327,6 +340,10 @@ class Poste:
             return Sortie(0, "".join(f"{s}\t{i}\n" for s, i in servies.items()))
         if a[:2] == ("docker", "inspect"):
             return Sortie(0, "".join(self.politique(n) for n in a[4:]))
+        if a[:2] == ("docker", "port"):
+            if self.port_refus:
+                return self.port_refus
+            return Sortie(0, "".join(f"8010/tcp -> {p}\n" for p in self.ports_api))
         if a[:3] == ("docker", "network", "ls"):
             projet = a[a.index("--filter") + 1].rsplit("=", 1)[1]
             return Sortie(0, "".join(f"{r}\n" for r in self.reseaux.get(projet, [])))
@@ -542,6 +559,18 @@ def bouclage_sain(port_app: int = 8020, port_cat: int = 8000) -> Bouclage:
             COUT: requete("0.0123"),
         }
     )
+
+
+def ouvrir_swagger(poste: Poste, bouclage: Bouclage) -> None:
+    """La pile telle que l'option `--swagger` la lève : le port publié, et ce que
+    l'API y rend sans clé."""
+    poste.ports_api = ["127.0.0.1:8010"]
+    api = "http://127.0.0.1:8010"
+    bouclage.reponses |= {
+        f"{api}/v1/docs": (200, "<!doctype html>"),
+        f"{api}/v1/info": (401, "{}"),
+        f"{api}/metrics": (404, "{}"),
+    }
 
 
 #: Les deux fichiers hors dépôt que la sonde du 13 monte (0.2.0 : exigés) — les défauts

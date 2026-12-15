@@ -1,0 +1,7 @@
+id = "SRV-79"
+origine = "Serveur, spec 11 (2026-12-14) — la santé ne juge plus que la page /v1/docs répond"
+fichier = "15_livraison/src/livraison/sante.py"
+avant = '''"200", page)'''
+apres = '''"200", 200)'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_sante.py", "-k", "swagger_une_reponse_inattendue and page"]

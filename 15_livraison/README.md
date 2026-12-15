@@ -13,6 +13,7 @@ seule fois, à l'étiquette, les relit et les publie sur le registre de GitHub
 make livrer ACTION=tirer                           # les images de l'étiquette, du registre ; AMORCER=1 : une fois par hôte
 make livrer ACTION=deployer CIBLE=staging          # A_BLANC=1 : ce qui serait fait
 make livrer ACTION=deployer CIBLE=staging HOTE=serveur   # le profil d'hôte du serveur
+make livrer ACTION=deployer CIBLE=staging HOTE=serveur SWAGGER=1   # la documentation de l'API ouverte (0.7.0)
 make livrer ACTION=sante    CIBLE=production       # ETIQUETTE=… : la référence jugée
 make livrer ACTION=retour   CIBLE=production VERS=chaine-livraison MOTIF="…"
 make livrer ACTION=arreter  CIBLE=staging
@@ -129,7 +130,9 @@ est un retour arrière proposé au mainteneur.
 - l'encodage servi, égal à l'encodage en service de la base ;
 - `migrate.py status` : 0 en attente ;
 - en production, toutes les cibles de Prometheus `up`, **sur un relevé postérieur au
-  lever**.
+  lever** ;
+- avec l'option `--swagger` (0.7.0), quatre contrôles de plus (« La documentation de l'API
+  sur le serveur »).
 
 **Prometheus juge sur un relevé postérieur au lever.** Juste après un `up`,
 `/api/v1/targets` porte encore, un temps, le relevé d'avant — celui du conteneur quitté,
@@ -1033,6 +1036,121 @@ Le geste ordinaire, depuis la console de l'hébergeur ; rien d'autre n'est à la
 Les règles d'alerte de Grafana (module 13) envoient leurs propres courriels, plus
 détaillés, sur la qualité et l'application.
 
+## La documentation de l'API sur le serveur (0.7.0)
+
+L'API du modèle porte une page de documentation interactive (Swagger, `/v1/docs`) : on y
+lit le contrat et on y joue une requête. En staging et en production, elle est **fermée**
+et l'API n'est publiée nulle part. Une option de `livrer` l'ouvre sur le serveur, le temps
+d'une démonstration, pour qui tient un accès SSH à la machine.
+
+**Ce que l'option ouvre** : la page, et le port de l'API sur l'adresse locale du serveur,
+`127.0.0.1:8010`.
+
+**Ce qu'elle n'ouvre pas** :
+
+- rien sur l'adresse publique : ni le proxy ni le pare-feu ne changent ;
+- aucune route protégée : la page, le contrat qu'elle affiche et `/v1/sante` répondent
+  sans clé ; `/v1/info`, `/v1/recherche`, `/v1/reponse` et `/v1/verification` en exigent
+  une (401 sinon) ;
+- ni `/metrics` (404 attendu par ce port, à mesurer en staging), ni le contrôle
+  d'exploitation des modèles.
+
+### L'ouvrir, la vérifier, la refermer
+
+Sur le serveur, depuis son clone, par `bash -lc` comme les autres commandes (« La cible
+serveur ») :
+
+```bash
+make livrer ACTION=deployer CIBLE=production HOTE=serveur SWAGGER=1 A_BLANC=1   # dit si l'option est demandée
+make livrer ACTION=deployer CIBLE=production HOTE=serveur SWAGGER=1             # ouvre
+make livrer ACTION=sante    CIBLE=production HOTE=serveur SWAGGER=1             # 26 contrôles au lieu de 22
+make livrer-etat HOTE=serveur                                                   # ouverte, fermée ou non lue, en ce moment
+make livrer ACTION=deployer CIBLE=production HOTE=serveur                       # referme
+```
+
+- **L'option se demande à chaque geste.** Un `deployer` sans elle, ou un `retour`, joué
+  avant la démonstration, **referme la page**. L'oubli ferme, il n'ouvre jamais.
+- **Elle ne vient que de la ligne de commande.** Une variable `SWAGGER` exportée dans le
+  terminal est ignorée ; une valeur autre que `1` est refusée.
+- **Elle n'est admise que sur l'hôte `serveur`** (code 20 sinon). Sur le poste, la même
+  page s'ouvre par `make demo-direct`.
+- **Un redémarrage de la machine ne la referme pas.** Docker relance le conteneur tel
+  qu'il était, page et port compris : après la démonstration, la refermer est un geste.
+- **Seul le conteneur de l'API devrait être recréé** (à mesurer en staging, avec la durée
+  de la coupure). Le temps que l'API charge ses vecteurs, l'application reste debout mais
+  ne répond pas aux questions. Au-delà d'une minute, les alertes du module 13 peuvent
+  envoyer un courriel.
+
+**Quatre contrôles de plus avec l'option**, joués sans clé : `/v1/docs` rend 200 ; le port
+de l'API n'est lié qu'à `127.0.0.1:8010` ; `/v1/info` sans clé rend 401 ; `/metrics` rend
+404. Sans l'option, `sante` ne cherche pas la page, même ouverte : c'est `etat` qui dit
+l'état réel, lu sur le port que Docker publie. Le journal porte, à chaque passage, la
+ligne « Documentation de l'API » : `ouverte (127.0.0.1:8010)` ou `fermée`.
+
+**Ce que dit `etat`**, pour une cible en marche :
+
+| Ligne | Ce qu'elle veut dire |
+|---|---|
+| `ouverte (127.0.0.1:8010)` | Docker publie le port de l'API à cette adresse ; `adresse non locale` à sa place est une anomalie : refermer |
+| `fermée` | Docker a répondu, et ne publie pas ce port |
+| `non lue (<cause>)` | la lecture a échoué (conteneur absent, Docker injoignable) : **la page est peut-être ouverte** ; lever la cause, puis relire |
+
+### La joindre par un tunnel
+
+Depuis le poste de la démonstration, port 8010 libre (aucune pile locale) :
+
+```bash
+ssh -N -L 8010:127.0.0.1:8010 <serveur>    # puis http://127.0.0.1:8010/v1/docs dans le navigateur
+```
+
+Un second `-L` joint Grafana par le même tunnel.
+
+### Ce qu'on y exécute
+
+- **`POST /v1/reponse` est payant** : chaque « Execute » appelle un modèle de langage.
+- **`POST /v1/verification` ne s'exécute pas** pendant une démonstration : il appelle les
+  fournisseurs avec leurs clés, et sa réponse nomme les variables qui les portent.
+- `GET /v1/info` et `POST /v1/recherche` n'appellent aucun modèle de langage.
+
+### Poser une clé réservée, la révoquer
+
+La page ne garde aucune clé : on la saisit dans « Authorize », et un rechargement
+l'efface. L'extrait `curl` qu'elle affiche après une requête **montre la clé en clair** :
+d'où une clé réservée à la démonstration, révoquée ensuite.
+
+1. **Poser** : sur la machine, ajouter `,<nom>:<valeur>` **à la fin** de `API_MODELE_CLES`
+   dans `11_api_modele/.env` : `livrer sante` emploie la première clé, qui ne doit pas
+   changer. Le nom s'écrit en minuscules, chiffres, `_` et `-` ; la valeur vient de
+   `openssl rand -hex 32`. Une entrée fautive empêche l'API de démarrer.
+2. **Prendre effet** : l'API lit ses clés au démarrage. Le `deployer` avec `SWAGGER=1` la
+   recrée.
+3. **Révoquer** : retirer l'entrée par la commande ci-dessous, puis `deployer` — avec
+   `SWAGGER=1` pour laisser la page ouverte, sans elle pour la refermer. La clé retirée
+   rend alors 401.
+
+Le retrait se fait par cette commande, jamais par une retouche à la main : **une virgule
+laissée derrière l'entrée est un trousseau fautif, et l'API ne démarre plus**. Elle
+s'exécute à la racine du clone, dans le terminal de celui qui tient les clés ; `NOM`
+reçoit le nom de l'entrée, et vide, elle refuse. Elle n'affiche aucune clé.
+
+```bash
+( NOM= F=11_api_modele/.env
+  [ "$(grep -cE "^API_MODELE_CLES=.+,$NOM:" "$F")" = 1 ] ||
+    { echo 'refus : nom vide, clé absente, ou première du trousseau'; exit 1; }
+  sed -i -E "/^API_MODELE_CLES=/s/,$NOM:[^,]*//" "$F" &&
+    echo "retirée — reste(nt) : $(grep -cE "^API_MODELE_CLES=(.*,)?$NOM:" "$F")" )
+```
+
+Elle doit finir par `reste(nt) : 0`. Elle ne retire pas la première entrée du trousseau.
+
+La clé ne s'écrit ni dans un fichier versionné, ni dans un journal, ni dans une capture.
+
+### Ce qui a été joué
+
+**Rien encore sur une pile réelle** : ni en staging, ni sur le serveur. L'option est
+vérifiée sur doubles. Restent à mesurer la durée pendant laquelle l'API ne répond pas, et
+le 404 de `/metrics` par le port publié, déduit du réseau de Docker.
+
 ## Le journal
 
 `journal/<horodatage UTC>_<cible>_<étiquette>.md`, un fichier par déploiement ou retour,
@@ -1041,6 +1159,7 @@ cible. Chaque journal porte :
 
 - qui (l'utilisateur du poste) et quand ;
 - l'étiquette et son commit ;
+- la documentation de l'API, ouverte ou fermée (0.7.0) ;
 - les images et leurs **empreintes** (et une réécriture, avec l'ancienne) ;
 - l'état des migrations avant et après ;
 - le tableau de santé, et l'attente d'un relevé de Prometheus postérieur au lever ;
@@ -1143,7 +1262,7 @@ Le registre (0.6.0) se teste sur doubles, sans aucun appel :
 - `tests/test_readme.py` : ce README, accessible, et son tableau des déclencheurs comparé
   aux déclencheurs configurés.
 
-Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-71`
+Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-86`
 (`verification/mutations/`) :
 
 - la santé qui passerait avec un service manquant ;
@@ -1203,4 +1322,10 @@ Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-71`
 - le geste des journaux (`SRV-66` à `SRV-71`) : `clone` qui retire un journal absent de
   l'étiquette, ou que le poste n'a pas ; qui admet un autre écart, ou une ligne d'index
   absente de l'étiquette ; `journaux` qui réécrit un journal différent ; un index qui perd
-  une ligne, admis.
+  une ligne, admis ;
+- la documentation de l'API (`SRV-72` à `SRV-86`) : option admise sur le poste ; son fichier
+  passé avant les autres, ou ajouté sans être demandé ; port publié sur toute adresse ;
+  variable en trop ; `SWAGGER` lu dans le terminal ; commande à blanc muette ; chacun des
+  quatre contrôles de santé neutralisé, ou joué sans l'option ; journal ou `etat` qui
+  disent la page fermée quand elle est ouverte ; `etat` qui la dit fermée quand la lecture
+  du port échoue.

@@ -1,0 +1,7 @@
+id = "SRV-80"
+origine = "Serveur, spec 11 (2026-12-14) — la santé ne voit plus un port de l'API lié ailleurs que sur l'adresse locale"
+fichier = "15_livraison/src/livraison/sante.py"
+avant = '''ADRESSE_API, adresses)'''
+apres = '''ADRESSE_API, ADRESSE_API)'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_sante.py", "-k", "swagger_le_port_n_est_lie"]

@@ -1,0 +1,7 @@
+id = "SRV-75"
+origine = "Serveur, spec 11 (2026-12-14) — le port de l'API publié sur toutes les adresses de la machine"
+fichier = "15_livraison/options/swagger.compose.yaml"
+avant = '''"127.0.0.1:8010:8010"'''
+apres = '''"0.0.0.0:8010:8010"'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_arbre_reel.py", "-k", "swagger_le_fichier"]

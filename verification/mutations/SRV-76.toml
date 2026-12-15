@@ -1,0 +1,10 @@
+id = "SRV-76"
+origine = "Serveur, spec 11 (2026-12-14) — l'option règle aussi le contrôle d'exploitation des modèles"
+fichier = "15_livraison/options/swagger.compose.yaml"
+avant = '''      API_MODELE_DOCUMENTATION: "vrai"
+'''
+apres = '''      API_MODELE_DOCUMENTATION: "vrai"
+      API_MODELE_VERIFIER_MODELES: "false"
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_arbre_reel.py", "-k", "swagger_le_fichier"]

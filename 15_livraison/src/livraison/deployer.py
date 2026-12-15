@@ -377,6 +377,7 @@ def nouvelle_entree(
         utilisateur=o.utilisateur(),
         hote=cible.hote,
         fichiers_hote=cibles.HOTES[cible.hote],
+        documentation=cible.documentation,
     )
 
 
@@ -388,8 +389,9 @@ def deployer(
     relire: Relecture | None = None,
     hote: str = cibles.HOTE_DEFAUT,
     secours: str | None = None,
+    swagger: bool = False,
 ) -> Code:
-    cible = cibles.lire(nom, hote=hote)
+    cible = cibles.lire(nom, hote=hote, swagger=swagger)
     if a_blanc:
         return a_blanc_deployer(o, cible)
     etiquette = depot.exiger_etiquette(o)
@@ -417,7 +419,16 @@ def deployer(
         f"Déploiement de {etiquette.nom} sur {cible.nom} ({cible.projet}, hôte"
         f" {cible.hote})."
     )
+    o.afficher(texte_documentation(cible))
     return lever_et_verifier(o, entree, cible, at, [up], relire)
+
+
+def texte_documentation(cible: Cible) -> str:
+    """La ligne qui dit si l'option `--swagger` est demandée."""
+    demandee = "demandée" if cible.swagger else "non demandée"
+    return (
+        f"Documentation de l'API : {cible.documentation} — option --swagger {demandee}."
+    )
 
 
 def servies_texte(o: Outils, cible: Cible) -> str:
@@ -432,6 +443,7 @@ def a_blanc_deployer(o: Outils, cible: Cible) -> Code:
         f"À blanc — déploiement sur {cible.nom} ({cible.projet}, {cible.base}, hôte"
         f" {cible.hote})."
     )
+    o.afficher(texte_documentation(cible))
     reference = depot.etiquette_de_head(o) or "HEAD"
     verifs: list[tuple[str, Callable[[], object]]] = [
         ("étiquette", lambda: depot.exiger_etiquette(o)),
@@ -501,10 +513,11 @@ def verifier_sante(
     nom: str,
     etiquette: str | None = None,
     hote: str = cibles.HOTE_DEFAUT,
+    swagger: bool = False,
 ) -> Code:
     """`livrer sante` : les contrôles, aux versions de ce qui a été déployé sur la cible
     (`reference_de_sante`)."""
-    cible = cibles.lire(nom, hote=hote)
+    cible = cibles.lire(nom, hote=hote, swagger=swagger)
     reference, provenance = reference_de_sante(o, cible, etiquette)
     controles = sante.verifier(o, cible, sante.attendus(o, reference.nom, cible))
     for ligne in sante.lignes_verdict(controles):
@@ -570,9 +583,21 @@ def etat_de(o: Outils, cible: Cible) -> tuple[str, list[str]]:
     return "arrêtée et retirée", tournent
 
 
+def documentation_lue(o: Outils, cible: Cible) -> str:
+    """L'état réel de la documentation d'une cible en marche, lu sur le port de l'API
+    que Docker publie : ni l'option du terminal, ni le dernier journal. Une lecture qui
+    échoue n'est pas une page fermée : « non lue », et la cause."""
+    try:
+        adresses = sante.adresses_api(o, cible.projet)
+    except sante.PortNonLu as e:
+        return f"non lue ({e})"
+    return f"ouverte ({', '.join(adresses)})" if adresses else "fermée"
+
+
 def etat(o: Outils, hote: str = cibles.HOTE_DEFAUT) -> Code:
     """Les deux cibles : leur état (en marche ; arrêtée et retirée ; arrêtée, non
-    retirée, avec le geste), les images servies, le dernier journal."""
+    retirée, avec le geste), les images servies, le dernier journal ; en marche, la
+    documentation de l'API : ouverte, fermée ou non lue."""
     for nom in cibles.NOMS:
         cible = cibles.lire(nom, hote=hote)
         texte, tournent = etat_de(o, cible)
@@ -581,4 +606,6 @@ def etat(o: Outils, hote: str = cibles.HOTE_DEFAUT) -> Code:
         if tournent:
             o.afficher(f"  servies : {servies_texte(o, cible)}")
         o.afficher(f"  dernier journal : {dernier.name if dernier else '—'}")
+        if tournent:
+            o.afficher(f"  documentation de l'API : {documentation_lue(o, cible)}")
     return Code.OK

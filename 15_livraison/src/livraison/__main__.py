@@ -5,8 +5,9 @@
     livrer publier
     livrer tirer      [--amorcer]
     livrer deployer --cible staging|production [--hote poste|serveur] [--a-blanc]
-                    [--secours "<motif>"]
+                    [--secours "<motif>"] [--swagger]
     livrer sante    --cible staging|production [--hote …] [--etiquette <étiquette>]
+                    [--swagger]
     livrer retour   --cible staging|production [--hote …] --vers <étiq.> --motif "…"
     livrer arreter  --cible staging|production [--hote …]
     livrer etat     [--hote …]
@@ -23,6 +24,11 @@ L'HÔTE est résolu une fois : `--hote`, sinon `LIVRER_HOTE`, sinon `poste` ; `e
 l'option aussi (0.2.1) ; `construire` n'a pas d'hôte. La valeur n'est pas bornée par
 `argparse` : c'est `cibles.lire` qui la valide, qu'elle vienne de l'option ou de la
 variable.
+
+L'OPTION `--swagger` (0.7.0), sur l'hôte `serveur` seul : `deployer` ouvre la
+documentation interactive de l'API et publie son port sur l'adresse locale ; `sante` le
+vérifie. Aucune variable ne la remplace. Les autres commandes ne l'ont pas : un `retour`
+lève toujours la page fermée.
 """
 
 from __future__ import annotations
@@ -35,6 +41,10 @@ from livraison.codes import Arret, Code
 from livraison.outils import Outils, http_reel, lancer_reel
 
 AIDE_HOTE = "poste (défaut) ou serveur ; sinon la variable LIVRER_HOTE"
+AIDE_SWAGGER = (
+    "hôte serveur seulement : la documentation de l'API ouverte (/v1/docs), son port"
+    " publié sur l'adresse locale ; sans l'option, la page est fermée"
+)
 
 
 def analyseur() -> argparse.ArgumentParser:
@@ -73,6 +83,7 @@ def analyseur() -> argparse.ArgumentParser:
         metavar="MOTIF",
         help="images hors du registre admises (registre muet), motif journalisé",
     )
+    d.add_argument("--swagger", action="store_true", help=AIDE_SWAGGER)
     s = sous.add_parser("sante", help="les contrôles de santé de la cible")
     s.add_argument("--cible", required=True, choices=cibles.NOMS)
     s.add_argument("--hote", help=AIDE_HOTE)
@@ -81,6 +92,7 @@ def analyseur() -> argparse.ArgumentParser:
         help="la référence jugée (par défaut : l'étiquette du dernier journal de la"
         " cible ; sans journal, celle de HEAD)",
     )
+    s.add_argument("--swagger", action="store_true", help=AIDE_SWAGGER)
     r = sous.add_parser("retour", help="redéploie une étiquette antérieure")
     r.add_argument("--cible", required=True, choices=cibles.NOMS)
     r.add_argument("--hote", help=AIDE_HOTE)
@@ -182,10 +194,15 @@ def principal(arguments: list[str], outils: Outils | None = None) -> int:
                     a_blanc=args.a_blanc,
                     hote=hote,
                     secours=args.secours,
+                    swagger=args.swagger,
                 )
             )
         if args.commande == "sante":
-            return int(deployer.verifier_sante(o, args.cible, args.etiquette, hote))
+            return int(
+                deployer.verifier_sante(
+                    o, args.cible, args.etiquette, hote, args.swagger
+                )
+            )
         if args.commande == "retour":
             return int(retour.retour(o, args.cible, args.vers, args.motif, hote=hote))
         if args.commande == "arreter":
