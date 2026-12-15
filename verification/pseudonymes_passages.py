@@ -17,6 +17,13 @@ chemin — le module 05 ne change pas. Témoin positif : sur la même base, chaq
 référence connue est retrouvée dans les fragments de son document ; sans lui, une liste
 de pseudonymes vide ou fausse ferait passer le contrôle à vide.
 
+Signature d'un libraire (corpus v3) : le nom d'un libraire, qui peut être celui d'un
+membre, est dans l'en-tête de sa critique, que porte le premier fragment. Une occurrence
+est admise pour son document seulement si le pseudonyme est dans la signature de CE
+document, lue là où la construction l'a posée (`metadata_json ->> 'libraire'`) ; la
+même règle que l'API à la sortie. Un corpus sans libraire : aucune signature, rien ne
+change.
+
 Les pseudonymes sont lus dans `manga.ms_reviews_all` et ne quittent pas la mémoire : la
 sortie ne porte que des nombres, des identifiants et des empreintes.
 """
@@ -49,6 +56,10 @@ SQL_FRAGMENTS = (
 SQL_DOCUMENTS = (
     "SELECT chunk_id, doc_key, chunk_text FROM bench.corpus_chunks"
     " WHERE corpus_id = %s AND doc_key = ANY(%s)"
+)
+SQL_SIGNATURES = (
+    "SELECT doc_key, metadata_json ->> 'libraire' FROM bench.corpus_docs"
+    " WHERE corpus_id = %s AND source = 'critique_libraire' AND doc_key = ANY(%s)"
 )
 SQL_AUTEURS = (
     "SELECT DISTINCT review_author FROM manga.ms_reviews_all"
@@ -124,20 +135,36 @@ def reunir(trouves: Mapping[int, set[Couple]]) -> set[Couple]:
     return vus
 
 
+def signes(
+    trouves: Mapping[int, set[Couple]],
+    pseudos: Mapping[str, str],
+    signatures: Mapping[str, str],
+    motif: Motif,
+) -> set[Couple]:
+    """Les couples (document, empreinte) dont le pseudonyme est dans la signature du
+    libraire de ce document."""
+    return {
+        (doc_key, h)
+        for doc_key, h in reunir(trouves)
+        if doc_key in signatures and motif(pseudos[h]).search(signatures[doc_key])
+    }
+
+
 def controler(
     fragments: Fragments,
     pseudos: Mapping[str, str],
     connus: Iterable[Couple],
     motif: Motif,
+    signatures: Mapping[str, str] | None = None,
 ) -> dict[str, object]:
-    """Les occurrences des passages, contre ce qui est connu ; `hors_liste` doit
-    rester vide."""
+    """Les occurrences des passages, contre ce qui est connu et les signatures des
+    libraires (document → nom) ; `hors_liste` doit rester vide."""
     if not pseudos:
         raise ControleImpossible("aucun pseudonyme lu : le contrôle serait vide")
     if not fragments:
         raise ControleImpossible("aucun passage à contrôler")
-    admis = set(connus)
     trouves = occurrences(fragments, pseudos, motif)
+    admis = set(connus) | signes(trouves, pseudos, signatures or {}, motif)
     couples = reunir(trouves)
     hors = sorted(
         (chunk_id, doc_key, h)
@@ -207,6 +234,12 @@ def principal(argv: list[str]) -> int:
                     SQL_DOCUMENTS, (corpus, docs_references)
                 ).fetchall()
             }
+            docs_rendus = sorted({d for d, _ in rendus.values()})
+            signatures = {
+                str(d): str(n)
+                for d, n in cx.execute(SQL_SIGNATURES, (corpus, docs_rendus)).fetchall()
+                if n
+            }
             pseudos = {
                 methode.empreinte(a): a for (a,) in cx.execute(SQL_AUTEURS).fetchall()
             }
@@ -216,7 +249,7 @@ def principal(argv: list[str]) -> int:
                 f"témoin : {len(manquees)} référence(s) connue(s) non retrouvée(s)"
                 f" dans leur document : {manquees}"
             )
-        bilan = controler(rendus, pseudos, connus, methode.motif)
+        bilan = controler(rendus, pseudos, connus, methode.motif, signatures)
     except (ControleImpossible, methode.ListeInvalide, psycopg.Error) as exc:
         print(f"pseudonymes des passages : impossible — {exc}", file=sys.stderr)
         return 1

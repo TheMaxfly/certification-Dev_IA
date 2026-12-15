@@ -1,0 +1,7 @@
+id = "CV3-62"
+origine = "Corpus v3, spec 03, bloc E (2026-12-10) — le seuil de la série relevé : une série au-delà des dix premières tient la question (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/demonstration.py"
+avant = '''SERIE_MAX = 10'''
+apres = '''SERIE_MAX = 12'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_demonstration.py", "-k", "test_une_serie_hors_des_dix_premieres"]

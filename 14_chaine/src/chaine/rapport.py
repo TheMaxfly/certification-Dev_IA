@@ -102,6 +102,7 @@ def contenu(
         etapes_rapport.append(e)
     verdict: dict[str, Any] = p.verdict or {}
     nouveau: dict[str, Any] = verdict.get("nouveau", {})
+    derivee = {"version_derivee": p.derivee} if p.derivee else {}
     return {
         "livraison": p.nom_livraison,
         "environnement": "préproduction",
@@ -133,6 +134,7 @@ def contenu(
         "code": int(p.code),
         "code_nom": p.code.name,
         "sens": SENS[p.code],
+        **derivee,
     }
 
 
@@ -155,12 +157,26 @@ LIBELLES = {
     "experience": "expérience",
     "ndcg_10": "nDCG@10",
     "conditions_manquantes": "conditions manquantes",
+    "documents_ajoutes": "documents ajoutés",
+    "fragments_ajoutes": "fragments ajoutés",
+    "critiques_publiees": "critiques publiées",
+    "encodage_parent": "encodage parent",
+    "vecteurs_repris": "vecteurs repris",
+    "vecteurs_encodes": "vecteurs encodés",
 }
 OCTETS = ("memoire_video_pic", "memoire_vive_pic")
 SECONDES = ("duree_encodage_s",)
 CHEMINS = ("dossier", "echantillon")
 # Les détails déjà dits ailleurs, ou trop longs pour une cellule (ils sont au `.json`).
-CACHES = ("info", "service", "empreintes", "regle")
+CACHES = (
+    "info",
+    "service",
+    "empreintes",
+    "regle",
+    "version_derivee",
+    "groupes",
+    "demonstration",
+)
 EMPREINTE = re.compile(r"^(sha256:)?[0-9a-f]{32,}$")
 # Dans un motif (texte libre des étapes) : un réel à rallonge, un dictionnaire Python.
 REEL_LONG = re.compile(r"(?<![\w.])-?\d+\.\d{5,}(?![\w.])")
@@ -376,6 +392,79 @@ def image(d: dict[str, Any]) -> str:
     return f"{RIEN} (non construite)"
 
 
+def groupe_lisible(g: dict[str, Any]) -> str:
+    """Un groupe de l'équivalence : ses fragments, son cosinus minimal, son verdict."""
+    if not g or not g.get("n"):
+        return "aucun fragment"
+    cos = g.get("cos_min")
+    texte = (
+        f"{nombre(g['n'])} fragments, cosinus minimal"
+        f" {RIEN if cos is None else nombre(cos, 5)}, {g.get('verdict') or RIEN}"
+    )
+    porteurs = [
+        f"{g[k]} {mot}"
+        for k, mot in (
+            ("porteurs_d_un_homonyme_admis", "porteur(s) d'un homonyme admis"),
+            ("porteurs_de_la_signature", "porteur(s) de la signature du libraire"),
+        )
+        if g.get(k)
+    ]
+    return texte + (f" ; {', '.join(porteurs)}" if porteurs else "")
+
+
+def version_derivee(d: dict[str, Any]) -> list[str]:
+    """La section d'une version dérivée : parent, reprise, deux groupes, démonstration
+    question par question (rang, clé du document, tenue — jamais un texte)."""
+    v: dict[str, Any] = d.get("version_derivee") or {}
+    if not v:
+        return []
+    groupes: dict[str, Any] = v.get("groupes") or {}
+    repris, encodes = v.get("vecteurs_repris"), v.get("vecteurs_encodes")
+    demo: dict[str, Any] = v.get("demonstration") or {}
+    if not demo:
+        dit = "non déclarée par le candidat"
+    elif "refus" in demo:
+        dit = f"refusée : {cellule(motif_lisible(str(demo['refus'])))}"
+    else:
+        dit = (
+            f"{'tenue' if demo.get('tenue') else 'non tenue'}"
+            f" ({demo.get('tenues')} / {demo.get('sur')})"
+        )
+    corps = [
+        "## La version dérivée",
+        "",
+        "| Objet | Valeur |",
+        "|---|---|",
+        f"| Corpus parent | {ou_rien(v.get('corpus_parent'))} |",
+        f"| Encodage parent | {ou_rien(v.get('encodage_parent'))} |",
+        "| Vecteurs | "
+        + (
+            f"{nombre(repris)} repris, {nombre(encodes)} encodés"
+            if repris is not None and encodes is not None
+            else RIEN
+        )
+        + " |",
+        f"| Équivalence, les ajouts | {groupe_lisible(groupes.get('ajouts') or {})} |",
+        "| Équivalence, les repris (mesure de la cohabitation des deux origines) | "
+        f"{groupe_lisible(groupes.get('repris') or {})} |",
+        f"| Démonstration | {dit} |",
+        "",
+    ]
+    questions: list[dict[str, Any]] = demo.get("questions") or []
+    if questions:
+        corps += [
+            "| Rang | Document | Tenue |",
+            "|---|---|---|",
+            *[
+                f"| {q.get('rang')} | {en_code(q.get('document'))}"
+                f" | {'oui' if q.get('tenue') else 'non'} |"
+                for q in questions
+            ],
+            "",
+        ]
+    return corps
+
+
 def markdown(
     d: dict[str, Any], suite: str, totaux: dict[str, Any] | None = None
 ) -> str:
@@ -429,6 +518,7 @@ def markdown(
         f"| Conditions manquantes | {', '.join(d['conditions_manquantes']) or RIEN} |",
         f"| Image de l'API | {image(d)} |",
         "",
+        *version_derivee(d),
         "## Les étapes",
         "",
         "| N° | Étape | Statut | Durée (s) | Détail |",

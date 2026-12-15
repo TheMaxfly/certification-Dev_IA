@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from fastapi import Request
 
-from api_modele.base import Pool
+from api_modele.base import Pool, Signature
 from api_modele.classement import Classeur
 from api_modele.configuration import Reglages
 from api_modele.debit import Limiteur
@@ -34,6 +35,9 @@ class EtatApi:
     pseudonymes: Pseudonymes
     #: Les traces par requête (E3, étape 7) : éteintes, elles ne font rien.
     traces: Traces
+    #: Les signatures des critiques de libraire du corpus en service (corpus v3),
+    #: par document : vide sur un corpus sans libraire.
+    signatures: Mapping[str, Signature]
 
 
 def etat_de(request: Request) -> EtatApi:

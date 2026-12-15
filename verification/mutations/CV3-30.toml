@@ -1,0 +1,7 @@
+id = "CV3-30"
+origine = "Corpus v3, spec 02, bloc C et D (2026-12-09) — le vecteur repris relu sans garder le zéro signé (09)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = '''json.loads(t, parse_int=float)'''
+apres = '''json.loads(t)'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodage_derive.py", "-k", "test_chaque_vecteur_repris_egale_celui_du_parent_au_binaire"]

@@ -57,8 +57,9 @@ VARIABLE_PGPASS_PREPROD = "PREPROD_PGPASS_CONTENEUR"
 #: Compose en partent.
 DOSSIER_PROJET = "11_api_modele"
 #: Les deux fichiers hors dépôt que la sonde du 13 monte : l'échantillon exporté, et
-#: son journal (le défaut du Compose du 13, sauf `MONITORAGE_JOURNAL_SONDE` posée par
-#: le fichier de cible). Absent, Docker créerait un dossier à sa place, sans erreur.
+#: son journal — les défauts du Compose du 13, sauf `MONITORAGE_ECHANTILLON_SONDE` (avec
+#: `MONITORAGE_ENCODAGE_SONDE`) et `MONITORAGE_JOURNAL_SONDE` posées par le fichier de
+#: cible. Absent, Docker créerait un dossier à sa place, sans erreur.
 ECHANTILLON_SONDE = "09_service_embedding/mesures/equivalence/encodage_3.json"
 JOURNAL_SONDE_DEFAUT = "09_service_embedding/mesures/equivalence/journal_sonde.jsonl"
 #: L'environnement de l'application → la seule base qu'il admet (la garde du 12).
@@ -78,6 +79,8 @@ ADMISES = frozenset(
         "MONITORAGE_LECTURE_BASE",
         "MONITORAGE_DSN_LECTURE",
         "MONITORAGE_JOURNAL_SONDE",
+        "MONITORAGE_ENCODAGE_SONDE",
+        "MONITORAGE_ECHANTILLON_SONDE",
     }
 )
 #: Les variables admises qu'une cible peut omettre : leur défaut est celui des modules
@@ -88,6 +91,8 @@ FACULTATIVES = frozenset(
         "MONITORAGE_LECTURE_BASE",
         "MONITORAGE_DSN_LECTURE",
         "MONITORAGE_JOURNAL_SONDE",
+        "MONITORAGE_ENCODAGE_SONDE",
+        "MONITORAGE_ECHANTILLON_SONDE",
     }
 )
 
@@ -106,6 +111,10 @@ class Cible:
     hote: str
     #: `MONITORAGE_JOURNAL_SONDE` du fichier de cible ; `None` : le défaut du 13.
     journal_sonde: str | None
+    #: `MONITORAGE_ENCODAGE_SONDE` et `MONITORAGE_ECHANTILLON_SONDE`, ensemble ;
+    #: `None` : les défauts du 13 (l'encodage 3, son échantillon).
+    encodage_sonde: int | None = None
+    echantillon_sonde: str | None = None
 
     @property
     def autre(self) -> str:
@@ -188,6 +197,7 @@ def lire(nom: str, dossier: Path | None = None, hote: str = HOTE_DEFAUT) -> Cibl
     except ValueError as exc:
         raise Arret(Code.PREREQUIS, f"cibles/{nom}.env : port illisible") from exc
     monitorage = v["LIVRER_MONITORAGE"] == "oui"
+    encodage_sonde, echantillon_sonde = sonde_de(nom, v)
     if HOTES[hote] and not monitorage:
         raise Arret(
             Code.PREREQUIS,
@@ -211,7 +221,39 @@ def lire(nom: str, dossier: Path | None = None, hote: str = HOTE_DEFAUT) -> Cibl
         ),
         hote=hote,
         journal_sonde=v.get("MONITORAGE_JOURNAL_SONDE") or None,
+        encodage_sonde=encodage_sonde,
+        echantillon_sonde=echantillon_sonde,
     )
+
+
+def sonde_de(nom: str, v: Mapping[str, str]) -> tuple[int | None, str | None]:
+    """L'encodage que la sonde juge et son échantillon : les deux, ou aucun (les défauts
+    du 13). L'une sans l'autre, la sonde jugerait un encodage sur l'échantillon d'un
+    autre : refus, avant tout lever. L'échantillon porte le nom que la sonde lit
+    (`encodage_<n>.json`)."""
+    encodage = v.get("MONITORAGE_ENCODAGE_SONDE") or None
+    echantillon = v.get("MONITORAGE_ECHANTILLON_SONDE") or None
+    if (encodage is None) != (echantillon is None):
+        raise Arret(
+            Code.PREREQUIS,
+            f"cibles/{nom}.env : MONITORAGE_ENCODAGE_SONDE et"
+            " MONITORAGE_ECHANTILLON_SONDE vont ensemble (l'une sans l'autre, la sonde"
+            " jugerait un encodage sur l'échantillon d'un autre)",
+        )
+    if encodage is None or echantillon is None:
+        return None, None
+    if not encodage.isdecimal() or int(encodage) < 1:
+        raise Arret(
+            Code.PREREQUIS,
+            f"cibles/{nom}.env : MONITORAGE_ENCODAGE_SONDE, un identifiant d'encodage",
+        )
+    if Path(echantillon).name != f"encodage_{int(encodage)}.json":
+        raise Arret(
+            Code.PREREQUIS,
+            f"cibles/{nom}.env : l'échantillon de l'encodage {int(encodage)} s'appelle"
+            f" encodage_{int(encodage)}.json (MONITORAGE_ECHANTILLON_SONDE)",
+        )
+    return int(encodage), echantillon
 
 
 def fichiers_env(cible: Cible, racine: Path) -> list[Path]:
@@ -227,17 +269,23 @@ def fichiers_env(cible: Cible, racine: Path) -> list[Path]:
 
 def fichiers_sonde(cible: Cible, racine: Path) -> list[Path]:
     """Les deux fichiers que la sonde monte, pour une cible avec monitorage (aucun
-    sinon) : l'échantillon, puis le journal — le chemin du fichier de cible, relatif au
-    dossier du projet Compose s'il n'est pas absolu (`/dev/null` en staging), sinon le
-    défaut du Compose du 13. Aucun n'est ouvert, et aucun `.env` de module n'est lu."""
+    sinon) : l'échantillon, puis le journal — chacun, le chemin du fichier de cible,
+    relatif au dossier du projet Compose s'il n'est pas absolu (`/dev/null` pour le
+    journal du staging), sinon le défaut du Compose du 13. Aucun n'est ouvert, et aucun
+    `.env` de module n'est lu."""
     if not cible.avec_monitorage:
         return []
+    echantillon = (
+        racine / DOSSIER_PROJET / cible.echantillon_sonde
+        if cible.echantillon_sonde
+        else racine / ECHANTILLON_SONDE
+    )
     journal = (
         racine / DOSSIER_PROJET / cible.journal_sonde
         if cible.journal_sonde
         else racine / JOURNAL_SONDE_DEFAUT
     )
-    return [racine / ECHANTILLON_SONDE, Path(os.path.normpath(journal))]
+    return [Path(os.path.normpath(echantillon)), Path(os.path.normpath(journal))]
 
 
 def env_processus(cible: Cible, o: Outils) -> dict[str, str]:

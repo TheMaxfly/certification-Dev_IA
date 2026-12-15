@@ -1,0 +1,22 @@
+# Surcharge : l'instance EmbeddingGemma sur l'IMAGE PROCESSEUR du serveur (corpus v3,
+# spec 04, P3). L'encodage des ajouts d'une version dérivée se fait en préproduction
+# avec l'image du serveur (décision 7 du cadre du corpus v3).
+#
+#   docker compose -f compose.yml -f compose.processeur.yml \
+#     --profile embeddinggemma up -d
+#
+# L'image n'est PAS recopiée ici : le service étend celui que déclare le module 11
+# (`11_api_modele/compose.cpu.yml`, service `embedding`, image épinglée par son
+# empreinte). Il garde, de `compose.yml`, le nom du conteneur (`tei-embeddinggemma`),
+# le port publié sur 127.0.0.1 et la configuration : l'encodeur lit l'image sur ce
+# conteneur et l'inscrit au registre. Même nom, même port que l'instance de la carte :
+# les deux ne tournent jamais ensemble. Aucune réservation de la carte graphique :
+# `deploy` est remis à zéro ICI (la remise à zéro du service étendu se perd à la
+# fusion avec `compose.yml`). Relever la mémoire vive avant de la lever : le modèle y
+# est chargé.
+services:
+  embeddinggemma:
+    extends:
+      file: ../11_api_modele/compose.cpu.yml
+      service: embedding
+    deploy: !reset {}

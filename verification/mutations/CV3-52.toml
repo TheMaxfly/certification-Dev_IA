@@ -1,0 +1,7 @@
+id = "CV3-52"
+origine = "Corpus v3, spec 03, bloc B (2026-12-10) — la décomposition ne compte plus les libraires à part (05)"
+fichier = "05_nettoyage_agregation_bdd/src/evaluation/atteignabilite.py"
+avant = '''  (SELECT count(*) FROM l)                                        AS par_libraire,'''
+apres = '''  (SELECT count(*) FROM s)                                        AS par_libraire,'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_rattachement_libraire.py", "-k", "test_la_decomposition_compte_les_libraires_a_part"]

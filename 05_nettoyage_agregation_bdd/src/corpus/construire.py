@@ -365,8 +365,11 @@ def construire_cible(
         )
     }
     masquage, homonymes = pseudonymes.lire_listes(donnees)
+    # La liste porte aussi les entrées d'autres constructeurs (`critique_libraire:`,
+    # corpus.construire_version) : le v1 ne confronte à son corpus que les siennes.
+    siennes = [e for e in homonymes if e.doc_key.startswith(("ms_review:", "kitsu:"))]
     try:
-        pseudonymes.verifier_homonymes(docs, homonymes, pseudos)
+        pseudonymes.verifier_homonymes(docs, siennes, pseudos)
         remplacements = pseudonymes.appliquer_masquage(docs, masquage, pseudos)
     except pseudonymes.ListeInvalide as erreur:
         raise ErreurChargement(f"D5 — liste versionnée : {erreur}") from erreur

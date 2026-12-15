@@ -34,14 +34,20 @@
 #                            en lecture seule (pseudonymes des passages rendus compris),
 #                            ensemble de règles de GitHub
 #   make preprod-creer       la préproduction : copie de la production dans apimanga_preprod
-#                            (supprimée et recréée si elle existe), contrôlée
+#                            (supprimée et recréée si elle existe), contrôlée ;
+#                            SOURCE=serveur : la production du serveur, par une seule
+#                            connexion SSH, en lecture seule
 #   make chaine CANDIDAT=…   la chaîne de livraison du modèle, en préproduction : étapes 0
 #                            à 8, jamais la promotion (A_BLANC=1 : la séquence, sans rien
 #                            lancer) ; chaine-promouvoir LIVRAISON=… MOTIF="…" et
 #                            chaine-revenir MOTIF="…" sont les gestes de Max ; chaine-etat
 #                            lit le journal de la préproduction
 #   make livrer ACTION=… CIBLE=…  la livraison continue (module 15) : ACTION=construire
-#                            (RECONSTRUIRE=1), deployer, sante (ETIQUETTE=… : la
+#                            (RECONSTRUIRE=1 ; REGISTRE=1 : pour le registre, joué par
+#                            le workflow images), relire (IMAGE=… : une image locale),
+#                            publier (le workflow), tirer (AMORCER=1 : une fois par
+#                            hôte), deployer (SECOURS="…" : images hors du registre,
+#                            motif journalisé), sante (ETIQUETTE=… : la
 #                            référence jugée, sinon l'étiquette du dernier journal de
 #                            la cible), arreter, retour (VERS=… MOTIF="…") ;
 #                            CIBLE=staging ou production ; A_BLANC=1 : ce qui serait
@@ -64,6 +70,7 @@ FORCER ?=
 MUTATIONS ?=
 CONSTRUIRE ?=
 CANDIDAT ?=
+SOURCE ?=
 A_BLANC ?=
 LIVRAISON ?=
 MOTIF ?=
@@ -73,6 +80,10 @@ VERS ?=
 RECONSTRUIRE ?=
 ETIQUETTE ?=
 HOTE ?=
+REGISTRE ?=
+AMORCER ?=
+SECOURS ?=
+IMAGE ?=
 # Les fichiers suivent la base : la préproduction écrit ses échantillons dans le sien.
 EQUIVALENCE_DOSSIER ?= $(CURDIR)/09_service_embedding/mesures/equivalence_preprod
 
@@ -168,7 +179,7 @@ CHAINE = cd 14_chaine && EQUIVALENCE_DOSSIER="$(EQUIVALENCE_DOSSIER)" \
 	uv run --quiet --locked --no-env-file python -m chaine
 
 preprod-creer:
-	@$(CHAINE) preprod
+	@$(CHAINE) preprod $(if $(SOURCE),--source $(SOURCE))
 
 chaine:
 	@$(CHAINE) lancer "$(CANDIDAT)" $(if $(A_BLANC),--a-blanc)
@@ -193,7 +204,9 @@ livrer:
 		$(if $(and $(HOTE),$(filter $(ACTION),$(ACTIONS_HOTE))),--hote $(HOTE)) \
 		$(if $(VERS),--vers "$(VERS)") \
 		$(if $(MOTIF),--motif "$(MOTIF)") $(if $(RECONSTRUIRE),--reconstruire) \
-		$(if $(ETIQUETTE),--etiquette "$(ETIQUETTE)") $(if $(A_BLANC),--a-blanc)
+		$(if $(ETIQUETTE),--etiquette "$(ETIQUETTE)") $(if $(A_BLANC),--a-blanc) \
+		$(if $(REGISTRE),--registre) $(if $(AMORCER),--amorcer) \
+		$(if $(SECOURS),--secours "$(SECOURS)") $(if $(IMAGE),--image "$(IMAGE)")
 
 livrer-etat:
 	@$(LIVRER) etat $(if $(HOTE),--hote $(HOTE))

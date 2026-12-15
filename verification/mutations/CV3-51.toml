@@ -1,0 +1,10 @@
+id = "CV3-51"
+origine = "Corpus v3, spec 03, bloc B (2026-12-10) — une source inconnue est rattachée à la série de son document : la mesure ne s'arrête plus (05, vu par le 10)"
+fichier = "05_nettoyage_agregation_bdd/src/evaluation/atteignabilite.py"
+avant = '''         WHEN 'critique_libraire' THEN d.series_id
+       END AS series_id,'''
+apres = '''         WHEN 'critique_libraire' THEN d.series_id
+         ELSE d.series_id
+       END AS series_id,'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_rattachement_libraire.py", "-k", "test_une_source_inconnue_arrete_toujours_la_mesure"]

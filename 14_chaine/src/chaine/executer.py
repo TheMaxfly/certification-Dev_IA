@@ -7,19 +7,20 @@ s'arrête à l'étape 8. Promouvoir et revenir sont des gestes de Max (`deployer
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from chaine import candidat as module_candidat
-from chaine import etapes
+from chaine import environnement, etapes
 from chaine.candidat import Candidat
 from chaine.codes import SENS, Arret, Code
 from chaine.environnement import (
     RACINE_MODULE,
     Cible,
+    Commande,
     Http,
     Lanceur,
     chemin_lisible,
@@ -64,6 +65,8 @@ class Passage:
     conditions: list[str] = field(default_factory=list[str])
     image: str | None = None
     regle: dict[str, str] = field(default_factory=dict[str, str])
+    #: Ce que le rapport dit d'une version dérivée (vide pour une autre).
+    derivee: dict[str, Any] = field(default_factory=dict[str, Any])
     resultats: list[Resultat] = field(default_factory=list[Resultat])
     code: Code = Code.INTERNE
 
@@ -100,6 +103,9 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
     p.candidat = module_candidat.lire(p.chemin_candidat)
     p.commit = exiger_arbre_propre_et_pousse(o.lanceur)
     suivi_et_inchange(o.lanceur, p.chemin_candidat)
+    # Les deux fichiers de la version (P1) : suivis par git, identiques à HEAD.
+    for fichier in (p.candidat.construction, p.candidat.regle):
+        suivi_et_inchange(o.lanceur, environnement.RACINE_DEPOT / fichier)
     pile = pile_en_marche(o.lanceur)
     if pile:
         raise Arret(
@@ -151,6 +157,8 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
             Code.PREREQUIS,
             f"l'instance {c.instance} ne sert pas ce qu'attend le candidat : {ecarts}",
         )
+    if c.derivee:
+        p.derivee = prealables_derive(p, o, info)
     en_service = valeur(
         o.lanceur,
         "psql.en_service",
@@ -163,6 +171,7 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
             f"la préproduction sert l'encodage {en_service or '(aucun)'} ; le candidat"
             f" attend l'encodage {c.encodage_en_service} au départ",
         )
+    derivee = {"version_derivee": dict(p.derivee)} if p.derivee else {}
     return {
         "base": cb.base,
         "dossier": chemin_lisible(cb.dossier_export),
@@ -172,7 +181,123 @@ def etape_0(p: Passage, o: Outils, environ: Mapping[str, str]) -> dict[str, Any]
             k: info.get(k) for k in ("model_id", "model_sha", "model_dtype", "version")
         },
         "encodage_en_service": int(en_service),
+        **derivee,
     }
+
+
+SQL_MIGRATIONS = "SELECT version FROM public.schema_migrations ORDER BY version"
+SQL_PARENT = (
+    "SELECT encodage_id, corpus_id, termine_le IS NOT NULL, modele, revision,"
+    " precision_calcul, outil_version FROM bench.encodages ORDER BY encodage_id"
+)
+
+
+def commandes_prealables_derive(c: Candidat, cb: Cible) -> list[Commande]:
+    """Les lectures des préalables d'une version dérivée, dans l'ordre où
+    `prealables_derive` les lance : le passage à blanc les montre telles quelles."""
+    lecture = cb.dsn("verif_lecture")
+    parent = (
+        [environnement.psql("psql.parent", lecture, sql=SQL_PARENT)]
+        if c.encodage_parent is not None
+        else []
+    )
+    return [
+        environnement.psql("psql.migrations", lecture, sql=SQL_MIGRATIONS),
+        *parent,
+        etapes.image_de_l_instance(c.instance),
+    ]
+
+
+def commande_etape_1(c: Candidat, cb: Cible, travail: Path) -> Commande:
+    """La reconstruction à blanc : celle de la version dérivée, ou le `--dry-run` du
+    v2. Une seule source pour le passage réel et pour le passage à blanc."""
+    if c.derivee:
+        return etapes.construire_version_a_blanc(c, cb, travail)
+    return etapes.dry_run(c, cb, travail)
+
+
+def commande_etape_2(c: Candidat, cb: Cible, travail: Path) -> Commande:
+    """La construction : celle de la version dérivée, ou celle du v2."""
+    if c.derivee:
+        return etapes.construire_version(c, cb, travail)
+    return etapes.construire(c, cb, travail)
+
+
+def prealables_derive(p: Passage, o: Outils, info: dict[str, Any]) -> dict[str, Any]:
+    """Les préalables d'une version dérivée (corpus v3, spec 04, points 6, 7, 8) :
+    toutes les migrations du dépôt appliquées à la préproduction ; l'encodage parent
+    connu, terminé, du corpus parent, et servi par l'instance en marche ; l'instance
+    sur l'image processeur que déclare le module 11. Sinon 20, avant toute écriture :
+    ce qui se constate dans la préproduction n'est pas une faute du fichier (21)."""
+    c, cb = requis(p)
+    lecture = cb.dsn("verif_lecture")
+    appliquees = valeur(
+        o.lanceur,
+        "psql.migrations",
+        lecture,
+        SQL_MIGRATIONS,
+    ).split()
+    manquent = [m for m in etapes.migrations_du_depot() if m not in appliquees]
+    if manquent:
+        raise Arret(
+            Code.PREREQUIS,
+            f"migrations non appliquées à la préproduction : {', '.join(manquent)} —"
+            " une version dérivée les exige toutes (sauvegarde puis migrate.py up,"
+            " par Max)",
+        )
+    d: dict[str, Any] = {"corpus_parent": c.corpus_parent}
+    if c.encodage_parent is not None:
+        n = c.encodage_parent
+        registre = valeur(
+            o.lanceur,
+            "psql.parent",
+            lecture,
+            SQL_PARENT,
+        )
+        champs = next(
+            (
+                ligne[1:]
+                for ligne in (x.split("\t") for x in registre.splitlines())
+                if ligne[0] == str(n) and len(ligne) == 7
+            ),
+            None,
+        )
+        if champs is None:
+            raise Arret(
+                Code.PREREQUIS,
+                f"encodage parent {n} absent du registre de la préproduction",
+            )
+        corpus, termine, *service = champs
+        if termine != "t" or corpus != c.corpus_parent:
+            raise Arret(
+                Code.PREREQUIS,
+                f"encodage parent {n} : corpus {corpus},"
+                f" {'terminé' if termine == 't' else 'non terminé'} — le candidat"
+                f" attend un encodage terminé du corpus {c.corpus_parent}",
+            )
+        cles = ("model_id", "model_sha", "model_dtype", "version")
+        attendu = dict(zip(cles, service, strict=True))
+        ecarts_parent = {
+            k: (info.get(k), v) for k, v in attendu.items() if info.get(k) != v
+        }
+        if ecarts_parent:
+            raise Arret(
+                Code.PREREQUIS,
+                f"l'instance {c.instance} ne sert pas le modèle de l'encodage parent"
+                f" {n} : {ecarts_parent}",
+            )
+        d["encodage_parent"] = n
+    attendue = etapes.image_processeur()
+    s = o.lanceur(etapes.image_de_l_instance(c.instance))
+    if s.code != 0 or s.stdout.strip() != attendue:
+        raise Arret(
+            Code.PREREQUIS,
+            f"l'instance {c.instance} ne tourne pas sur l'image processeur du serveur"
+            f" ({attendue}, lue dans 11_api_modele/compose.cpu.yml) : la lever par"
+            " 09_service_embedding/compose.processeur.yml",
+            s.stderr,
+        )
+    return d | {"migrations": len(appliquees), "image_instance": attendue}
 
 
 def etape_1(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
@@ -188,20 +313,27 @@ def etape_1(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         raise Arret(
             Code.DONNEES, f"jeu v2 : empreinte {jeu[:12]}… au lieu de celle du banc"
         )
-    lu = empreintes(o.lanceur, lecture, c.corpus)
+    # Une version dérivée n'existe pas encore : la référence juge son parent ; la
+    # version elle-même, ses contrôles (construction à blanc, héritage intact).
+    juge = c.corpus_parent or c.corpus
+    lu = empreintes(o.lanceur, lecture, juge)
     ref = reference()
     ecarts = [
         champs[0]
         for champs in lu
         if champs[0] in ("docs", "fragments")
-        and [[c.corpus, *champs]] != [x for x in ref if x[:2] == [c.corpus, champs[0]]]
+        and [[juge, *champs]] != [x for x in ref if x[:2] == [juge, champs[0]]]
     ]
     if ecarts or not any(ch[0] == "docs" for ch in lu):
         raise Arret(
             Code.DONNEES,
-            f"corpus {c.corpus} : empreintes différentes de la référence ({ecarts})",
+            f"corpus {juge} : empreintes différentes de la référence ({ecarts})",
         )
-    blanc = etapes.lire_dry_run(o.lanceur(etapes.dry_run(c, cb, travail)))
+    s = o.lanceur(commande_etape_1(c, cb, travail))
+    if c.derivee:
+        blanc = etapes.lire_construction_derivee(s, a_blanc=True)
+    else:
+        blanc = etapes.lire_dry_run(s)
     return {
         "jeu": jeu,
         "empreintes": {ch[0]: ch[1:] for ch in lu if ch[0] in ("docs", "fragments")},
@@ -211,7 +343,10 @@ def etape_1(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
 
 def etape_2(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
     c, cb = requis(p)
-    s = o.lanceur(etapes.construire(c, cb, travail))
+    s = o.lanceur(commande_etape_2(c, cb, travail))
+    if c.derivee:
+        ajouts = etapes.lire_construction_derivee(s, a_blanc=False)
+        return {"construction": "faite", **ajouts}
     if s.code != 0:
         raise Arret(
             Code.CONSTRUCTION, f"construction en échec (code {s.code})", s.stderr
@@ -224,7 +359,15 @@ def etape_3(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
     s = o.lanceur(etapes.encoder(c, cb, travail))
     if s.code not in (0, 3):
         raise Arret(Code.ENCODAGE, f"encodeur en échec (code {s.code})", s.stderr)
-    bilan = etapes.lire_bilan(travail / "encodage.json")
+    fichier = travail / "encodage.json"
+    if c.encodage_parent is None:
+        bilan = etapes.lire_bilan(fichier)
+    else:
+        bilan = etapes.lire_bilan_derive(fichier, c.encodage_parent)
+        p.derivee |= {
+            "vecteurs_repris": bilan["vecteurs_repris"],
+            "vecteurs_encodes": bilan["vecteurs_encodes"],
+        }
     p.encodage = int(bilan["encodage_id"])
     en_service = valeur(
         o.lanceur,
@@ -238,8 +381,18 @@ def etape_3(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         )
     surveillance: dict[str, Any] = bilan.get("surveillance") or {}
     service: dict[str, Any] = bilan.get("service") or {}
+    reprise = (
+        {
+            "encodage_parent": c.encodage_parent,
+            "vecteurs_repris": bilan["vecteurs_repris"],
+            "vecteurs_encodes": bilan["vecteurs_encodes"],
+        }
+        if c.encodage_parent is not None
+        else {}
+    )
     return {
         "encodage": p.encodage,
+        **reprise,
         "vecteurs": bilan.get("vecteurs_ecrits"),
         "fragments": bilan.get("fragments_corpus"),
         "duree_encodage_s": bilan.get("duree_encodage_s"),
@@ -253,7 +406,7 @@ def etape_3(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
 
 
 def etape_4(p: Passage, o: Outils) -> dict[str, Any]:
-    _, cb = requis(p)
+    c, cb = requis(p)
     n = encodage(p)
     s = o.lanceur(etapes.exporter(cb, n))
     if s.code != 0:
@@ -268,14 +421,20 @@ def etape_4(p: Passage, o: Outils) -> dict[str, Any]:
             Code.PREREQUIS,
             "l'échantillon n'a pas été écrit dans le dossier de la préproduction",
         )
-    r = etapes.lire_equivalence(o.lanceur(etapes.comparer(cb, n)))
-    return {
+    derive = c.encodage_parent is not None
+    r = etapes.lire_equivalence(o.lanceur(etapes.comparer(cb, n)), groupes=derive)
+    d: dict[str, Any] = {
         "echantillon": chemin_lisible(ecrit),
         "verdict": r.get("verdict"),
         "cos_min": r.get("cos_min"),
         "n": r.get("n"),
         "sous_0999": len(r.get("sous_equivalent") or []),
     }
+    if derive:
+        # Le second groupe est la mesure de la cohabitation des deux origines.
+        d["groupes"] = r["groupes"]
+        p.derivee["groupes"] = r["groupes"]
+    return d
 
 
 def etape_5(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
@@ -312,7 +471,7 @@ def etape_6(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         "commit": regle[0] if regle else "",
         "date": regle[1] if len(regle) > 1 else "",
     }
-    r = etapes.lire_verdict(o.lanceur(etapes.juger(cb, run, travail)))
+    r = etapes.lire_verdict(o.lanceur(etapes.juger(cb, run, travail, c.regle_designee)))
     complet = (
         etapes.json_de((travail / "verdict.json").read_text("utf-8"))
         if (travail / "verdict.json").is_file()
@@ -328,6 +487,14 @@ def etape_6(p: Passage, o: Outils, travail: Path) -> dict[str, Any]:
         },
         "regle": p.regle,
     }
+    if c.demonstration is not None:
+        # Au rapport tel quel ; le code reste celui de la règle (P2 : la promotion
+        # par la chaîne refuse une démonstration non tenue).
+        demonstration = etapes.lire_demonstration(
+            o.lanceur(etapes.demontrer(c, cb, encodage(p), travail))
+        )
+        d["demonstration"] = demonstration
+        p.derivee["demonstration"] = demonstration
     if r["verdict"] == "refus proposé":
         p.conditions = etapes.conditions_manquantes(complet or r)
         d["conditions_manquantes"] = p.conditions
@@ -525,6 +692,84 @@ def suite(p: Passage) -> str:
     return f"{commiter} ; corriger la cause (README, « que faire »), puis relancer"
 
 
+Plan = list[tuple[int, str, Sequence[Commande | str]]]
+
+
+def plan(
+    c: Candidat,
+    cb: Cible,
+    travail: Path,
+    n: int | str,
+    run: str,
+    md: Path,
+    run_du_rapport: str | None = None,
+) -> Plan:
+    """Les commandes de chaque étape, telles que le passage réel les lance : mêmes
+    fonctions, mêmes arguments (étapes 1 et 2 d'une version dérivée, règle désignée,
+    démonstration, préalables). Le passage à blanc les affiche avec des marques à la
+    place de ce qui ne se connaît qu'en marchant (horodatage, encodage, run) ; un test
+    les remplit et les retrouve, dans l'ordre, parmi celles d'un passage réel.
+    `run_du_rapport` : la marque de l'étape 8 à blanc, si elle diffère (`<run>`)."""
+    prealables: list[Commande | str] = [
+        "git status, rev-parse, branch -r --contains HEAD ; candidat"
+        " suivi ; docker ps (pile) ;"
+        f" /info de l'instance {c.instance}"
+        f" (127.0.0.1:{etapes.port_instance(c.instance)}) ;"
+        f" encodage en service attendu : {c.encodage_en_service}"
+    ]
+    if c.derivee:
+        prealables += commandes_prealables_derive(c, cb)
+    demonstration: list[Commande | str] = (
+        [etapes.demontrer(c, cb, n, travail)] if c.demonstration is not None else []
+    )
+    return [
+        (0, "toujours", prealables),
+        (
+            1,
+            "toujours",
+            [
+                "psql empreintes_corpus.sql (verif_lecture)",
+                commande_etape_1(c, cb, travail),
+            ],
+        ),
+        (
+            2,
+            "oui" if c.nouvelle_version else "non",
+            [commande_etape_2(c, cb, travail)],
+        ),
+        (3, "oui" if c.nouvel_encodage else "non", [etapes.encoder(c, cb, travail)]),
+        (4, "toujours", [etapes.exporter(cb, n), etapes.comparer(cb, n)]),
+        (
+            5,
+            "toujours",
+            [etapes.mesurer(c, cb, n, travail)]
+            + (
+                [etapes.rejouer(c, cb, n, c.reference_run, travail)]
+                if c.reference_run
+                else []
+            ),
+        ),
+        (
+            6,
+            "toujours",
+            [etapes.juger(cb, run, travail, c.regle_designee), *demonstration],
+        ),
+        (
+            7,
+            "si promotion proposée",
+            [etapes.construire_image(), etapes.empreinte_image()],
+        ),
+        (
+            8,
+            "toujours",
+            [
+                f"livraisons/<horodatage>_{c.nom}.md et .json",
+                etapes.attacher(md, run_du_rapport or run),
+            ],
+        ),
+    ]
+
+
 def a_blanc(
     chemin_candidat: Path, environ: Mapping[str, str], afficher: Afficher = print
 ) -> Code:
@@ -539,59 +784,10 @@ def a_blanc(
         f"Base visée : {cb.base} ; dossier des échantillons :"
         f" {chemin_lisible(cb.dossier_export)}"
     )
-    plan: list[tuple[int, str, list[Any]]] = [
-        (
-            0,
-            "toujours",
-            [
-                "git status, rev-parse, branch -r --contains HEAD ; candidat"
-                " suivi ; docker ps (pile) ;"
-                f" /info de l'instance {c.instance}"
-                f" (127.0.0.1:{etapes.port_instance(c.instance)}) ;"
-                f" encodage en service attendu : {c.encodage_en_service}"
-            ],
-        ),
-        (
-            1,
-            "toujours",
-            [
-                "psql empreintes_corpus.sql (verif_lecture)",
-                etapes.dry_run(c, cb, travail),
-            ],
-        ),
-        (
-            2,
-            "oui" if c.nouvelle_version else "non",
-            [etapes.construire(c, cb, travail)],
-        ),
-        (3, "oui" if c.nouvel_encodage else "non", [etapes.encoder(c, cb, travail)]),
-        (4, "toujours", [etapes.exporter(cb, n), etapes.comparer(cb, n)]),
-        (
-            5,
-            "toujours",
-            [etapes.mesurer(c, cb, n, travail)]
-            + (
-                [etapes.rejouer(c, cb, n, c.reference_run, travail)]
-                if c.reference_run
-                else []
-            ),
-        ),
-        (6, "toujours", [etapes.juger(cb, "<run de l'étape 5>", travail)]),
-        (
-            7,
-            "si promotion proposée",
-            [etapes.construire_image(), etapes.empreinte_image()],
-        ),
-        (
-            8,
-            "toujours",
-            [
-                f"livraisons/<horodatage>_{c.nom}.md et .json",
-                etapes.attacher(Path(f"livraisons/<horodatage>_{c.nom}.md"), "<run>"),
-            ],
-        ),
-    ]
-    for numero, condition, commandes in plan:
+    md = Path(f"livraisons/<horodatage>_{c.nom}.md")
+    for numero, condition, commandes in plan(
+        c, cb, travail, n, "<run de l'étape 5>", md, "<run>"
+    ):
         e = etapes.ETAPES[numero]
         afficher(f"[{numero}] {e.nom} — {condition}")
         for commande in commandes:

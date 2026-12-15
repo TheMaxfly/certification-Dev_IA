@@ -1,0 +1,15 @@
+id = "CV3-44"
+origine = "Corpus v3, spec 02, bloc C et D (2026-12-09) — une écriture de vecteurs directe (INSERT … SELECT) ajoutée à la reprise, hors de ecrire_vecteurs (09)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = '''
+            n = ecrire_vecteurs(
+'''
+apres = '''
+            ecriture.execute(
+                "INSERT INTO bench.vecteurs_bge_m3 SELECT * FROM bench.vecteurs_bge_m3"
+                " WHERE false"
+            )
+            n = ecrire_vecteurs(
+'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_corpus_cohabitation.py", "-k", "test_toute_ecriture_de_vecteur_passe_par_ecrire_vecteurs"]

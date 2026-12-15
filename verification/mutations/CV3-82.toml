@@ -1,0 +1,7 @@
+id = "CV3-82"
+origine = "Corpus v3, spec 04, bloc B3 (2026-12-10) — retrait d'un encodage : la condition « parent d'aucun autre encodage » retirée"
+fichier = "09_service_embedding/src/service_embedding/retrait.py"
+avant = '''        if enfants:'''
+apres = '''        if False:'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_retrait.py", "-k", "test_un_encodage_parent_d_un_autre_ne_se_retire_pas"]

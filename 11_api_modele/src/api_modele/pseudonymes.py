@@ -18,6 +18,13 @@ passage, empreinte du nom) est dans la liste admise, ou — décision 7 bis amen
 30 octobre 2026 — s'il figure dans la question de la requête et que son empreinte est
 admise pour un document au moins. Le modèle peut répéter un nom de personnage qu'on
 lui a donné, dans un passage ou dans la question ; il ne peut en produire aucun autre.
+
+Signature d'un libraire (corpus v3) : le nom d'un libraire peut être celui d'un membre.
+Un nom trouvé dans une sortie est aussi admis s'il figure dans la signature d'une
+critique de libraire dont un passage a été envoyé POUR CETTE REQUÊTE, et dans le texte
+de ce passage (que l'API fait commencer par l'en-tête). La signature est lue là où la
+construction l'a posée (le nom des métadonnées du document) ; elle ne vaut que pour son
+document, jamais par la question.
 """
 
 from __future__ import annotations
@@ -25,7 +32,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
@@ -82,15 +89,22 @@ def lire_homonymes(fichier: Path = FICHIER_HOMONYMES) -> frozenset[Couple]:
 
 
 class Pseudonymes:
-    """Les noms (un motif par empreinte) et les homonymes admis. `repr` ne montre que
-    des nombres ; le contrôle rend un nombre, jamais un nom."""
+    """Les noms (un motif par empreinte), les homonymes admis et les signatures des
+    libraires (document → nom). `repr` ne montre que des nombres ; le contrôle rend un
+    nombre, jamais un nom."""
 
-    __slots__ = ("_admis", "_empreintes_admises", "_motifs")
+    __slots__ = ("_admis", "_empreintes_admises", "_motifs", "_signatures")
 
-    def __init__(self, noms: Iterable[str], admis: Iterable[Couple]) -> None:
+    def __init__(
+        self,
+        noms: Iterable[str],
+        admis: Iterable[Couple],
+        signatures: Mapping[str, str] | None = None,
+    ) -> None:
         self._motifs = {empreinte(n): motif(n) for n in noms}
         self._admis = frozenset(admis)
         self._empreintes_admises = frozenset(e for _, e in self._admis)
+        self._signatures = dict(signatures or {})
 
     def __repr__(self) -> str:
         return f"Pseudonymes(noms={self.nb_noms}, homonymes_admis={self.nb_admis})"
@@ -125,14 +139,24 @@ class Pseudonymes:
                 continue
             if any((doc, h) in self._admis and m.search(t) for doc, t in envoyes):
                 continue
+            if any(self._signe(doc, m) and m.search(t) for doc, t in envoyes):
+                continue
             if h in self._empreintes_admises and m.search(question):
                 continue
             n += 1
         return n
 
+    def _signe(self, doc: str, m: re.Pattern[str]) -> bool:
+        """Le nom est-il dans la signature du libraire de ce document ?"""
+        signature = self._signatures.get(doc)
+        return signature is not None and m.search(signature) is not None
+
 
 def charger(
-    pool: Pool, reglages: Reglages, fichier_homonymes: Path = FICHIER_HOMONYMES
+    pool: Pool,
+    reglages: Reglages,
+    fichier_homonymes: Path = FICHIER_HOMONYMES,
+    signatures: Mapping[str, str] | None = None,
 ) -> Pseudonymes:
     """La liste du démarrage ; `DemarrageRefuse` (le nom de la vue ou du fichier,
     jamais un contenu) si elle ne se lit pas ou si elle est vide."""
@@ -154,4 +178,4 @@ def charger(
         raise DemarrageRefuse(
             f"liste des homonymes admis illisible : {fichier_homonymes.name}"
         ) from None
-    return Pseudonymes(noms, admis)
+    return Pseudonymes(noms, admis, signatures)

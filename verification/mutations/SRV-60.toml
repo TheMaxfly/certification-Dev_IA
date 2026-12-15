@@ -1,0 +1,7 @@
+id = "SRV-60"
+origine = "Serveur, spec 07 bis (2026-12-08) — une tête détachée hors de main admise (le workflow publierait une étiquette d'une autre branche)"
+fichier = "15_livraison/src/livraison/depot.py"
+avant = '''        if a.code != 0:'''
+apres = '''        if False:'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_registre.py"]

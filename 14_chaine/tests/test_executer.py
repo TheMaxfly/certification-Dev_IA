@@ -112,9 +112,11 @@ def test_lancer_n_appelle_jamais_la_promotion(monde: Monde):
             assert not c.nom.startswith("10.journal"), c.nom
 
 
-def test_une_nouvelle_version_lance_la_construction(
+def test_reconstruire_le_v2_comme_nouvelle_version_est_refuse(
     monde: Monde, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """Une nouvelle version déclare son parent ; le v2 n'en a pas : refus à la lecture
+    du candidat (21), rien n'est construit (point 9)."""
     monkeypatch.setattr(environnement, "RACINE_DEPOT", tmp_path)
     candidat = tmp_path / "nouvelle_v2.toml"
     candidat.write_text(
@@ -124,10 +126,29 @@ def test_une_nouvelle_version_lance_la_construction(
         "utf-8",
     )
     p = lancer(monde, candidat)
-    assert p.resultats[2].statut == "tenue"
-    noms = monde.lanceur.noms()
-    assert noms.index("05.construire_v2.dry_run") < noms.index("05.construire_v2")
-    assert noms.index("05.construire_v2") < noms.index("09.encodage")
+    assert p.code == Code.CANDIDAT_INVALIDE and p.resultats[-1].numero == 0
+    assert "déclare son parent" in p.resultats[-1].motif
+    assert not any(n.startswith(("05.", "09.")) for n in monde.lanceur.noms())
+
+
+VERSION_V2 = (
+    "05_nettoyage_agregation_bdd/config/corpus_v2.toml",
+    "10_mesures_recherche/config/promotion_corpus_v2.toml",
+)
+
+
+@pytest.mark.parametrize("fichier", VERSION_V2, ids=["construction", "règle"])
+@pytest.mark.parametrize("lecture", ["git.suivi", "git.inchange"])
+def test_les_deux_fichiers_de_la_version_sont_suivis_et_inchanges(
+    monde: Monde, fichier: str, lecture: str
+):
+    """P1 : le fichier de construction et la règle de la version, suivis par git et
+    identiques à HEAD, à l'étape 0 — sinon 20, avant toute écriture."""
+    monde.lanceur.reponses[lecture] = lambda c: Sortie(int(c.argv[-1] == fichier))
+    p = lancer(monde)
+    assert p.code == Code.PREREQUIS and p.resultats[-1].numero == 0
+    assert fichier in p.resultats[-1].motif
+    assert not any(n.startswith(("05.", "09.", "10.e")) for n in monde.lanceur.noms())
 
 
 # --------------------------------------------------------------------------- #
@@ -374,6 +395,91 @@ def test_le_passage_a_blanc_de_la_requalification_montre_le_rejeu(monde: Monde):
     texte = "\n".join(ecran)
     assert "--rejeu-de" in texte and "a3b7f0e025e4476ea4b60e7d0498876b" in texte
     assert "[3] Encoder — non" in texte
+
+
+def commandes_du_plan(m: Monde, p: executer.Passage) -> list[Commande]:
+    """Le plan du passage à blanc, rempli des valeurs du passage réel `p` (dossier de
+    travail, encodage, run, rapport) : ses commandes, étapes non lancées exclues."""
+    assert p.candidat is not None and p.cible is not None and p.encodage is not None
+    lancees = {r.numero for r in p.resultats if r.statut != "non lancée"} | {8}
+    return [
+        commande
+        for numero, _condition, commandes in executer.plan(
+            p.candidat,
+            p.cible,
+            m.outils.travail / p.nom_livraison,
+            p.encodage,
+            p.run or "",
+            m.outils.livraisons / f"{p.nom_livraison}.md",
+        )
+        if numero in lancees
+        for commande in commandes
+        if isinstance(commande, Commande)
+    ]
+
+
+#: Les commandes que le passage réel joue et que le passage à blanc ne montre pas en
+#: commande (valeur de contrôle 5 : l'écart entre « mêmes commandes » et « le plan,
+#: dans l'ordre, parmi les commandes réelles »). Toutes des lectures, qui n'écrivent
+#: rien, et dont le résultat conditionne le passage : le passage à blanc les résume en
+#: une ligne de texte, ou n'a rien à en montrer (le commit de la règle, lu pour le
+#: rapport). LISTE FERMÉE : une commande réelle hors du plan et hors d'ici, ou qui
+#: écrirait, fait échouer les tests du plan.
+HORS_PLAN = {
+    "git.status": "étape 0, l'arbre propre — résumé à blanc : « git status »",
+    "git.rev-parse": "étape 0, le commit de HEAD — résumé : « rev-parse »",
+    "git.contient": "étape 0, HEAD poussé — résumé : « branch -r --contains HEAD »",
+    "git.suivi": "étape 0, le candidat et les deux fichiers de sa version suivis"
+    " — résumé : « candidat suivi »",
+    "git.inchange": "étape 0, les mêmes, identiques à HEAD — résumé : « candidat"
+    " suivi »",
+    "docker.pile": "étape 0, la pile du monitorage arrêtée — résumé : « docker ps"
+    " (pile) »",
+    "psql.encodages": "étape 0, le registre comparé à ce que sert l'instance — résumé :"
+    " « /info de l'instance »",
+    "psql.en_service": "étapes 0 et 3, l'encodage en service, inchangé — résumé :"
+    " « encodage en service attendu »",
+    "psql.jeu": "étape 1, l'empreinte du jeu gelé — résumé : « psql"
+    " empreintes_corpus.sql »",
+    "psql.empreintes.<corpus>": "étape 1, les empreintes du corpus jugé — résumé :"
+    " « psql empreintes_corpus.sql »",
+    "git.regle": "étape 6, le commit du fichier de la règle, lu pour le rapport",
+}
+
+
+def ecarts_au_plan(
+    plan: list[Commande], lancees: list[Commande]
+) -> tuple[list[str], list[str]]:
+    """Les deux suites comparées en entier : (commandes du plan qu'on ne retrouve pas,
+    dans l'ordre, argument pour argument, parmi les commandes lancées ; commandes
+    lancées hors du plan sans raison écrite à `HORS_PLAN`, ou qui écriraient)."""
+    i, sans_raison = 0, []
+    for c in lancees:
+        if i < len(plan) and c == plan[i]:
+            i += 1
+            continue
+        nom = re.sub(r"^psql\.empreintes\..+$", "psql.empreintes.<corpus>", c.nom)
+        if nom not in HORS_PLAN or c.ecrit != "rien":
+            sans_raison.append(c.nom)
+    return [c.nom for c in plan[i:]], sans_raison
+
+
+@pytest.mark.parametrize(
+    ("candidat", "code"),
+    [(REQUALIFICATION, Code.PROMOTION_PROPOSEE), (REFUS, Code.REFUS_REGLE)],
+)
+def test_le_passage_a_blanc_montre_les_commandes_du_passage_reel_v2(
+    monde: Monde, candidat: Path, code: Code
+):
+    """Dette 14 (spec 06) : une seule source pour les deux passages ; hors du plan,
+    seules les lectures de `HORS_PLAN`."""
+    if candidat == REQUALIFICATION:
+        requalification(monde)
+    p = lancer(monde, candidat)
+    assert p.code == code
+    plan = commandes_du_plan(monde, p)
+    assert len(plan) >= 7
+    assert ecarts_au_plan(plan, monde.lanceur.lancees) == ([], [])
 
 
 # --------------------------------------------------------------------------- #

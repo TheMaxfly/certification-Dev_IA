@@ -1,0 +1,7 @@
+id = "SRV-65"
+origine = "Serveur, spec 07 bis (2026-12-08) — la publication sans la tâche qui refuse une étiquette légère ou hors de main"
+fichier = ".github/workflows/images.yml"
+avant = '''    needs: etiquette'''
+apres = '''    # needs: etiquette'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_workflow_images.py"]

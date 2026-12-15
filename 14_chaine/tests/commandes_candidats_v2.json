@@ -1,0 +1,692 @@
+{
+ "origine": "les commandes que le code du module 14 au commit 571aa3a associe aux deux candidats du v2 (lanceur factice, passage complet) ; chemins rendus par <depot> et <tmp>, étiquette de l'image de préproduction par un repère",
+ "candidats": {
+  "refus_bgem3_v2": {
+   "code": 10,
+   "commandes": [
+    {
+     "nom": "git.status",
+     "argv": [
+      "git",
+      "status",
+      "--porcelain"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.rev-parse",
+     "argv": [
+      "git",
+      "rev-parse",
+      "HEAD"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.contient",
+     "argv": [
+      "git",
+      "branch",
+      "-r",
+      "--contains",
+      "HEAD"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.suivi",
+     "argv": [
+      "git",
+      "ls-files",
+      "--error-unmatch",
+      "14_chaine/candidats/refus_bgem3_v2.toml"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.inchange",
+     "argv": [
+      "git",
+      "diff",
+      "--quiet",
+      "HEAD",
+      "--",
+      "14_chaine/candidats/refus_bgem3_v2.toml"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "docker.pile",
+     "argv": [
+      "docker",
+      "ps",
+      "--filter",
+      "label=com.docker.compose.project=api-modele",
+      "--format",
+      "{{.Names}}"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "psql.en_service",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "SELECT encodage_id FROM bench.v_encodage_en_service"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "psql.jeu",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "SELECT empreinte FROM bench.eval_jeux WHERE version = 'v2'"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "psql.empreintes.v2",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-v",
+      "corpus=v2",
+      "-f",
+      "<depot>/database/outils/empreintes_corpus.sql"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "05.construire_v2.dry_run",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "corpus.construire_v2",
+      "--dry-run",
+      "--rapports",
+      "<tmp>/travail/20261107T030000Z_refus_bgem3_v2"
+     ],
+     "dossier": "<depot>/05_nettoyage_agregation_bdd",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod"
+     }
+    },
+    {
+     "nom": "09.encodage",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "service_embedding.encodage",
+      "bge-m3",
+      "--corpus",
+      "v2",
+      "--sortie",
+      "<tmp>/travail/20261107T030000Z_refus_bgem3_v2/encodage.json"
+     ],
+     "dossier": "<depot>/09_service_embedding",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod"
+     }
+    },
+    {
+     "nom": "psql.en_service",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "SELECT encodage_id FROM bench.v_encodage_en_service"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "09.equivalence.exporter",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "service_embedding.equivalence",
+      "exporter",
+      "--encodage",
+      "4"
+     ],
+     "dossier": "<depot>/09_service_embedding",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod",
+      "EQUIVALENCE_DOSSIER": "<tmp>/equivalence_preprod"
+     }
+    },
+    {
+     "nom": "09.equivalence.comparer",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "service_embedding.equivalence",
+      "comparer",
+      "--encodage",
+      "4"
+     ],
+     "dossier": "<depot>/09_service_embedding",
+     "env": {
+      "EQUIVALENCE_DOSSIER": "<tmp>/equivalence_preprod"
+     }
+    },
+    {
+     "nom": "10.executer",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "mesures_recherche.executer",
+      "7",
+      "--encodage",
+      "4",
+      "--enregistrer",
+      "--experience",
+      "E3-chaine-preprod",
+      "--spec",
+      "E3 étape 6 — chaîne, refus_bgem3_v2",
+      "--sortie",
+      "<tmp>/travail/20261107T030000Z_refus_bgem3_v2/mesure.json"
+     ],
+     "dossier": "<depot>/10_mesures_recherche",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod",
+      "MLFLOW_DISABLE_AGENT_HINT": "1"
+     }
+    },
+    {
+     "nom": "git.regle",
+     "argv": [
+      "git",
+      "log",
+      "-1",
+      "--format=%H %cI",
+      "--",
+      "10_mesures_recherche/config/promotion_corpus_v2.toml"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "10.promotion",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "mesures_recherche.promotion",
+      "--run",
+      "ffffffffffffffffffffffffffffffff",
+      "--sortie",
+      "<tmp>/travail/20261107T030000Z_refus_bgem3_v2/verdict.json"
+     ],
+     "dossier": "<depot>/10_mesures_recherche",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod",
+      "MLFLOW_DISABLE_AGENT_HINT": "1"
+     }
+    },
+    {
+     "nom": "10.mlflow.log_artifact",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "mlflow",
+      "artifacts",
+      "log-artifact",
+      "-l",
+      "<tmp>/livraisons/20261107T030000Z_refus_bgem3_v2.md",
+      "-r",
+      "ffffffffffffffffffffffffffffffff"
+     ],
+     "dossier": "<depot>/10_mesures_recherche",
+     "env": {
+      "MLFLOW_DISABLE_AGENT_HINT": "1",
+      "MLFLOW_TRACKING_URI": "sqlite:///<depot>/10_mesures_recherche/mlflow/mlflow.db"
+     }
+    }
+   ]
+  },
+  "requalification_v2": {
+   "code": 0,
+   "commandes": [
+    {
+     "nom": "git.status",
+     "argv": [
+      "git",
+      "status",
+      "--porcelain"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.rev-parse",
+     "argv": [
+      "git",
+      "rev-parse",
+      "HEAD"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.contient",
+     "argv": [
+      "git",
+      "branch",
+      "-r",
+      "--contains",
+      "HEAD"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.suivi",
+     "argv": [
+      "git",
+      "ls-files",
+      "--error-unmatch",
+      "14_chaine/candidats/requalification_v2.toml"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "git.inchange",
+     "argv": [
+      "git",
+      "diff",
+      "--quiet",
+      "HEAD",
+      "--",
+      "14_chaine/candidats/requalification_v2.toml"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "docker.pile",
+     "argv": [
+      "docker",
+      "ps",
+      "--filter",
+      "label=com.docker.compose.project=api-modele",
+      "--format",
+      "{{.Names}}"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "psql.encodages",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "SELECT encodage_id, modele, revision, precision_calcul, outil_version FROM bench.encodages ORDER BY encodage_id"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "psql.en_service",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "SELECT encodage_id FROM bench.v_encodage_en_service"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "psql.jeu",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "SELECT empreinte FROM bench.eval_jeux WHERE version = 'v2'"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "psql.empreintes.v2",
+     "argv": [
+      "psql",
+      "postgresql://verif_lecture@localhost:5432/apimanga_preprod",
+      "-X",
+      "-q",
+      "-A",
+      "-t",
+      "-w",
+      "-F",
+      "\t",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-v",
+      "corpus=v2",
+      "-f",
+      "<depot>/database/outils/empreintes_corpus.sql"
+     ],
+     "dossier": "<depot>",
+     "env": {
+      "PGOPTIONS": "-c default_transaction_read_only=on"
+     }
+    },
+    {
+     "nom": "05.construire_v2.dry_run",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "corpus.construire_v2",
+      "--dry-run",
+      "--rapports",
+      "<tmp>/travail/20261107T030000Z_requalification_v2"
+     ],
+     "dossier": "<depot>/05_nettoyage_agregation_bdd",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod"
+     }
+    },
+    {
+     "nom": "09.equivalence.exporter",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "service_embedding.equivalence",
+      "exporter",
+      "--encodage",
+      "3"
+     ],
+     "dossier": "<depot>/09_service_embedding",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod",
+      "EQUIVALENCE_DOSSIER": "<tmp>/equivalence_preprod"
+     }
+    },
+    {
+     "nom": "09.equivalence.comparer",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "service_embedding.equivalence",
+      "comparer",
+      "--encodage",
+      "3"
+     ],
+     "dossier": "<depot>/09_service_embedding",
+     "env": {
+      "EQUIVALENCE_DOSSIER": "<tmp>/equivalence_preprod"
+     }
+    },
+    {
+     "nom": "10.executer",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "mesures_recherche.executer",
+      "8",
+      "--encodage",
+      "3",
+      "--enregistrer",
+      "--experience",
+      "E3-chaine-preprod",
+      "--spec",
+      "E3 étape 6 — chaîne, requalification_v2",
+      "--sortie",
+      "<tmp>/travail/20261107T030000Z_requalification_v2/mesure.json"
+     ],
+     "dossier": "<depot>/10_mesures_recherche",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod",
+      "MLFLOW_DISABLE_AGENT_HINT": "1"
+     }
+    },
+    {
+     "nom": "10.executer.rejeu",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "mesures_recherche.executer",
+      "8",
+      "--encodage",
+      "3",
+      "--rejeu-de",
+      "<depot>/10_mesures_recherche/mlflow/pieces/a3b7f0e025e4476ea4b60e7d0498876b/artifacts/resultat.json",
+      "--sortie",
+      "<tmp>/travail/20261107T030000Z_requalification_v2/rejeu.json"
+     ],
+     "dossier": "<depot>/10_mesures_recherche",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod",
+      "MLFLOW_DISABLE_AGENT_HINT": "1"
+     }
+    },
+    {
+     "nom": "git.regle",
+     "argv": [
+      "git",
+      "log",
+      "-1",
+      "--format=%H %cI",
+      "--",
+      "10_mesures_recherche/config/promotion_corpus_v2.toml"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "10.promotion",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "python",
+      "-m",
+      "mesures_recherche.promotion",
+      "--run",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--sortie",
+      "<tmp>/travail/20261107T030000Z_requalification_v2/verdict.json"
+     ],
+     "dossier": "<depot>/10_mesures_recherche",
+     "env": {
+      "DATABASE_URL": "postgresql://postgres@localhost:5432/apimanga_preprod",
+      "MLFLOW_DISABLE_AGENT_HINT": "1"
+     }
+    },
+    {
+     "nom": "11.image",
+     "argv": [
+      "docker",
+      "compose",
+      "-p",
+      "api-modele-preprod",
+      "-f",
+      "<depot>/11_api_modele/docker-compose.yml",
+      "-f",
+      "<depot>/14_chaine/compose.preprod.yml",
+      "--progress",
+      "plain",
+      "build",
+      "api"
+     ],
+     "dossier": "<depot>/11_api_modele",
+     "env": {
+      "CHAINE_IMAGE_PREPROD": "<image de préproduction>"
+     }
+    },
+    {
+     "nom": "docker.image",
+     "argv": [
+      "docker",
+      "image",
+      "inspect",
+      "<image de préproduction>",
+      "--format",
+      "{{.Id}}"
+     ],
+     "dossier": "<depot>",
+     "env": {}
+    },
+    {
+     "nom": "10.mlflow.log_artifact",
+     "argv": [
+      "uv",
+      "run",
+      "--locked",
+      "--no-env-file",
+      "mlflow",
+      "artifacts",
+      "log-artifact",
+      "-l",
+      "<tmp>/livraisons/20261107T030000Z_requalification_v2.md",
+      "-r",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "dossier": "<depot>/10_mesures_recherche",
+     "env": {
+      "MLFLOW_DISABLE_AGENT_HINT": "1",
+      "MLFLOW_TRACKING_URI": "sqlite:///<depot>/10_mesures_recherche/mlflow/mlflow.db"
+     }
+    }
+   ]
+  }
+ }
+}

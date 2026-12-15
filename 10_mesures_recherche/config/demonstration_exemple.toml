@@ -1,0 +1,17 @@
+# Questions de démonstration — FICHIER D'EXEMPLE, pour les tests du mécanisme
+# (corpus v3, spec 03). Ce ne sont pas les questions réelles : celles-ci seront
+# écrites par Max à la spec du passage réel, dans un fichier à elles, commité avant
+# la mesure.
+#
+# Lu par `mesures_recherche.demonstration --questions <fichier>` : une à trois
+# questions ; pour chacune, son texte et la clé du document attendu (`doc_key` du
+# corpus de l'encodage désigné). Le fichier est sous `config/`, suivi par git et
+# commité sans modification depuis : sinon, le contrôle refuse. Textes factices.
+
+[[question]]
+texte = "une lecture factice qui recommande un tome de transition bien mené"
+document = "critique_libraire:1"
+
+[[question]]
+texte = "un avis factice sur un dessin soigné et une suite prometteuse"
+document = "critique_libraire:2"

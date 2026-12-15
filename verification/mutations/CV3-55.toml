@@ -1,0 +1,8 @@
+id = "CV3-55"
+origine = "Corpus v3, spec 03, bloc B (2026-12-10) — un texte de libraire n'est plus un texte français pour le marqueur « synopsis anglais seulement » (05)"
+fichier = "05_nettoyage_agregation_bdd/src/evaluation/atteignabilite.py"
+avant = '''                    AND r.source IN ('ms_review', 'ms_synopsis',
+                                     'critique_libraire'))'''
+apres = '''                    AND r.source IN ('ms_review', 'ms_synopsis'))'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_rattachement_libraire.py", "-k", "test_un_texte_de_libraire_est_un_texte_francais"]

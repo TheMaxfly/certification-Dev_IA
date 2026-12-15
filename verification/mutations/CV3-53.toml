@@ -1,0 +1,8 @@
+id = "CV3-53"
+origine = "Corpus v3, spec 03, bloc B (2026-12-10) — la série atteinte par le seul libraire sort de l'union de la décomposition (05)"
+fichier = "05_nettoyage_agregation_bdd/src/evaluation/atteignabilite.py"
+avant = '''                         UNION SELECT series_id FROM s
+                         UNION SELECT series_id FROM l) u)'''
+apres = '''                         UNION SELECT series_id FROM s) u)'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_rattachement_libraire.py", "-k", "test_une_serie_atteinte_par_le_seul_libraire_est_atteignable"]

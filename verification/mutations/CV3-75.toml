@@ -1,0 +1,7 @@
+id = "CV3-75"
+origine = "Corpus v3, spec 04, bloc B2 (2026-12-10) — l'export d'un encodage ordinaire gagne les clés d'un dérivé : ce que lisent la sonde et verify-poste changerait"
+fichier = "09_service_embedding/src/service_embedding/equivalence.py"
+avant = '''    if bilan is not None:'''
+apres = '''    if True:'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_equivalence_derivee.py", "-k", "test_l_export_ordinaire_garde_ses_quatre_cles_et_son_tirage"]

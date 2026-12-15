@@ -1,0 +1,7 @@
+id = "CV3-01"
+origine = "Corpus v3, spec 01, bloc B (2026-12-09) — 030 : la vue ne rend que les critiques publiées ; une critique retirée n'en sort pas ; repointée au bloc C sur la construction : une critique retirée n'entre pas au corpus"
+fichier = "database/migrations/030_vue_critiques_publiees.sql"
+avant = '''WHERE c.statut = 'publiee';'''
+apres = '''WHERE c.statut IN ('publiee', 'retiree');'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_corpus_version.py", "-k", "test_une_critique_retiree_n_entre_pas"]

@@ -5,6 +5,8 @@
         --run <run_id> --motif "…" --par Max
     uv run python -m mesures_recherche.journal_promotions refuser --encodage 3 \\
         --run <run_id> --motif "…" --par Max
+    uv run python -m mesures_recherche.journal_promotions promouvoir --encodage 3 \\
+        --run <run_id> --regle config/<règle>.toml --motif "…" --par Max
     uv run python -m mesures_recherche.journal_promotions revenir --motif "…" --par Max
 
 UNE COMMANDE, UNE LIGNE. Chaque décision ajoute une ligne à `bench.promotions`, et
@@ -14,7 +16,9 @@ recherche. La base contrôle chaque ligne à l'insertion (migration 021) : encod
 terminé, précédent = encodage en service, pas déjà en service.
 
 LA RÈGLE, AVANT LA DÉCISION. `promouvoir` et `refuser` comparent d'abord le run à la
-mesure 8 (`promotion.comparer`, règle commitée, mêmes garde-fous) :
+mesure 8 (`promotion.comparer`, règle commitée, mêmes garde-fous). La règle est celle
+que `--regle` désigne, avec le contrôle de la commande de verdict (sous `config/`,
+suivie par git) ; sans désignation, celle du corpus v2, comme avant :
   - le run doit être celui de l'encodage décidé (`bench.eval_runs`) ;
   - une décision contraire au verdict de la règle n'est inscrite qu'avec
     `--derogation`, et une décision conforme ne la porte pas.
@@ -197,6 +201,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--encodage", type=int, required=True)
         p.add_argument("--run", required=True, help="run_id MLflow de la mesure")
         p.add_argument("--derogation", action="store_true")
+        p.add_argument(
+            "--regle",
+            type=Path,
+            default=promotion.FICHIER,
+            help="fichier de la règle, sous config/, commité (défaut : celle du v2)",
+        )
     p = sous.add_parser("revenir")
     p.add_argument("--vers", type=int, default=None)
     for nom in (*DECISIONS, "revenir"):
@@ -219,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
             motif=args.motif,
             par=args.par,
             derogation=args.derogation,
+            regle=promotion.charger_regle(args.regle),
         )
     print(json.dumps(r, ensure_ascii=False, indent=1, default=str))
     return 0

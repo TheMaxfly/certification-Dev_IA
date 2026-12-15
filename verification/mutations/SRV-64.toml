@@ -1,0 +1,7 @@
+id = "SRV-64"
+origine = "Serveur, spec 07 bis (2026-12-08) — le contrôleur admet packages: write hors d'images.yml"
+fichier = "verification/controler_workflows.sh"
+avant = '''  [ "$2" = images.yml ] && admis=1'''
+apres = '''  admis=1'''
+dossier = "."
+commande = ["bash", "verification/tester_verifier.sh"]

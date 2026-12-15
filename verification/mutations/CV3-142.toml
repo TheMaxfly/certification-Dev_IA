@@ -1,0 +1,7 @@
+id = "CV3-142"
+origine = "Corpus v3, spec 07, bloc B3 (2026-12-12) — le passage à blanc juge sans la règle désignée du candidat : il montrerait la règle par défaut du module 10, pas celle que le passage réel applique (dette 14)"
+fichier = "14_chaine/src/chaine/executer.py"
+avant = '''            [etapes.juger(cb, run, travail, c.regle_designee), *demonstration],'''
+apres = '''            [etapes.juger(cb, run, travail), *demonstration],'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "passage_reel_derive"]

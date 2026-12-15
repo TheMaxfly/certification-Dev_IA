@@ -1,0 +1,7 @@
+id = "CV3-63"
+origine = "Corpus v3, spec 03, bloc E (2026-12-10) — le seuil des passages relevé : un document au-delà des trois premiers passages tient la question (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/demonstration.py"
+avant = '''PASSAGES_MAX = 3'''
+apres = '''PASSAGES_MAX = 4'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_demonstration.py", "-k", "test_un_document_hors_des_trois_premiers_passages"]

@@ -1,0 +1,7 @@
+id = "SRV-67"
+origine = "Serveur, spec 07 bis (2026-12-08) — clone admet un autre écart du clone du serveur"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''      *) echec "$etape : écart du clone du serveur hors des journaux : $ligne — rien n'est copié ni retiré" ;;'''
+apres = '''      *) ;;'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_18 or test_19"]

@@ -1,0 +1,7 @@
+id = "CV3-128"
+origine = "Corpus v3, spec 05, bloc F1 (2026-12-11) — la version du contrat reliée de nouveau à celle du paquet : monter le paquet changerait le document OpenAPI que lisent l'application et ses tests (P3, option b)"
+fichier = "11_api_modele/src/api_modele/application.py"
+avant = '''        version=VERSION_CONTRAT,'''
+apres = '''        version=__version__,'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_openapi.py", "-k", "version_du_paquet_ne_change_pas_le_contrat"]

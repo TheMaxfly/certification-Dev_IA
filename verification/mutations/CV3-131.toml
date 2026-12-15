@@ -1,0 +1,7 @@
+id = "CV3-131"
+origine = "Corpus v3, spec 06, bloc B1 (2026-12-11) — le dump reçu du serveur plus relu par pg_restore --list avant la suppression de l'ancienne préproduction"
+fichier = "14_chaine/src/chaine/environnement.py"
+avant = '''    if liste.code != 0 or not DUMP_D_APIMANGA.search(liste.stdout):'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_environnement.py", "-k", "douteux"]

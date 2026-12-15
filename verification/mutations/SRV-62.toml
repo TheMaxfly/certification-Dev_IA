@@ -1,0 +1,7 @@
+id = "SRV-62"
+origine = "Serveur, spec 07 bis (2026-12-08) — le contrôleur admet une autre écriture que packages dans la tâche qui publie"
+fichier = "verification/controler_workflows.sh"
+avant = '''/^      packages:[[:space:]]*write[[:space:]]*$/'''
+apres = '''/^      [a-z]+:[[:space:]]*write[[:space:]]*$/'''
+dossier = "."
+commande = ["bash", "verification/tester_verifier.sh"]

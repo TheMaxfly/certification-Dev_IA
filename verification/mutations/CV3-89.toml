@@ -1,0 +1,7 @@
+id = "CV3-89"
+origine = "Corpus v3, spec 04, bloc C (2026-12-10) — un parent de corpus autre que celui du fichier de construction admis : la version serait comparée à un parent qu'elle ne dérive pas"
+fichier = "14_chaine/src/chaine/candidat.py"
+avant = '''    if "parent" in c and c["parent"] != parent_construction:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_candidat.py", "-k", "incoherente"]

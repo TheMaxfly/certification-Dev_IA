@@ -1,0 +1,7 @@
+id = "CV3-133"
+origine = "Corpus v3, spec 06, bloc B1 (2026-12-11) — le relevé de la copie plus comparé à celui du serveur (P4)"
+fichier = "14_chaine/src/chaine/environnement.py"
+avant = '''        if releve_copie != releve_serveur:'''
+apres = '''        if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_environnement.py", "-k", "differe_du_serveur"]

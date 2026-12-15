@@ -96,8 +96,9 @@ def test_le_dossier_de_la_production_est_refuse_sous_toutes_ses_formes(
 
 @pytest.fixture
 def sans_base(monkeypatch):
-    """`exporter` sans base : la connexion et l'échantillon sont des doublures ;
-    rend la liste des connexions demandées."""
+    """`exporter` sans base : la connexion, l'échantillon et le groupe des ajouts (un
+    encodage ordinaire : aucun) sont des doublures ; rend la liste des connexions
+    demandées."""
     connexions = []
 
     @contextlib.contextmanager
@@ -105,11 +106,14 @@ def sans_base(monkeypatch):
         connexions.append(dsn)
         yield None
 
-    def echantillon(_cx, encodage_id, _config):
+    def echantillon(_cx, encodage_id, _config, _ecartes=frozenset()):
         return {"encodage_id": encodage_id, "modele": "BAAI/bge-m3"}, []
 
     monkeypatch.setattr(psycopg, "connect", connecter)
     monkeypatch.setattr(equivalence, "echantillon", echantillon)
+    monkeypatch.setattr(
+        equivalence, "groupe_des_ajouts", lambda _cx, _encodage, **_: ([], None)
+    )
     monkeypatch.setenv("DATABASE_URL", "postgresql://essai@localhost/apimanga_preprod")
     return connexions
 

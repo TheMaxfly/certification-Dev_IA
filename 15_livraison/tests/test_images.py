@@ -60,6 +60,7 @@ def test_la_commande_de_construction(o: Outils):
     assert argv == (
         "docker",
         "build",
+        "--provenance=false",
         "-f",
         str(o.racine / "12_application/Dockerfile"),
         "--target",
@@ -70,6 +71,27 @@ def test_la_commande_de_construction(o: Outils):
     )
     cat = images.images_de(o, E4)[1]
     assert "--target" not in images.commande_construction(cat, o.racine).argv
+
+
+def test_la_construction_sans_attestation_avec_ses_etiquettes(o: Outils):
+    """0.6.0 : `--provenance=false` toujours ; les étiquettes d'image, triées."""
+    app = images.images_de(o, E4)[2]
+    etiquettes = images.etiquettes_oci(app, "c" * 40, "sha256:" + "5" * 64)
+    argv = images.commande_construction(app, o.racine, etiquettes).argv
+    assert argv[2] == "--provenance=false"
+    labels = [argv[i + 1] for i, x in enumerate(argv) if x == "--label"]
+    assert labels == [
+        "livraison.empreinte_sources=sha256:" + "5" * 64,
+        "org.opencontainers.image.revision=" + "c" * 40,
+        "org.opencontainers.image.source="
+        "https://github.com/TheMaxfly/certification-Dev_IA",
+        "org.opencontainers.image.version=0.9.1",
+    ]
+    assert argv[-3:] == (
+        "-t",
+        "application-conseiller:0.9.1-candidat",
+        str(o.racine / "."),
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -92,6 +114,7 @@ def test_la_sonde_est_construite_a_la_version_de_son_module(o: Outils, poste: Po
     assert argv == (
         "docker",
         "build",
+        "--provenance=false",
         "-f",
         str(o.racine / "13_monitorage/Dockerfile"),
         "-t",

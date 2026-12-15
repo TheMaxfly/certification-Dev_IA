@@ -1,0 +1,7 @@
+id = "CV3-23"
+origine = "Corpus v3, spec 02, bloc B (2026-12-09) — 031 : plus de vecteurs repris que de fragments admis (borne retirée)"
+fichier = "database/migrations/031_encodages_derives.sql"
+avant = '''CHECK (nb_vecteurs_repris <= nb_fragments)'''
+apres = '''CHECK (true)'''
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodages_derives.py", "-k", "test_un_nombre_superieur_aux_fragments_est_refuse"]

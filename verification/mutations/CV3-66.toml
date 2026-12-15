@@ -1,0 +1,7 @@
+id = "CV3-66"
+origine = "Corpus v3, spec 03, bloc E (2026-12-10) — la session du contrôle de démonstration n'est plus en lecture seule (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/demonstration.py"
+avant = '''    return psycopg.connect(dsn, options="-c default_transaction_read_only=on")'''
+apres = '''    return psycopg.connect(dsn)'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_demonstration.py", "-k", "test_la_session_est_en_lecture_seule"]

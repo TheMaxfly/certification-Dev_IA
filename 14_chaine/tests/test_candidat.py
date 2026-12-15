@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from conftest import CANDIDATS, Factice
+from conftest import CANDIDATS, DERIVE, RACINE, Factice
 
 from chaine import candidat, environnement
 from chaine.codes import Arret, Code
@@ -112,3 +112,129 @@ def test_un_candidat_non_suivi_ou_modifie_rend_20(reponses, motif):
     with pytest.raises(Arret) as e:
         environnement.suivi_et_inchange(Factice(dict(reponses)), REFUS)
     assert e.value.code == Code.PREREQUIS and motif in e.value.motif
+
+
+# --------------------------------------------------------------------------- #
+#  Les versions admises (P1) et la version dérivée (corpus v3, spec 04)
+# --------------------------------------------------------------------------- #
+
+CONSTRUCTION_V3 = "05_nettoyage_agregation_bdd/config/corpus_v3.toml"
+REGLE_V3 = "10_mesures_recherche/config/promotion_corpus_v3.toml"
+REGLE_V2 = "10_mesures_recherche/config/promotion_corpus_v2.toml"
+QUESTIONS = "10_mesures_recherche/config/q.toml"
+
+
+def test_une_version_derivee_se_lit(tmp_path: Path):
+    d = candidat.lire(ecrire(tmp_path, DERIVE, "critiques_libraires_v3"))
+    assert (d.corpus, d.corpus_parent, d.nouvelle_version, d.derivee) == (
+        "v3",
+        "v2",
+        True,
+        True,
+    )
+    assert (d.nouvel_encodage, d.encodage, d.encodage_parent) == (True, None, 3)
+    assert (d.construction, d.regle) == (CONSTRUCTION_V3, REGLE_V3)
+    assert not d.regle_par_defaut and d.demonstration is None
+    avec = DERIVE.replace(
+        f'fichier = "{REGLE_V3}"\n',
+        f'fichier = "{REGLE_V3}"\ndemonstration = "{QUESTIONS}"\n',
+    )
+    lu = candidat.lire(ecrire(tmp_path, avec, "critiques_libraires_v3"))
+    assert lu.demonstration == QUESTIONS
+
+
+def test_les_candidats_du_v2_ne_sont_pas_des_versions_derivees():
+    for chemin in (REFUS, REQUALIFICATION):
+        c = candidat.lire(chemin)
+        assert not c.derivee and c.regle_par_defaut
+        assert (c.corpus_parent, c.encodage_parent, c.demonstration) == (None,) * 3
+
+
+INCOHERENTS = {
+    "nouvelle version sans parent": DERIVE.replace('parent = "v2"\n', ""),
+    "parent autre que celui du fichier de construction": DERIVE.replace(
+        'parent = "v2"', 'parent = "v1"'
+    ),
+    "parent de corpus sans nouvelle version": DERIVE.replace(
+        "nouvelle_version = true", "nouvelle_version = false"
+    ),
+    "encodage parent sans nouvel encodage": DERIVE.replace(
+        "nouveau = true", "nouveau = false\nnumero = 3"
+    )
+    .replace('modele = "google/embeddinggemma-300m"\n', "")
+    .replace('revision = "57c266a740f537b4dc058e1b0cda161fd15afa75"\n', "")
+    .replace('precision = "float32"\n', ""),
+    "encodage parent d'un autre type": DERIVE.replace("parent = 3", 'parent = "3"'),
+    "démonstration d'un autre type": DERIVE.replace(
+        f'fichier = "{REGLE_V3}"\n', f'fichier = "{REGLE_V3}"\ndemonstration = 1\n'
+    ),
+}
+
+
+@pytest.mark.parametrize("texte", INCOHERENTS.values(), ids=INCOHERENTS.keys())
+def test_une_version_derivee_incoherente_rend_21(tmp_path: Path, texte: str):
+    with pytest.raises(Arret) as e:
+        candidat.lire(ecrire(tmp_path, texte, "critiques_libraires_v3"))
+    assert e.value.code == Code.CANDIDAT_INVALIDE
+
+
+def test_reconstruire_le_v2_comme_nouvelle_version_rend_21(tmp_path: Path):
+    """Une nouvelle version déclare son parent ; le v2 n'en a pas (point 9)."""
+    texte = BASE.replace("nouvelle_version = false", "nouvelle_version = true")
+    with pytest.raises(Arret) as e:
+        candidat.lire(ecrire(tmp_path, texte))
+    assert e.value.code == Code.CANDIDAT_INVALIDE
+    assert "déclare son parent" in e.value.motif
+
+
+def depot_factice(tmp_path: Path, *, construction=True, regle: str | None = "v3"):
+    """Un dépôt qui porte, ou non, les deux fichiers de la version v3 ; `regle` : le
+    corpus que nomme la règle."""
+    depot = tmp_path / "depot"
+    if construction:
+        f = depot / CONSTRUCTION_V3
+        f.parent.mkdir(parents=True)
+        f.write_text((RACINE / CONSTRUCTION_V3).read_text("utf-8"), "utf-8")
+    if regle is not None:
+        f = depot / REGLE_V3
+        f.parent.mkdir(parents=True)
+        f.write_text(
+            (RACINE / REGLE_V3)
+            .read_text("utf-8")
+            .replace('corpus = "v3"', f'corpus = "{regle}"'),
+            "utf-8",
+        )
+    return depot
+
+
+@pytest.mark.parametrize(
+    "fichiers, motif",
+    [
+        ({"construction": False}, "fichier de construction absent"),
+        ({"regle": None}, "règle absente"),
+        ({"regle": "v2"}, "ne porte pas sur le corpus v3"),
+    ],
+    ids=["construction absente", "règle absente", "règle d'un autre corpus"],
+)
+def test_une_version_sans_ses_deux_fichiers_rend_21(tmp_path: Path, fichiers, motif):
+    depot = depot_factice(tmp_path, **fichiers)
+    chemin = ecrire(tmp_path, DERIVE, "critiques_libraires_v3")
+    with pytest.raises(Arret) as e:
+        candidat.lire(chemin, depot)
+    assert e.value.code == Code.CANDIDAT_INVALIDE and motif in e.value.motif
+    assert candidat.lire(chemin, depot_factice(tmp_path / "complet")).corpus == "v3"
+
+
+@pytest.mark.parametrize(
+    "texte",
+    [
+        DERIVE.replace(REGLE_V3, REGLE_V2),
+        DERIVE.replace('version = "v3"', 'version = "3"'),
+        DERIVE.replace('version = "v3"', 'version = "v3/../v2"'),
+    ],
+    ids=["règle d'une autre version", "version sans v", "version en chemin"],
+)
+def test_une_version_mal_designee_rend_21(tmp_path: Path, texte: str):
+    with pytest.raises(Arret) as e:
+        candidat.lire(ecrire(tmp_path, texte, "critiques_libraires_v3"))
+    assert e.value.code == Code.CANDIDAT_INVALIDE

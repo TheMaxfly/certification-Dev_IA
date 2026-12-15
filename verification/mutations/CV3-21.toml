@@ -1,0 +1,7 @@
+id = "CV3-21"
+origine = "Corpus v3, spec 02, bloc A0 (2026-12-09) — option (a) de l'arrêt 1 : une attente suivie d'une migration rejouée serait comparée en silence au lieu d'être refusée"
+fichier = "database/outils/fidelite.sh"
+avant = '''if not rejouees or rejouees != versions[: len(rejouees)]:'''
+apres = '''if not rejouees:'''
+dossier = "database"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_fidelite.py", "-k", "fin_de_liste"]

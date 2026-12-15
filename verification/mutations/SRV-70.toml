@@ -1,0 +1,7 @@
+id = "SRV-70"
+origine = "Serveur, spec 07 bis (2026-12-08) — clone admet une ligne de l'index du serveur absente de l'étiquette"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''      grep -qxF -- "$ligne" "$TRAVAIL/index.etiquette" ||'''
+apres = '''      true ||'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_18 or test_19"]

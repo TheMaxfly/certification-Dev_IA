@@ -1,0 +1,7 @@
+id = "CV3-120"
+origine = "Corpus v3, spec 05, bloc D2 (2026-12-11) — la signature d'un libraire admise pour tout document : le même pseudonyme passerait dans le texte de n'importe quelle critique"
+fichier = "verification/pseudonymes_passages.py"
+avant = '''        if doc_key in signatures and motif(pseudos[h]).search(signatures[doc_key])'''
+apres = '''        if any(motif(pseudos[h]).search(s) for s in signatures.values())'''
+dossier = "."
+commande = ["uv", "run", "--no-project", "python", "-I", "verification/tester_pseudonymes_passages.py"]

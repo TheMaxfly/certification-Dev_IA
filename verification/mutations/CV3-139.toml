@@ -1,0 +1,7 @@
+id = "CV3-139"
+origine = "Corpus v3, spec 07, bloc B1 (2026-12-12) — la collecte de pytest du module 05 plus bornée à tests/ : un fichier test_*.py laissé sous data/ serait ramassé (dette 9)"
+fichier = "05_nettoyage_agregation_bdd/pyproject.toml"
+avant = '''testpaths = ["tests"]'''
+apres = '''# testpaths retiré'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_collecte.py"]

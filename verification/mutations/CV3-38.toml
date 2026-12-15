@@ -1,0 +1,9 @@
+id = "CV3-38"
+origine = "Corpus v3, spec 02, bloc C et D (2026-12-09) — un parent d'un autre préfixe de document accepté (09)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = '''
+        ("préfixe de document", prefixe_document_parent, instance.prefixe_document),
+'''
+apres = ""
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodage_derive.py", "-k", "test_une_condition_du_parent_manque and prefixe_document"]

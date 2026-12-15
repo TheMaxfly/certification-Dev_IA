@@ -1,0 +1,7 @@
+id = "CV3-124"
+origine = "Corpus v3, spec 05, bloc E (2026-12-11) — la pièce d'un run d'un autre corpus que celui que l'API sert acceptée"
+fichier = "11_api_modele/tests/egalite_reference.py"
+avant = '''    if piece.get("corpus_id") != corpus:'''
+apres = '''    if False:'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_egalite_reference.py"]

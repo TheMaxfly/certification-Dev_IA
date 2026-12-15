@@ -25,6 +25,7 @@ from test_encodage import (
     doublure,  # noqa: F401 — la fixture du service simulé
     vecteur_de,
 )
+from test_encodage_derive import versions  # noqa: F401 — le parent et la version
 from test_equivalence import (
     encodee,  # noqa: F401 — la fixture d'un encodage simulé
     tourner,
@@ -161,6 +162,30 @@ def test_encodage_nomme_le_corpus_ou_refuse(base, encodeur, tmp_path):
     assert code == 0
     assert json.loads(sortie.read_text(encoding="utf-8"))["corpus_id"] == "v2"
     assert vecteurs_en_base(base, "bench.vecteurs_embeddinggemma") == [201]
+
+
+def test_encodage_derive_par_la_ligne_de_commande(versions, encodeur, tmp_path):  # noqa: F811
+    """`--parent` de bout en bout : les vecteurs hérités repris, les autres encodés,
+    le bilan écrit avec ses champs d'encodage dérivé."""
+    encodeur()
+    sortie = tmp_path / "bilan.json"
+
+    code = encodage.main(
+        ["bge-m3", "--corpus", "v3", "--parent", str(versions.parent)]
+        + ["--sortie", str(sortie)]
+    )
+
+    assert code == 0
+    bilan = json.loads(sortie.read_text(encoding="utf-8"))
+    assert (bilan["corpus_id"], bilan["encodage_parent_id"], bilan["termine"]) == (
+        "v3",
+        versions.parent,
+        True,
+    )
+    assert (bilan["vecteurs_repris"], bilan["vecteurs_encodes"]) == (3, 6)
+    assert bilan["vecteurs_ecrits"] == bilan["fragments_corpus"] == 9
+    assert bilan["ecarts_au_parent"] == {}, "même image que le parent"
+    assert "duree_reprise_s" in bilan
 
 
 # --------------------------------------------------------------------------- #

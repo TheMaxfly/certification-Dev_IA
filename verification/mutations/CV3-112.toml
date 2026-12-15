@@ -1,0 +1,8 @@
+id = "CV3-112"
+origine = "Corpus v3, spec 05, bloc B (2026-12-11) — la source critique_libraire retirée de la table des types : un passage de libraire ne serait plus servi sous le type critique"
+fichier = "11_api_modele/src/api_modele/recherche.py"
+avant = '''    "critique_libraire": "critique",
+'''
+apres = ''''''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_libraire.py", "-k", "servi_sous_le_type_critique"]

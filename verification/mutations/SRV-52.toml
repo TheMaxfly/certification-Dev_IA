@@ -1,0 +1,13 @@
+id = "SRV-52"
+origine = "Serveur, spec 07 bis (2026-12-08) — une erreur du registre prise pour « absente » à la construction"
+fichier = "15_livraison/src/livraison/registre.py"
+avant = '''        if lu.etat == ERREUR:
+            raise Arret(
+                Code.PREREQUIS,
+                f"registre injoignable pour {ref_registre(image)} : {lu.detail}",'''
+apres = '''        if False:
+            raise Arret(
+                Code.PREREQUIS,
+                f"registre injoignable pour {ref_registre(image)} : {lu.detail}",'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_registre.py"]

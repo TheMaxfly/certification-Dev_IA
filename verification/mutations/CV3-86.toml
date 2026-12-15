@@ -1,0 +1,7 @@
+id = "CV3-86"
+origine = "Corpus v3, spec 04, bloc C (2026-12-10) — une version admise sans son fichier de construction : le candidat d'un corpus que le module 05 ne sait pas construire serait lu"
+fichier = "14_chaine/src/chaine/candidat.py"
+avant = '''    if construction is None:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_candidat.py", "-k", "sans_ses_deux_fichiers or hors_schema"]

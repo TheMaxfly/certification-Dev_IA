@@ -1,0 +1,21 @@
+# Questions de démonstration du corpus v3 (spec 06), arrêtées le 11 décembre 2026.
+# Commité tel quel avant le passage ; ce fichier ne change plus après une mesure.
+#
+# Pour chacune, son texte et la clé d'une critique de libraire publiée (`critique_libraire:<id>`).
+# Une question est tenue si la série de cette critique est dans les dix premières séries rendues,
+# et si un fragment de la critique est parmi les trois premiers passages de la série.
+# Aucun pseudonyme de membre dans le texte d'une question.
+
+[[question]]
+texte = "Je cherche une BD coréenne sombre qui mélange western et horreur, avec un héros lancé dans une vengeance contre des démons. Le dessin compte plus pour moi que la clarté de l'histoire."
+document = "critique_libraire:3"
+
+[[question]]
+texte = "Vous auriez une aventure de survie dans un monde désertique après la fin de la civilisation, où l'eau est devenue rare ? Je préfère une ambiance forte à une intrigue bien ficelée."
+document = "critique_libraire:4"
+
+[[question]]
+texte = "Je voudrais une histoire calme et touchante sur un homme qui revient dans sa ville natale à la mort de son père et redécouvre sa famille. Sans action, pour quelqu'un qui lit peu de mangas."
+document = "critique_libraire:8"
+
+

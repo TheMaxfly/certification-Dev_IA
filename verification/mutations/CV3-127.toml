@@ -1,0 +1,9 @@
+id = "CV3-127"
+origine = "Corpus v3, spec 05, bloc E (2026-12-11) — la pièce absente d'un run donné prise pour une condition manquante (un saut possible) au lieu d'un refus nommé"
+fichier = "11_api_modele/tests/egalite_reference.py"
+avant = '''        if ref.donne:
+            raise Refus(f"la pièce du run donné est absente : {ref.piece}")
+'''
+apres = ''''''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_egalite_reference.py"]

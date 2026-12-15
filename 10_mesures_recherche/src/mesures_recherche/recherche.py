@@ -45,6 +45,15 @@ def classer(
     return Classement(scores_entites, ordre)
 
 
+def passages(entites: Entites, scores_fragments: np.ndarray, entite: int) -> np.ndarray:
+    """Les fragments d'une entité, du meilleur au moins bon : score décroissant, puis
+    `chunk_id` croissant à égalité — un départage fixé, pas laissé au tri. Rend leurs
+    `chunk_id` (le contrôle de démonstration y cherche le document visé)."""
+    positions = np.flatnonzero(entites.entite == entite)
+    ids = entites.chunk_ids[positions]
+    return ids[np.lexsort((ids, -scores_fragments[positions]))]
+
+
 # --------------------------------------------------------------------------- #
 #  1, 2, 7, 8, 14 à 17 — par le sens
 # --------------------------------------------------------------------------- #

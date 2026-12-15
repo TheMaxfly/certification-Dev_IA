@@ -1,0 +1,21 @@
+# Le corpus v3 — la version que construit `corpus.construire_version` (module 05) :
+#
+#   uv run python -m corpus.construire_version --config config/corpus_v3.toml --dry-run
+#
+# La commande est générale : ce fichier nomme la version, son parent, sa règle et la
+# forme de l'en-tête des critiques de libraires. Une version suivante a son propre
+# fichier, qui nomme celle-ci pour parent.
+
+[corpus]
+corpus_id = "v3"
+parent = "v2"
+# Inscrite dans bench.corpus.regle à la création de la version.
+regle = "Le corpus v2 recopié en base (documents et fragments hors critique_libraire : mêmes clés, mêmes textes, mêmes bornes, mêmes condensés), plus un document critique_libraire par critique de libraire publiée (vue application.v_critiques_publiees, migration 030) : en-tête (libraire, série, tome, note, label), saut de ligne, texte inchangé ; découpage par phrases, celui du parent. Code : corpus.construire_version (module 05), config/corpus_v3.toml."
+
+[critiques_libraires]
+# L'en-tête, sur une ligne ; suivent un saut de ligne et le texte de la critique,
+# inchangé. Le tome et le label n'y paraissent que s'ils existent ; le label est son
+# code, où chaque tiret bas devient une espace (coup_de_coeur : « coup de coeur »).
+entete = "Critique de libraire {libraire} — Manga {titre}{tome} — note {note}/10{label}"
+tome = " {libelle}"
+label = " — {label}"

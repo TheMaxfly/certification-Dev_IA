@@ -1,0 +1,27 @@
+# Constats de la relecture des images admis — `livrer relire` (15_livraison/README.md,
+# « La relecture des images »). Décisions du mainteneur du 8 décembre 2026.
+#
+# Les motifs des hooks sont faits pour le texte du projet ; des bibliothèques tierces
+# portent des exemples de documentation et des noms de contributeurs qui leur
+# ressemblent. Une ligne admet un constat sur trois critères ensemble :
+#   1. le chemin dans l'image : un motif (`*` couvre aussi « / ») qui nomme un paquet
+#      de site-packages, jusqu'à son dossier — jamais tout site-packages, jamais
+#      l'image ;
+#   2. la nature du constat : `aspect:<VARIABLE>` (une chaîne d'aspect de
+#      .githooks/cles-fournisseurs) ou `mention` ;
+#   3. l'empreinte SHA-256 du texte exact trouvé (la correspondance du motif, étendue
+#      aux caractères visibles qui la touchent, octet pour octet) : le texte lui-même
+#      ne s'écrit ni ici, ni dans aucune sortie.
+# La raison décrit le texte sous une forme que les hooks admettent.
+# Ne s'admettent jamais : un nom de fichier interdit, un en-tête de clé privée, une
+# valeur du poste, la configuration et l'historique de l'image.
+# La liste fait partie du harnais : toute modification passe par une demande de fusion.
+#
+# chemin	nature	empreinte du texte exact	raison
+*/site-packages/pydantic/*networks.*	aspect:DSN_MOT_DE_PASSE	sha256:8aeacaba4c52e6534e0676d1cd32e361ce3ec2619196204a591a946bc152148b	exemple de la documentation de pydantic (module networks, source et compilé) : MyDatabaseModel(db='postgres://user:<mot de passe>@localhost:5432')
+*/site-packages/pydantic/*networks.*	aspect:DSN_MOT_DE_PASSE	sha256:c464ff5ac7adc53ed4c74397858244ed0eb2766dbdfff2ff37734709d082cd61	exemple de la documentation de pydantic (module networks, source et compilé) : MyDatabaseModel(db='postgres://user:<mot de passe>@localhost:5432/foobar')
+*/site-packages/pydantic/*networks.*	aspect:DSN_MOT_DE_PASSE	sha256:7d1031f42475ab58228906c24e2ed7953e17189426954043763db76e0e4b7dbf	exemple de la documentation de pydantic (module networks, source et compilé) : PostgresDsn('postgres://user:<mot de passe>@localhost:5432').path
+*/site-packages/pydantic/*networks.*	aspect:DSN_MOT_DE_PASSE	sha256:4f20b08ec43336468f1f28b97c2d227ad61f35f9bdf3780a7d5ae6b1f4a5c7ee	exemple de la documentation de pydantic (module networks, source et compilé) : input_value='postgres://user:<mot de passe>@localhost:5432',
+*/site-packages/pydantic/*networks.*	aspect:DSN_MOT_DE_PASSE	sha256:252321d4f371a233f6e47b173cc6c6eb788a37210f2e3e8f77ce6659555e649d	exemple de la documentation de pydantic (module networks, source et compilé) : postgres://user:<mot de passe>@localhost:5432/foobar
+*/site-packages/python_dotenv-*.dist-info/METADATA	mention	sha256:2eda2533ab4f948b3a3c9c3d2ce24933a8432b623cb5b7a349058c81d8ede5f5	le nom d'un contributeur de python-dotenv, suivi de son renvoi de lien, dans la liste des remerciements
+*/site-packages/anyio-*.dist-info/scm_file_list.json	mention	sha256:e5f2eccbe54c072691e6ad3cbb3109a2f7d073d7efdae69dd25ea4e06525c5c1	le nom du fichier d'instructions d'un assistant de programmation, dans la liste des fichiers suivis du dépôt d'anyio

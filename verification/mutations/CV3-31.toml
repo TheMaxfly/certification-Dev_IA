@@ -1,0 +1,11 @@
+id = "CV3-31"
+origine = "Corpus v3, spec 02, bloc C et D (2026-12-09) — le contrôle de clôture par l'égalité de pgvector (-0 = 0) au lieu des octets (09)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = '''
+" public.vector_send(v.embedding) IS DISTINCT FROM"
+        " public.vector_send(p.embedding))"'''
+apres = '''
+" v.embedding IS DISTINCT FROM"
+        " p.embedding)"'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodage_derive.py", "-k", "test_la_cloture_refuse_un_repris_qui_ne_differe_que_par_un_zero_signe"]

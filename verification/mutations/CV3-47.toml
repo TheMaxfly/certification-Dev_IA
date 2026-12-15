@@ -1,0 +1,7 @@
+id = "CV3-47"
+origine = "Corpus v3, spec 02, bloc F (2026-12-10) — le parent inscrit lu par sa colonne : le chemin ordinaire tombe sur une base sans la 031 (09)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = '''"SELECT (to_jsonb(e) ->> 'encodage_parent_id')::bigint"'''
+apres = '''"SELECT e.encodage_parent_id"'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodage_derive.py", "-k", "test_un_encodage_ordinaire_passe_sur_une_base_sans_la_031"]

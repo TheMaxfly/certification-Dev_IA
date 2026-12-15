@@ -1,0 +1,7 @@
+id = "CV3-98"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — le parent du bilan de l'encodeur non confronté au parent déclaré : un encodage d'un autre parent serait jugé"
+fichier = "14_chaine/src/chaine/etapes.py"
+avant = '''    if bilan.get("encodage_parent_id") != parent:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "autre_parent_rend_50"]

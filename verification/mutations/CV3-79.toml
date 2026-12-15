@@ -1,0 +1,7 @@
+id = "CV3-79"
+origine = "Corpus v3, spec 04, bloc B2 (2026-12-10) — la signature du libraire non admise : l'export refuserait un document que la construction a accepté"
+fichier = "09_service_embedding/src/service_embedding/equivalence.py"
+avant = '''                    signature is not None'''
+apres = '''                    False'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_equivalence_derivee.py", "-k", "test_la_signature_du_libraire_est_admise_pour_son_document"]

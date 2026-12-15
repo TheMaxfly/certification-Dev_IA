@@ -1,0 +1,7 @@
+id = "SRV-46"
+origine = "Serveur, spec 07 bis (2026-12-08) — le texte d'un constat écrit dans la sortie (le dépôt et ses journaux sont publics)"
+fichier = "15_livraison/src/livraison/relecture.py"
+avant = '''        printf '%s\t%s\t%s\tsha256:%s\n' "$nature" "$libelle" "${f#"$dossier"/}" \'''
+apres = '''        printf '%s\t%s\t%s\tsha256:%s\n' "$nature" "$libelle" "${f#"$dossier"/}:$t" \'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_relecture.py"]

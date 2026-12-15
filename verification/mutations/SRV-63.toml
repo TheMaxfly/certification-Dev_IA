@@ -1,0 +1,7 @@
+id = "SRV-63"
+origine = "Serveur, spec 07 bis (2026-12-08) — le contrôleur admet packages: write dans deux tâches"
+fichier = "verification/controler_workflows.sh"
+avant = '''        if (++n == 1) next'''
+apres = '''        next'''
+dossier = "."
+commande = ["bash", "verification/tester_verifier.sh"]

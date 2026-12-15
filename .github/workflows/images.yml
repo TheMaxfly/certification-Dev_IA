@@ -1,0 +1,139 @@
+name: images
+
+# Les images de la livraison, construites une seule fois et publiées sur le registre de
+# GitHub (ghcr.io), à une étiquette annotée de `main`. Le poste et le serveur les tirent
+# par empreinte (`make livrer ACTION=tirer`) ; le déploiement reste un geste du
+# mainteneur : aucun workflow ne déploie.
+#
+# Déclencheurs : le push d'une étiquette, et le lancement manuel, l'étiquette en entrée
+# (le rejeu). Une étiquette légère, ou dont le commit n'appartient pas à `main`, est
+# refusée en rouge : rien n'est construit ni publié.
+#
+# Le workflow ne joue que les commandes du module 15 : les recettes sont celles
+# d'`images.py`, une seule source. Une version déjà au registre n'est jamais
+# reconstruite ni réécrite ; ses sources changées sans montée de version : rouge.
+# Chaque image construite est relue avant toute publication (fichiers interdits, motifs
+# des hooks) ; la première poussée est la sonde, et une lecture sans identifiant vérifie
+# après chaque poussée que le paquet reste privé. Aucune image en artefact. Détail :
+# 15_livraison/README.md.
+
+on:
+  push:
+    tags: ['*']
+  workflow_dispatch:
+    inputs:
+      etiquette:
+        description: Étiquette annotée de main, à rejouer
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Une publication à la fois, jamais interrompue par la suivante.
+concurrency:
+  group: images
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PYTHON: "3.12"
+  # L'étiquette passe par l'environnement, jamais dans le texte d'un script.
+  ETIQUETTE: ${{ inputs.etiquette || github.ref_name }}
+
+jobs:
+  etiquette:
+    name: etiquette
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Récupérer le dépôt à l'étiquette, avec l'historique
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: refs/tags/${{ env.ETIQUETTE }}
+
+      - name: Étiquette annotée, commit dans main
+        run: |
+          set -euo pipefail
+          git fetch --force --no-tags origin "+refs/tags/$ETIQUETTE:refs/tags/$ETIQUETTE"
+          genre="$(git cat-file -t "refs/tags/$ETIQUETTE")"
+          if [ "$genre" != tag ]; then
+            echo "::error::étiquette $ETIQUETTE légère : une livraison part d'une étiquette annotée"
+            exit 1
+          fi
+          commit="$(git rev-parse "refs/tags/$ETIQUETTE^{commit}")"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::étiquette $ETIQUETTE hors de main : rien n'est construit ni publié"
+            exit 1
+          fi
+          {
+            echo "### Étiquette"
+            echo
+            echo "\`$ETIQUETTE\` : annotée, commit \`${commit:0:12}\` dans \`main\`."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  publication:
+    name: publication
+    needs: etiquette
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Récupérer le dépôt à l'étiquette, avec l'historique
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: refs/tags/${{ env.ETIQUETTE }}
+
+      - name: L'étiquette annotée, telle que poussée
+        run: git fetch --force --no-tags origin "+refs/tags/$ETIQUETTE:refs/tags/$ETIQUETTE"
+
+      - name: Installer uv (sans cache partagé)
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.9.17"
+          enable-cache: false
+
+      - name: Docker de l'exécuteur
+        run: |
+          set -euo pipefail
+          docker buildx version
+          {
+            echo "### Docker de l'exécuteur"
+            echo
+            echo "Version \`$(docker version --format '{{.Server.Version}}')\`," \
+              "magasin d'images \`$(docker info --format '{{.Driver}} {{.DriverStatus}}')\`."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Connexion au registre (jeton du workflow, sur l'entrée standard)
+        env:
+          JETON: ${{ secrets.GITHUB_TOKEN }}
+          ACTEUR: ${{ github.actor }}
+        run: printf '%s' "$JETON" | docker login ghcr.io --username "$ACTEUR" --password-stdin
+
+      - name: Construire les images absentes du registre
+        run: |
+          set -euo pipefail
+          make livrer ACTION=construire REGISTRE=1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Relire les images construites
+        run: |
+          set -euo pipefail
+          make livrer ACTION=relire | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier
+        run: |
+          set -euo pipefail
+          make livrer ACTION=publier | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Déconnexion du registre
+        if: always()
+        run: docker logout ghcr.io

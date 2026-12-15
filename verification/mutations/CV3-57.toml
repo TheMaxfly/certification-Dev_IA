@@ -1,0 +1,7 @@
+id = "CV3-57"
+origine = "Corpus v3, spec 03, bloc D1 (2026-12-10) — la commande de verdict ignore la règle désignée (--regle) et lit toujours celle du v2 (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/promotion.py"
+avant = '''    r = comparer(dsn, args.run, charger_regle(args.regle))'''
+apres = '''    r = comparer(dsn, args.run, charger_regle())'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_commandes.py", "-k", "test_promotion_la_commande_lit_la_regle_designee"]

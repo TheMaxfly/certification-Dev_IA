@@ -1,0 +1,7 @@
+id = "CV3-97"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — l'encodeur lancé sans --parent pour une version dérivée : tout serait réencodé, rien repris"
+fichier = "14_chaine/src/chaine/etapes.py"
+avant = '''    parent = () if c.encodage_parent is None else ("--parent", str(c.encodage_parent))'''
+apres = '''    parent = ()'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "commandes_d_une_version_derivee"]

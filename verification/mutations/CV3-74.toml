@@ -1,0 +1,7 @@
+id = "CV3-74"
+origine = "Corpus v3, spec 04, bloc B2 (2026-12-10) — le verdict d'un encodage dérivé pris sur les seuls repris : un ajout en échec passerait"
+fichier = "09_service_embedding/src/service_embedding/equivalence.py"
+avant = '''verdict(ensemble[0], seuils)'''
+apres = '''verdict(ordonnes[0], seuils)'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_equivalence_derivee.py", "-k", "test_le_verdict_d_ensemble_est_le_plus_bas_des_deux"]

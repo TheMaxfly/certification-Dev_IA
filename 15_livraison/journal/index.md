@@ -20,3 +20,5 @@ Une ligne par déploiement, retour arrière ou arrêt, écrite par `livrer`
 | 2026-12-05 15:55:25 | production | retour arrière | `e5-incident` | santé verte | [20261205T155525Z_production_e5-incident.md](20261205T155525Z_production_e5-incident.md) |
 | 2026-12-07 03:46:44 | staging | déploiement | `serveur-profil-hote` | santé verte | [20261207T034644Z_staging_serveur-profil-hote.md](20261207T034644Z_staging_serveur-profil-hote.md) |
 | 2026-12-07 15:51:51 | production | déploiement | `serveur-profil-hote` | santé verte | [20261207T155151Z_production_serveur-profil-hote.md](20261207T155151Z_production_serveur-profil-hote.md) |
+| 2026-12-08 01:09:26 | staging | déploiement | `serveur-acces` | santé verte | [20261208T010926Z_staging_serveur-acces.md](20261208T010926Z_staging_serveur-acces.md) |
+| 2026-12-08 01:33:08 | production | déploiement | `serveur-acces` | santé verte | [20261208T013308Z_production_serveur-acces.md](20261208T013308Z_production_serveur-acces.md) |

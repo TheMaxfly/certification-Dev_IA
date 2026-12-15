@@ -1,0 +1,7 @@
+id = "CV3-141"
+origine = "Corpus v3, spec 07, bloc B3 (2026-12-12) — le passage à blanc revenu au `--dry-run` du v2 pour l'étape 1 : une version dérivée y montrerait une autre commande que celle du passage réel (dette 14)"
+fichier = "14_chaine/src/chaine/executer.py"
+avant = '''                commande_etape_1(c, cb, travail),'''
+apres = '''                etapes.dry_run(c, cb, travail),'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_derive.py", "-k", "passage_reel_derive"]

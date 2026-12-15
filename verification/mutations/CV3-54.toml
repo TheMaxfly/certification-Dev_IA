@@ -1,0 +1,7 @@
+id = "CV3-54"
+origine = "Corpus v3, spec 03, bloc B (2026-12-10) — les documents de libraire sortent du compte au niveau document (05)"
+fichier = "05_nettoyage_agregation_bdd/src/evaluation/atteignabilite.py"
+avant = '''    AND source IN ('ms_review', 'ms_synopsis', 'critique_libraire')),'''
+apres = '''    AND source IN ('ms_review', 'ms_synopsis')),'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_rattachement_libraire.py", "-k", "test_au_niveau_document_compte_les_documents_de_libraire"]

@@ -1,0 +1,7 @@
+id = "CV3-78"
+origine = "Corpus v3, spec 04, bloc B2 (2026-12-10) — le filtre habituel appliqué aux ajouts : un ajout porteur d'un homonyme admis écarté, le groupe incomplet"
+fichier = "09_service_embedding/src/service_embedding/equivalence.py"
+avant = '''        ajouts.append('''
+apres = '''        homonyme or ajouts.append('''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_equivalence_derivee.py", "-k", "test_un_homonyme_admis_dans_un_ajout_entre_dans_le_groupe"]

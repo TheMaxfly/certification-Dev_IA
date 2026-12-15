@@ -1,0 +1,7 @@
+id = "CV3-60"
+origine = "Corpus v3, spec 03, bloc D1 (2026-12-10) — le journal des promotions ignore la règle désignée (--regle) et compare avec celle du v2 (10)"
+fichier = "10_mesures_recherche/src/mesures_recherche/journal_promotions.py"
+avant = '''            regle=promotion.charger_regle(args.regle),'''
+apres = '''            regle=promotion.charger_regle(),'''
+dossier = "10_mesures_recherche"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_commandes.py", "-k", "test_journal_lit_la_regle_designee"]

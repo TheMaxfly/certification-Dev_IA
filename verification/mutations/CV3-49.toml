@@ -1,0 +1,7 @@
+id = "CV3-49"
+origine = "Corpus v3, spec 02, bloc F (2026-12-10) — le contrôle octet pour octet sauté au rejeu complet d'un dérivé (09)"
+fichier = "09_service_embedding/src/service_embedding/encodage.py"
+avant = "return bilan | _cloture_derivee(\n                    ecriture, table, existante, bilan, parent\n                )"
+apres = "return bilan | _cloture(ecriture, table, existante, bilan)"
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_encodage_derive.py", "-k", "test_le_controle_tourne_aussi_au_rejeu"]

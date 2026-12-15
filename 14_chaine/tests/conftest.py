@@ -8,6 +8,7 @@ l'environnement transmis. Le bouclage HTTP est factice lui aussi.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -43,6 +44,34 @@ REGISTRE = (
     "3\tgoogle/embeddinggemma-300m\t57c266a740f537b4dc058e1b0cda161fd15afa75\tfloat32\t1.9.4\n"
 )
 IMAGE = "sha256:" + "ab" * 32
+
+#: Un candidat de version dérivée, factice (le candidat réel se lit à part).
+DERIVE = """\
+nom = "critiques_libraires_v3"
+motif = "une version dérivée : le parent, ses vecteurs repris, la règle de sa version"
+
+[corpus]
+version = "v3"
+nouvelle_version = true
+parent = "v2"
+
+[encodage]
+nouveau = true
+instance = "embeddinggemma"
+modele = "google/embeddinggemma-300m"
+revision = "57c266a740f537b4dc058e1b0cda161fd15afa75"
+precision = "float32"
+parent = 3
+
+[mesure]
+numero = 8
+
+[regle]
+fichier = "10_mesures_recherche/config/promotion_corpus_v3.toml"
+
+[preproduction]
+encodage_en_service = 3
+"""
 
 Reponse = Sortie | Callable[[Commande], Sortie]
 
@@ -238,3 +267,136 @@ def monde(tmp_path: Path) -> Monde:
     preprod = tmp_path / "equivalence_preprod"
     environ = {environnement.VARIABLE_DOSSIER: str(preprod)}
     return Monde(lanceur, http, outils, ecran, environ, preprod)
+
+
+# --------------------------------------------------------------------------- #
+#  Une version dérivée (corpus v3, spec 04) : les sorties d'essai
+# --------------------------------------------------------------------------- #
+
+#: Les migrations du dépôt au commit, telles que la préproduction les liste.
+MIGRATIONS = sorted(
+    p.name[:3]
+    for p in (RACINE / "database" / "migrations").glob("[0-9][0-9][0-9]_*.sql")
+)
+#: L'image processeur que déclare le module 11.
+IMAGE_PROCESSEUR = re.search(
+    r"^\s+image:\s*(\S+@sha256:[0-9a-f]{64})\s*$",
+    (RACINE / "11_api_modele" / "compose.cpu.yml").read_text("utf-8"),
+    re.M,
+).group(1)  # type: ignore[union-attr]
+#: Ce que rend la construction de l'essai jetable du 2026-12-10 (cinq documents
+#: hérités, deux critiques de libraires publiées).
+ECRITURES_ESSAI: dict[str, dict[str, int]] = {
+    "docs retirés": {},
+    "docs modifiés": {},
+    "docs ajoutés": {
+        "critique_libraire": 2,
+        "kitsu_synopsis": 3,
+        "ms_review": 3,
+        "ms_synopsis": 2,
+    },
+    "fragments retirés": {},
+    "fragments ajoutés": {
+        "critique_libraire": 3,
+        "kitsu": 3,
+        "ms_review": 5,
+        "ms_synopsis": 2,
+    },
+}
+
+
+def construction_rend(
+    a_blanc: bool, ecritures: dict[str, dict[str, int]] | None = None
+) -> Sortie:
+    issue = (
+        "contrôles verts — ANNULÉ (aucune écriture validée)"
+        if a_blanc
+        else "contrôles verts — VALIDÉ"
+    )
+    ligne = {
+        "etat": {"docs:critique_libraire": 2},
+        "critiques_publiees": 2,
+        "ecritures": ECRITURES_ESSAI if ecritures is None else ecritures,
+        "clos_maintenant": True,
+    }
+    resume = json.dumps(ligne, ensure_ascii=False)
+    return Sortie(0, f"{issue} — rapport : /x/corpus_v3.md\n{resume}\n")
+
+
+def bilan_derive(
+    encodage_id: int = 4,
+    parent: int = 3,
+    repris: int = 10,
+    encodes: int = 3,
+    cree: bool = True,
+) -> Callable[[Commande], Sortie]:
+    def ecrire(c: Commande) -> Sortie:
+        b = json.loads((REELLES / "encodage_bge-m3.json").read_text("utf-8"))
+        b |= {"encodage_id": encodage_id, "corpus_id": "v3", "encodage_cree": cree}
+        b |= {"vecteurs_ecrits": 13, "fragments_corpus": 13}
+        b |= {"encodage_parent_id": parent, "vecteurs_repris": repris}
+        b |= {"vecteurs_encodes": encodes}
+        Path(apres(c, "--sortie")).write_text(json.dumps(b), "utf-8")
+        return Sortie(0, json.dumps(b))
+
+    return ecrire
+
+
+def groupes_rend(
+    ajouts: str = "equivalent", repris: str = "equivalent", avec_groupes: bool = True
+) -> Sortie:
+    r = json.loads((REELLES / "comparer_encodage_2.json").read_text("utf-8"))
+    rang = {"echec": 0, "a_surveiller": 1, "equivalent": 2}
+    pire = min(ajouts, repris, key=rang.__getitem__)
+    r |= {"verdict": pire, "cos_min": 0.95 if pire == "echec" else 0.99999}
+    if avec_groupes:
+        r["groupes"] = {
+            "ajouts": {
+                "n": 3,
+                "cos_min": 0.95 if ajouts == "echec" else 0.99999,
+                "verdict": ajouts,
+                "porteurs_d_un_homonyme_admis": 1,
+                "porteurs_de_la_signature": 2,
+            },
+            "repris": {
+                "n": 10,
+                "cos_min": 0.99998,
+                "verdict": repris,
+                "mesure": "la cohabitation des deux origines",
+            },
+        }
+        r["parent"] = {"encodage_id": 3, "corpus_id": "v2"}
+    return Sortie(1 if pire == "echec" else 0, json.dumps(r, indent=1))
+
+
+def demonstration_rend(tenues: tuple[bool, ...] = (True, True)) -> Sortie:
+    questions = [
+        {
+            "rang": i + 1,
+            "document": f"critique_libraire:{i + 1}",
+            "tenue": t,
+            "texte": "une question factice qui ne doit pas sortir",
+        }
+        for i, t in enumerate(tenues)
+    ]
+    ligne = {"tenues": sum(tenues), "sur": len(tenues), "questions": questions}
+    return Sortie(0, json.dumps(ligne, ensure_ascii=False))
+
+
+def reponses_derivees() -> dict[str, Reponse]:
+    """Les commandes d'un passage de version dérivée, chacune tenue (à ajouter à
+    celles d'un passage ordinaire)."""
+    return {
+        "psql.migrations": Sortie(0, "\n".join(MIGRATIONS) + "\n"),
+        "psql.parent": Sortie(
+            0,
+            "3\tv2\tt\tgoogle/embeddinggemma-300m\t57c266a740f537b4dc058e1b0cda161fd15afa75"
+            "\tfloat32\t1.9.4\n",
+        ),
+        "docker.instance": Sortie(0, f"{IMAGE_PROCESSEUR}\n"),
+        "05.construire_version.dry_run": construction_rend(True),
+        "05.construire_version": construction_rend(False),
+        "09.encodage": bilan_derive(),
+        "09.equivalence.comparer": groupes_rend(),
+        "10.demonstration": demonstration_rend(),
+    }

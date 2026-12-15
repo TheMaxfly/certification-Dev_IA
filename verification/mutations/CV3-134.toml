@@ -1,0 +1,7 @@
+id = "CV3-134"
+origine = "Corpus v3, spec 06, bloc B1 (2026-12-11) — depuis le serveur, le pg_dump de l'apimanga du poste rejoué : le poste serait copié par-dessus le dump du serveur"
+fichier = "14_chaine/src/chaine/environnement.py"
+avant = '''            commandes = commandes_copie(dump)[1:]'''
+apres = '''            commandes = commandes_copie(dump)'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_environnement.py", "-k", "le_lit_une_fois"]

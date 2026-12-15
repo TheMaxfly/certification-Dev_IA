@@ -1,0 +1,7 @@
+id = "SRV-71"
+origine = "Serveur, spec 07 bis (2026-12-08) — un index du serveur qui perd une ligne, admis"
+fichier = "15_livraison/serveur/transferer.sh"
+avant = '''  [[ ! -s $TRAVAIL/index.retraits ]] ||'''
+apres = '''  true ||'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_transferer.py", "-k", "test_18 or test_19"]

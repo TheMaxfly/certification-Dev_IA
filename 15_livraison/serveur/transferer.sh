@@ -28,13 +28,26 @@
 #   preuve     la base du serveur contre celle du poste, ligne par ligne
 #   nettoyer   le dump supprimé du serveur
 #
+# Deux étapes de plus, hors du transfert initial, à chaque livraison au serveur :
+#
+#   journaux   les journaux que `livrer` a écrits au serveur (non suivis dans son clone),
+#              copiés dans 15_livraison/journal/ du poste, empreinte égale des deux
+#              côtés ; les lignes ajoutées à l'index du serveur, ajoutées à celui du poste
+#              s'il ne les a pas. Ensuite : les commiter, poser l'étiquette suivante.
+#   clone      TRANSFERT_ETIQUETTE=<étiquette> : le clone du serveur remis au propre et
+#              avancé à l'étiquette (avance rapide seulement), si chaque journal du
+#              serveur est au poste ET dans l'étiquette à la même empreinte, et chaque
+#              ligne ajoutée à l'index dans l'index de l'étiquette ; sinon refus, rien
+#              n'est retiré. Un autre écart du clone arrête aussi.
+#
 # Une seule connexion SSH, multiplexée : TRANSFERT_SSH_CONTROLE nomme la socket d'une
 # connexion maîtresse déjà ouverte, sinon le script ouvre la sienne et la ferme.
 #
 # CE QUE LE SCRIPT NE FAIT PAS : il ne lève rien (aucune commande de livraison, aucun
 # Compose, aucun conteneur) ; il n'écrit jamais dans la base du poste (sessions en
 # lecture seule) ; il ne supprime jamais une base ni un rôle, et refuse si la base
-# existe déjà au serveur. Il n'affiche, n'écrit au journal ni ne garde aucune valeur
+# existe déjà au serveur. Au clone du serveur, il ne retire que des journaux dont le
+# poste et l'étiquette portent une copie identique (étape clone). Il n'affiche, n'écrit au journal ni ne garde aucune valeur
 # secrète : les fichiers secrets sont copiés par leur chemin et comparés par empreinte
 # (« identique » ou « différent ») ; la sortie d'erreur des commandes qui les manipulent
 # est masquée (l'étape et le code de sortie seulement) ; le dump des rôles ne vit que
@@ -57,6 +70,10 @@ CONTROLE="${TRANSFERT_SSH_CONTROLE:-}"
 CLONE_SERVEUR="certification-Dev_IA"
 DOSSIER_DUMP="transfert"
 CACHE_SERVEUR=".cache/huggingface/hub"
+# Les journaux de `livrer`, relatifs au clone ; l'étiquette de l'étape clone.
+DOSSIER_JOURNAL="15_livraison/journal"
+INDEX_JOURNAL="$DOSSIER_JOURNAL/index.md"
+ETIQUETTE_CLONE="${TRANSFERT_ETIQUETTE:-}"
 
 BASE="apimanga"
 UID_SERVEUR="1001"
@@ -956,9 +973,144 @@ etape_nettoyer() {
   journal "serveur : $(place_serveur) octets libres"
 }
 
+# --- journaux et clone : après chaque livraison au serveur --------------------------
+
+# Les écarts du clone du serveur, relus au poste : chaque journal non suivi (directement
+# sous le dossier des journaux) dans $TRAVAIL/journaux, l'index modifié dans
+# INDEX_MODIFIE. Tout autre écart arrête : rien n'est copié ni retiré.
+INDEX_MODIFIE=0
+ecarts_du_clone() {
+  local etape=$1 ligne chemin
+  serveur "cd $CLONE_SERVEUR && git status --porcelain --untracked-files=all" >"$TRAVAIL/ecarts" ||
+    echec "$etape : état du clone du serveur illisible, code $?"
+  : >"$TRAVAIL/journaux"
+  INDEX_MODIFIE=0
+  while IFS= read -r ligne; do
+    chemin=${ligne:3}
+    case $ligne in
+      " M $INDEX_JOURNAL") INDEX_MODIFIE=1 ;;
+      "?? $DOSSIER_JOURNAL/"*)
+        [[ ${chemin#"$DOSSIER_JOURNAL/"} =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
+          echec "$etape : nom de journal refusé au serveur : $chemin"
+        printf '%s\n' "$chemin" >>"$TRAVAIL/journaux"
+        ;;
+      *) echec "$etape : écart du clone du serveur hors des journaux : $ligne — rien n'est copié ni retiré" ;;
+    esac
+  done <"$TRAVAIL/ecarts"
+}
+
+# Les lignes ajoutées à l'index du serveur depuis son commit, dans $TRAVAIL/index.ajouts ;
+# une ligne retirée ou changée arrête.
+lignes_ajoutees_index() {
+  local etape=$1
+  serveur "cd $CLONE_SERVEUR && git diff --no-color --no-ext-diff -U0 HEAD -- $INDEX_JOURNAL" >"$TRAVAIL/index.diff" ||
+    echec "$etape : différence de l'index illisible, code $?"
+  awk -v ajouts="$TRAVAIL/index.ajouts" -v retraits="$TRAVAIL/index.retraits" '
+    /^@@/ { h = 1; next }
+    h && /^\+/ { print substr($0, 2) >ajouts; next }
+    h && /^-/ { print substr($0, 2) >retraits }
+  ' "$TRAVAIL/index.diff"
+  touch "$TRAVAIL/index.ajouts" "$TRAVAIL/index.retraits"
+  [[ ! -s $TRAVAIL/index.retraits ]] ||
+    echec "$etape : l'index du serveur a perdu ou changé $(wc -l <"$TRAVAIL/index.retraits") ligne(s) — rien n'est copié ni retiré"
+}
+
+# sha_serveur <chemin relatif au clone> : l'empreinte d'un fichier du clone du serveur.
+sha_serveur() {
+  serveur "sha256sum < $CLONE_SERVEUR/$1 | cut -d' ' -f1"
+}
+
+etape_journaux() {
+  local chemin distant cible arrivee ligne n=0
+  ecarts_du_clone journaux
+  while IFS= read -r chemin; do
+    n=$((n + 1))
+    distant="$(sha_serveur "$chemin")" || echec "journaux : $chemin, code $?"
+    cible="$DEPOT/$chemin"
+    if [[ -e $cible ]]; then
+      [[ $(sha256sum <"$cible" | cut -d' ' -f1) == "$distant" ]] ||
+        echec "journaux : $chemin présent au poste et différent ; il n'est pas réécrit"
+      deja "$chemin — SHA-256 $distant, égale au poste"
+      continue
+    fi
+    serveur "cat $CLONE_SERVEUR/$chemin" >"$cible.transfert" || echec "journaux : $chemin, code $?"
+    arrivee="$(sha256sum <"$cible.transfert" | cut -d' ' -f1)"
+    if [[ $arrivee != "$distant" ]]; then
+      rm -f "$cible.transfert"
+      echec "journaux : $chemin différent à l'arrivée"
+    fi
+    chmod 644 "$cible.transfert"
+    mv "$cible.transfert" "$cible"
+    fait "$chemin copié — SHA-256 $distant, égale des deux côtés"
+  done <"$TRAVAIL/journaux"
+  if [[ $INDEX_MODIFIE == 1 ]]; then
+    lignes_ajoutees_index journaux
+    while IFS= read -r ligne; do
+      if grep -qxF -- "$ligne" "$DEPOT/$INDEX_JOURNAL"; then
+        deja "index : une ligne du serveur, déjà au poste"
+      else
+        [[ -z $(tail -c1 "$DEPOT/$INDEX_JOURNAL") ]] || printf '\n' >>"$DEPOT/$INDEX_JOURNAL"
+        printf '%s\n' "$ligne" >>"$DEPOT/$INDEX_JOURNAL"
+        fait "index : une ligne du serveur ajoutée au poste"
+      fi
+    done <"$TRAVAIL/index.ajouts"
+  fi
+  journal "journaux : $n journal(aux) du serveur, chacun au poste à la même empreinte ; à commiter, puis l'étiquette, puis l'étape clone"
+}
+
+# clone : le clone du serveur remis au propre, puis avancé à l'étiquette. Seulement si
+# chaque journal du serveur est au poste ET dans l'étiquette, à la même empreinte, et
+# chaque ligne ajoutée à l'index du serveur dans l'index de l'étiquette.
+etape_clone() {
+  local tag=$ETIQUETTE_CLONE chemin distant dans_tag au_poste ligne commit tete n=0
+  [[ -n $tag ]] || echec "clone : TRANSFERT_ETIQUETTE n'est pas donnée"
+  [[ $tag =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || echec "clone : étiquette refusée : $tag"
+  serveur "cd $CLONE_SERVEUR && git fetch --quiet --tags origin" || echec "clone : git fetch au serveur, code $?"
+  [[ $(serveur "cd $CLONE_SERVEUR && git cat-file -t refs/tags/$tag 2>/dev/null || :") == tag ]] ||
+    echec "clone : $tag absente du clone du serveur, ou légère"
+  ecarts_du_clone clone
+  # Les preuves, toutes, avant de retirer quoi que ce soit.
+  while IFS= read -r chemin; do
+    n=$((n + 1))
+    distant="$(sha_serveur "$chemin")" || echec "clone : $chemin, code $?"
+    au_poste=""
+    [[ -e $DEPOT/$chemin ]] && au_poste="$(sha256sum <"$DEPOT/$chemin" | cut -d' ' -f1)"
+    [[ $au_poste == "$distant" ]] ||
+      echec "clone : $chemin n'est pas au poste à la même empreinte — jouez l'étape journaux d'abord ; rien n'est retiré"
+    dans_tag="$(serveur "cd $CLONE_SERVEUR && { git cat-file -e refs/tags/$tag:$chemin 2>/dev/null && git show refs/tags/$tag:$chemin | sha256sum | cut -d' ' -f1; } || :")"
+    [[ $dans_tag == "$distant" ]] ||
+      echec "clone : $chemin absent de $tag ou différent — commitez les journaux et posez l'étiquette d'abord ; rien n'est retiré"
+  done <"$TRAVAIL/journaux"
+  if [[ $INDEX_MODIFIE == 1 ]]; then
+    lignes_ajoutees_index clone
+    serveur "cd $CLONE_SERVEUR && git show refs/tags/$tag:$INDEX_JOURNAL" >"$TRAVAIL/index.etiquette" ||
+      echec "clone : index de $tag illisible, code $?"
+    while IFS= read -r ligne; do
+      grep -qxF -- "$ligne" "$TRAVAIL/index.etiquette" ||
+        echec "clone : une ligne de l'index du serveur manque à $tag — rien n'est retiré"
+    done <"$TRAVAIL/index.ajouts"
+  fi
+  journal "clone : $n journal(aux) du serveur, chacun au poste et dans $tag à la même empreinte"
+  # Alors seulement.
+  while IFS= read -r chemin; do
+    serveur "rm -f $CLONE_SERVEUR/$chemin" || echec "clone : $chemin, code $?"
+  done <"$TRAVAIL/journaux"
+  if [[ $INDEX_MODIFIE == 1 ]]; then
+    serveur "cd $CLONE_SERVEUR && git checkout --quiet HEAD -- $INDEX_JOURNAL" || echec "clone : index, code $?"
+  fi
+  serveur "cd $CLONE_SERVEUR && git merge --quiet --ff-only refs/tags/$tag" ||
+    echec "clone : avance rapide impossible jusqu'à $tag, code $?"
+  [[ -z $(serveur "cd $CLONE_SERVEUR && git status --porcelain --untracked-files=all") ]] ||
+    echec "clone : le clone du serveur n'est pas propre après l'avance"
+  commit="$(serveur "cd $CLONE_SERVEUR && git rev-parse refs/tags/$tag^{commit}")"
+  tete="$(serveur "cd $CLONE_SERVEUR && git rev-parse HEAD")"
+  [[ -n $commit && $commit == "$tete" ]] || echec "clone : HEAD du serveur n'est pas $tag"
+  fait "clone du serveur propre, à $tag (${commit:0:12})"
+}
+
 # --- Principal ----------------------------------------------------------------------
 
-ETAPES=(verifier temoin images publiques pgpass roles base fichiers adapter modele sonde preuve nettoyer)
+ETAPES=(verifier temoin images publiques pgpass roles base fichiers adapter modele sonde preuve nettoyer journaux clone)
 
 principal() {
   (($# > 0)) || { echo "usage : transferer.sh <étape>… (${ETAPES[*]})" >&2; exit 2; }

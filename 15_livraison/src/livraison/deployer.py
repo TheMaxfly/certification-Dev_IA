@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from livraison import cibles, depot, images, journal, sante
+from livraison import cibles, depot, images, journal, registre, sante
 from livraison.cibles import Cible
 from livraison.codes import Arret, Code
 from livraison.depot import Etiquette
@@ -387,6 +387,7 @@ def deployer(
     a_blanc: bool = False,
     relire: Relecture | None = None,
     hote: str = cibles.HOTE_DEFAUT,
+    secours: str | None = None,
 ) -> Code:
     cible = cibles.lire(nom, hote=hote)
     if a_blanc:
@@ -396,10 +397,13 @@ def deployer(
     exiger_autre_arretee(o, cible)
     exiger_fichiers(o, cible)
     presentes = images.presentes(o, liste)
+    derogation = registre.exiger_provenance(o, etiquette.nom, presentes, secours)
     exiger_migrations_appliquees(o, cible)
     at = sante.attendus(o, etiquette.nom, cible)
     entree = nouvelle_entree(o, cible, etiquette, "déploiement")
     entree.images = images.avec_construction(o, etiquette.nom, presentes)
+    if derogation:
+        entree.notes.append(derogation)
     entree.migrations_avant = texte_migrations(o, cible.base)
     entree.compteur_avant = compteur(o, cible)
     tournaient = en_marche(o, cible.projet)
@@ -436,6 +440,15 @@ def a_blanc_deployer(o: Outils, cible: Cible) -> Code:
         (
             "images présentes",
             lambda: images.presentes(o, images.images_de(o, reference)),
+        ),
+        (
+            "images venues du registre",
+            lambda: registre.exiger_provenance(
+                o,
+                reference,
+                images.presentes(o, images.images_de(o, reference)),
+                None,
+            ),
         ),
         ("migrations appliquées", lambda: exiger_migrations_appliquees(o, cible)),
     ]

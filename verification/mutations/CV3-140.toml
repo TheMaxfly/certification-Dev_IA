@@ -1,0 +1,8 @@
+id = "CV3-140"
+origine = "Corpus v3, spec 07, bloc B2 (2026-12-12) — une ligne doublée dans la liste des homonymes admis : le module 11, qui n'en fige plus le compte, doit la voir par ses propriétés (dette 12)"
+fichier = "database/donnees/corpus_homonymes_admis.csv"
+avant = '''critique_libraire:3,92fc8f5714d4a760,personnage'''
+apres = '''critique_libraire:3,92fc8f5714d4a760,personnage
+critique_libraire:3,92fc8f5714d4a760,personnage'''
+dossier = "11_api_modele"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_pseudonymes.py", "-k", "liste_versionnee"]

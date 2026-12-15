@@ -1,0 +1,7 @@
+id = "CV3-101"
+origine = "Corpus v3, spec 04, bloc D (2026-12-10) — --regle passé aussi aux candidats du v2 : leurs commandes changeraient"
+fichier = "14_chaine/src/chaine/candidat.py"
+avant = '''        return None if self.regle_par_defaut else self.regle'''
+apres = '''        return self.regle'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_candidats_v2.py", "-k", "gardent_leurs_commandes"]

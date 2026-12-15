@@ -1,0 +1,11 @@
+id = "CV3-146"
+origine = "Corpus v3, spec 07, bloc B6 (2026-12-12) — le contrôle des fichiers de la sonde revenu à l'échantillon de l'encodage 3 : livrer vérifierait un autre fichier que celui que la sonde du staging monte (P2, condition 2)"
+fichier = "15_livraison/src/livraison/cibles.py"
+avant = '''    echantillon = (
+        racine / DOSSIER_PROJET / cible.echantillon_sonde
+        if cible.echantillon_sonde
+        else racine / ECHANTILLON_SONDE
+    )'''
+apres = '''    echantillon = racine / ECHANTILLON_SONDE'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_cibles.py", "-k", "encodage_4_de_la_preproduction"]

@@ -1,0 +1,7 @@
+id = "SRV-48"
+origine = "Serveur, spec 07 bis (2026-12-08) — un motif de chemin qui ne nomme pas de paquet, admis dans la liste"
+fichier = "15_livraison/src/livraison/relecture.py"
+avant = '''        if m is None or not NOM_DE_PAQUET.fullmatch(m["paquet"]):'''
+apres = '''        if m is None:'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_relecture.py"]

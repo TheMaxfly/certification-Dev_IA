@@ -1,0 +1,7 @@
+id = "CV3-130"
+origine = "Corpus v3, spec 06, bloc B1 (2026-12-11) — le code de la commande ssh plus lu : un serveur qui ne répond pas, ou une connexion refusée, irait jusqu'aux contrôles du dump"
+fichier = "14_chaine/src/chaine/environnement.py"
+avant = '''    if lecture.code != 0:'''
+apres = '''    if False:'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_environnement.py", "-k", "lecture_du_serveur_en_echec"]

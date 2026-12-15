@@ -1,0 +1,7 @@
+id = "SRV-45"
+origine = "Serveur, spec 07 bis (2026-12-08) — la relecture aveugle aux mentions"
+fichier = "15_livraison/src/livraison/relecture.py"
+avant = '''trouver textes mention "mention d'un assistant ou d'un co-auteur" -i -E \'''
+apres = ''': trouver textes mention "mention d'un assistant ou d'un co-auteur" -i -E \'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_relecture.py"]

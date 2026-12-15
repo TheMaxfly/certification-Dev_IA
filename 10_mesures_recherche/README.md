@@ -49,7 +49,9 @@ accompagne chaque résultat.
 Une entité est la **série du catalogue** quand le fragment y est rattaché, sinon
 l'**identifiant Kitsu** de son document. Le rattachement n'est pas écrit ici : il
 est `SQL_RATTACHEMENT` de `05_.../src/evaluation/atteignabilite.py`, chargé tel
-quel depuis son fichier. Score d'une entité = le meilleur de ses fragments ;
+quel depuis son fichier — quatre sources depuis le corpus v3 (critique, résumé de
+série, synopsis Kitsu, critique de libraire) ; un fragment d'une source inconnue
+arrête la mesure (« fragment sans entité »). Score d'une entité = le meilleur de ses fragments ;
 toutes les entités occupent un rang (38 028 au 2026-10-07), sans filtre sur le
 catalogue ; classement exact sur les 66 290 fragments ; égalités départagées par
 l'identifiant croissant (la série d'abord à nombre égal).
@@ -254,6 +256,67 @@ uv run python -m mesures_recherche.journal_promotions etat
 - **Le journal** `bench.promotions` est en ajout seul : la base contrôle chaque ligne
   (encodage terminé, précédent = encodage en service, pas déjà en service).
 
+### La règle désignée, la règle du corpus v3
+
+```bash
+# le verdict avec la règle du v3 (sans --regle : celle du v2, et la même sortie qu'avant)
+uv run python -m mesures_recherche.promotion --run <run_id> --sortie resultats/v3.json \
+    --regle config/promotion_corpus_v3.toml
+# la décision, confrontée à la même règle
+uv run python -m mesures_recherche.journal_promotions promouvoir --encodage N \
+    --run <run_id> --regle config/promotion_corpus_v3.toml --motif "…" --par Max
+```
+
+- **La règle désignée** (`--regle`, sur `promotion`, `journal_promotions promouvoir`
+  et `refuser`) : un fichier sous `config/` du module, **suivi par git**
+  (`configuration.exiger_suivi`), sinon refusé, nommé, avant toute lecture de la base.
+  Sans l'option, la règle du v2 : la sortie rendue est celle d'avant l'option, à
+  l'octet (`tests/sorties_figees/verdict_sans_regle_designee.json`, produite par le
+  code d'avant, avec son commit d'origine). Les garde-fous de la comparaison valent
+  pour toute règle : corpus du run égal à celui de la règle, encodage mesuré hors
+  service, référence conforme, règle identique à celle du commit de la mesure, run
+  pourvu d'un commit.
+- **La règle du v3** (`config/promotion_corpus_v3.toml`), commitée seule, après la
+  commande qui la lit et avant toute mesure du v3 : mesure 8, corpus `v3`, face à la
+  mesure 8 de l'encodage en service (31 / 21 / 10) ; promotion proposée si global ≥ 31
+  **et** reconnaissance ≥ 20. L'hypothèse (proposition ≥ 9, reconnaissance 20 à 22,
+  global 30 à 32) **n'est pas le seuil** : un global de 30 est dans l'hypothèse et
+  sous le seuil, refus proposé.
+
+### Le contrôle de démonstration (corpus v3)
+
+```bash
+uv run python -m mesures_recherche.demonstration --encodage N \
+    --questions config/<questions>.toml --sortie resultats/demonstration.json
+```
+
+- **Distinct de la règle** : le jeu gelé ne vise aucune critique de libraire ; ce
+  contrôle dit, pour une à trois questions écrites avant la mesure, si le document
+  visé remonte. Il ne change pas le verdict de la règle, il s'ajoute au rapport.
+- **Le fichier de questions** : sous `config/`, suivi par git et **commité sans
+  modification depuis** ; pour chaque question, son texte et la clé du document
+  attendu. `config/demonstration_exemple.toml` : deux questions factices, pour les
+  tests ; les questions réelles se commitent avant la mesure, dans un fichier à elles.
+- **Le classement est celui de la mesure 8**, sur l'encodage désigné : la série du
+  document doit être dans les **dix** premières, et un de ses fragments parmi les
+  **trois** premiers passages de sa série (`recherche.passages` : score décroissant,
+  puis `chunk_id` croissant). Refus nommés avant tout appel au service : document
+  absent du corpus, sans fragment rattaché à une série du catalogue, question
+  incomplète.
+- **Rien en base** (session en lecture seule), rien dans MLflow ; la sortie ne porte
+  aucun texte : le rang de la question dans le fichier, la clé du document, des
+  identifiants, des rangs, des scores, l'empreinte et le commit du fichier.
+
+### Relevé : l'API du modèle et un passage de libraire
+
+Relevé le 2026-12-10, non corrigé ici : l'API (module 11) charge le rattachement par
+ce module ; elle classe donc la série d'une critique de libraire, mais sa table des
+types de documents ne connaît pas encore `critique_libraire` : un passage retenu qui
+en vient rend aujourd'hui une erreur interne (500). L'API sert le corpus v2, qui n'en
+contient pas ; c'est à régler avant de servir un corpus qui en contient. Son image
+copie `atteignabilite.py` et le paquet de ce module : leurs changements changent les
+sources de l'image.
+
 ### Retour arrière — une commande, une ligne au journal
 
 ```bash
@@ -312,4 +375,10 @@ candidats ; inscription des runs d'E2 dans `eval_runs` ; règle de promotion, ve
 aux bornes, comparaison et ses garde-fous (dont l'encodage en service) ; journal
 des promotions : promouvoir, refuser, dérogation exigée ou refusée, retour arrière
 (la vue et la résolution de l'encodage suivent), retour vers un encodage jamais
-servi refusé par la base.
+servi refusé par la base. Corpus v3 : fragment de libraire rattaché à sa série,
+source inconnue toujours refusée ; règle désignée (sans option, la sortie figée
+d'avant, à l'octet ; hors de `config/` ou non suivie : refusée ; le journal aussi) ;
+règle du v3 (lecture, seuils, hypothèse qui n'est pas le seuil ; verdict par la
+commande, run du v2 et run en service refusés, garde-fous un à un) ; contrôle de
+démonstration (tenue, série hors des dix, document hors des trois, départage,
+refus nommés, fichier non commité ou modifié, lecture seule, aucun texte en sortie).

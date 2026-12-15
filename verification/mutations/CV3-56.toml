@@ -1,0 +1,7 @@
+id = "CV3-56"
+origine = "Corpus v3, spec 03, bloc C (2026-12-10) — l'en-tête d'une critique de libraire garde les sauts de ligne du nom, du titre ou du tome (05)"
+fichier = "05_nettoyage_agregation_bdd/src/corpus/construire_version.py"
+avant = '''    return " ".join(valeur.split())'''
+apres = '''    return valeur'''
+dossier = "05_nettoyage_agregation_bdd"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_corpus_version.py", "-k", "test_l_entete_tient_sur_une_ligne"]

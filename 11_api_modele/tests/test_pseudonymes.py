@@ -116,11 +116,26 @@ def test_seuls_des_nombres_sortent():
     assert NOM not in repr(noms) and AUTRE not in repr(noms)
 
 
-def test_la_liste_versionnee_des_homonymes_se_lit():
-    admis = pseudonymes.lire_homonymes()
+#: Les préfixes des documents qu'une entrée peut désigner (corpus v1, v2, v3).
+PREFIXES_ADMIS = {"ms_review", "kitsu", "critique_libraire"}
 
-    assert len(admis) == 155  # rapport de l'étape 1 : 155 occurrences admises
-    assert all(len(h) == 16 for _, h in admis)
+
+def test_la_liste_versionnee_des_homonymes_se_lit():
+    """Des propriétés, pas un compte : le compte est figé au seul module 05,
+    propriétaire de la liste (dette 12 du corpus v3, spec 07). Ajouter un homonyme ne
+    demande plus qu'une correction, là-bas."""
+    admis = pseudonymes.lire_homonymes()
+    with pseudonymes.FICHIER_HOMONYMES.open(encoding="utf-8") as f:
+        lignes = [x for x in f.read().splitlines()[1:] if x.strip()]
+    motifs = {x.rsplit(",", 1)[1] for x in lignes}
+
+    assert admis, "liste vide"
+    assert len(admis) == len(lignes), "aucun doublon : une ligne, un couple"
+    assert motifs <= set(pseudonymes.methode().MOTIFS_HOMONYMIE)
+    for doc_key, h in admis:
+        prefixe, _, identifiant = doc_key.partition(":")
+        assert prefixe in PREFIXES_ADMIS and identifiant.isdigit()
+        assert len(h) == 16 and all(c in "0123456789abcdef" for c in h)
 
 
 # --------------------------------------------------------------------------- #
@@ -135,7 +150,7 @@ def test_l_api_garde_la_liste_en_memoire_et_n_en_dit_que_des_nombres(
     with TestClient(application) as client:
         etat = client.app.state.etat  # type: ignore[attr-defined]
         assert etat.pseudonymes.nb_noms == len(AUTEURS)
-        assert etat.pseudonymes.nb_admis == 155
+        assert etat.pseudonymes.nb_admis == len(pseudonymes.lire_homonymes())
 
     lignes = "\n".join(FormatJson().format(r) for r in caplog.records)
     assert f'"pseudonymes": {len(AUTEURS)}' in lignes

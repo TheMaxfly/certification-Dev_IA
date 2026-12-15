@@ -1,0 +1,7 @@
+id = "SRV-55"
+origine = "Serveur, spec 07 bis (2026-12-08) — la garde de visibilité absente : un paquet public ne serait pas vu"
+fichier = "15_livraison/src/livraison/registre.py"
+avant = '''        garde_de_visibilite(o, ref, vide)'''
+apres = '''        pass'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_registre.py"]

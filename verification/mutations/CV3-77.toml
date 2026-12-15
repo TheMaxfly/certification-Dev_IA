@@ -1,0 +1,7 @@
+id = "CV3-77"
+origine = "Corpus v3, spec 04, bloc B2 (2026-12-10) — une occurrence non admise dans un ajout acceptée : l'export porterait un pseudonyme en clair"
+fichier = "09_service_embedding/src/service_embedding/equivalence.py"
+avant = '''elif (doc_key, h) in admis:'''
+apres = '''elif True:'''
+dossier = "09_service_embedding"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_equivalence_derivee.py", "-k", "test_un_pseudonyme_non_admis_refuse_l_export_sans_le_nommer"]

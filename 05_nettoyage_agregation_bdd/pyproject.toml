@@ -39,6 +39,11 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.pytest.ini_options]
+# Les tests du module, et eux seuls : un fichier `test_*.py` laissé sous `data/`
+# (rapports, essais, hors dépôt) n'est jamais ramassé.
+testpaths = ["tests"]
+
 [tool.ruff]
 line-length = 88
 target-version = "py311"

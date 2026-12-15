@@ -1,0 +1,9 @@
+id = "CV3-110"
+origine = "Corpus v3, spec 04, bloc E (2026-12-11) — un encodage dérivé vérifié par l'égalité de l'API, que seule la spec 05 sait jouer, au lieu du rejeu de sa mesure"
+fichier = "14_chaine/src/chaine/deployer.py"
+avant = '''    return Verification(
+        "rejeu",'''
+apres = '''    return Verification(
+        "api",'''
+dossier = "14_chaine"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_deployer.py", "-k", "passe_sa_regle"]
