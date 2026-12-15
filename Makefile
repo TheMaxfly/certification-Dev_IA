@@ -196,6 +196,8 @@ chaine-etat:
 # La livraison continue (module 15) : construire à l'étiquette, déployer par cible, santé,
 # retour arrière, arrêt. Depuis main, à l'étiquette annotée ; une cible à la fois. HOTE ne
 # va qu'aux actions qui ont l'option --hote : `construire` n'a pas d'hôte, il l'ignore.
+# ETIQUETTE ne va qu'à `sante`, la seule action qui a --etiquette : le workflow `images`
+# la pose dans l'environnement, que `make` importe, avant `construire`, `relire`, `publier`.
 ACTIONS_HOTE = deployer sante retour arreter etat
 LIVRER = cd 15_livraison && uv run --quiet --locked --no-env-file livrer
 
@@ -204,7 +206,7 @@ livrer:
 		$(if $(and $(HOTE),$(filter $(ACTION),$(ACTIONS_HOTE))),--hote $(HOTE)) \
 		$(if $(VERS),--vers "$(VERS)") \
 		$(if $(MOTIF),--motif "$(MOTIF)") $(if $(RECONSTRUIRE),--reconstruire) \
-		$(if $(ETIQUETTE),--etiquette "$(ETIQUETTE)") $(if $(A_BLANC),--a-blanc) \
+		$(if $(and $(ETIQUETTE),$(filter $(ACTION),sante)),--etiquette "$(ETIQUETTE)") $(if $(A_BLANC),--a-blanc) \
 		$(if $(REGISTRE),--registre) $(if $(AMORCER),--amorcer) \
 		$(if $(SECOURS),--secours "$(SECOURS)") $(if $(IMAGE),--image "$(IMAGE)")
 
