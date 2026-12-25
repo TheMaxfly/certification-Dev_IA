@@ -13,6 +13,7 @@ seule fois, à l'étiquette, les relit et les publie sur le registre de GitHub
 make livrer ACTION=tirer                           # les images de l'étiquette, du registre ; AMORCER=1 : une fois par hôte
 make livrer ACTION=deployer CIBLE=staging          # A_BLANC=1 : ce qui serait fait
 make livrer ACTION=deployer CIBLE=staging HOTE=serveur   # le profil d'hôte du serveur
+make livrer ACTION=deployer CIBLE=staging HOTE=serveur SWAGGER=1   # la documentation de l'API ouverte (0.7.0)
 make livrer ACTION=sante    CIBLE=production       # ETIQUETTE=… : la référence jugée
 make livrer ACTION=retour   CIBLE=production VERS=chaine-livraison MOTIF="…"
 make livrer ACTION=arreter  CIBLE=staging
@@ -54,10 +55,10 @@ locales, comme avant.
 
 **La production en cours, au 8 décembre 2026, a été livrée par l'ancien chemin** : ses
 images ont été construites sur le poste et transférées au serveur par
-`transferer.sh images`, à l'étiquette `serveur-acces`. La chaîne par le registre
-s'éprouve jusqu'au staging du poste, à la livraison `livraison-registre` ; sa première
-utilisation sur le serveur est écrite, non jouée (« La première utilisation sur le
-serveur »).
+`transferer.sh images`, à l'étiquette `serveur-acces`. La chaîne par le registre a été
+jouée jusqu'au staging du poste le 15 décembre 2026, à l'étiquette `corpus-v3-1`
+(« La première utilisation du registre, au poste ») ; sa première utilisation sur le
+serveur est écrite, non jouée (« La première utilisation sur le serveur »).
 
 **Construire** exige un arbre propre, sur `main`, exactement à une étiquette annotée
 (`git describe --exact-match`) ; dans le workflow (`--registre`), la tête détachée est
@@ -129,7 +130,9 @@ est un retour arrière proposé au mainteneur.
 - l'encodage servi, égal à l'encodage en service de la base ;
 - `migrate.py status` : 0 en attente ;
 - en production, toutes les cibles de Prometheus `up`, **sur un relevé postérieur au
-  lever**.
+  lever** ;
+- avec l'option `--swagger` (0.7.0), quatre contrôles de plus (« La documentation de l'API
+  sur le serveur »).
 
 **Prometheus juge sur un relevé postérieur au lever.** Juste après un `up`,
 `/api/v1/targets` porte encore, un temps, le relevé d'avant — celui du conteneur quitté,
@@ -310,14 +313,43 @@ du poste au serveur, puis
 
 ### Installer, configurer et tester la chaîne
 
-1. **Le workflow** ne demande rien. Son jeton est celui de GitHub (`GITHUB_TOKEN`), avec
-   `packages: write` sur la seule tâche qui publie. Il crée les paquets à la première
-   publication, liés au dépôt par l'étiquette `org.opencontainers.image.source`.
-2. **La visibilité des paquets** : privés. Elle se relit sur la page des paquets du
-   compte, ou par la garde de `publier` à chaque poussée.
+1. **Le workflow** : son jeton est celui de GitHub (`GITHUB_TOKEN`), avec
+   `packages: write` sur la seule tâche qui publie. Il pousse dans des paquets **qui
+   existent déjà**, créés privés par le mainteneur (point 2), et les lie au dépôt par
+   l'étiquette `org.opencontainers.image.source`.
+2. **La visibilité des paquets** : privés. **Un paquet que le workflow crée lui-même naît
+   public** : le dépôt est public, et le paquet en prend la visibilité. La garde de
+   `publier` l'a arrêté au premier essai (15 décembre 2026, la sonde, seule poussée) ; un
+   paquet public ne redevient pas privé, il se supprime. Les quatre paquets sont donc
+   créés d'avance, une fois, par le mainteneur :
+   - un jeton classique de portée `write:packages` **seule**, par
+     `https://github.com/settings/tokens/new?scopes=write:packages` (le formulaire
+     ordinaire coche d'office `repo` avec `write:packages`), durée la plus courte ;
+     `docker login ghcr.io --username <compte>`, le jeton tapé ;
+   - pour chaque paquet, une image sans rapport, sous une étiquette qui n'est pas une
+     version (`livrer` ne lit le registre que par version) :
+
+     ```bash
+     P=api-modele   # puis api-catalogue, application-conseiller, monitorage-sonde
+     docker tag hello-world:latest "ghcr.io/themaxfly/${P}:amorce"
+     docker push --platform linux/amd64 "ghcr.io/themaxfly/${P}:amorce"   # magasin containerd : une plateforme
+     docker image rm "ghcr.io/themaxfly/${P}:amorce"
+     ```
+
+     (`${P}`, avec les accolades : sous zsh, `$P:a` est un modificateur de chemin) ;
+   - sur la page de chaque paquet : « Private » vérifié, puis **Package settings →
+     Manage Actions access → Add Repository**, le dépôt, rôle **Write** (ajouté en
+     « Read » par défaut). Ne pas lier le paquet au dépôt à la main : la première
+     poussée du workflow le fait ;
+   - `docker logout ghcr.io`, puis le jeton supprimé sur GitHub.
+
+   La visibilité se relit sur la page des paquets du compte, ou sans identifiant :
+   `curl -s -o /dev/null -w '%{http_code}' "https://ghcr.io/token?scope=repository:themaxfly/<paquet>:pull"`
+   rend 401 pour un paquet privé, 403 pour un paquet absent, 200 pour un paquet public.
 3. **Un jeton en lecture seule par hôte** (`read:packages`), créé par le mainteneur sur
-   GitHub, puis `docker login ghcr.io` sur le poste et sur le serveur, le jeton tapé ou
-   lu sur l'entrée standard. Jamais dans le dépôt ni dans un fichier d'environnement de
+   GitHub (`https://github.com/settings/tokens/new?scopes=read:packages`), puis
+   `docker login ghcr.io` sur le poste et sur le serveur, le jeton tapé ou lu sur
+   l'entrée standard. Jamais dans le dépôt ni dans un fichier d'environnement de
    la pile.
 4. **Tester** :
    - pousser une étiquette annotée hors de `main` : la tâche `etiquette` rougit, rien
@@ -339,7 +371,7 @@ Une étiquette ne se déplace pas : on corrige, puis on pose l'étiquette suivan
 | `construire --registre`, code 20, « registre injoignable » | le registre ne répond pas | rejouer le workflow plus tard (`workflow_dispatch`) |
 | `relire`, code 90 | un constat non admis | « Quand la relecture arrête la publication » |
 | `publier`, « déjà au registre » | une version présente : elle ne se réécrit jamais | monter la version |
-| `publier`, code 90, « lisible sans identifiant » | le paquet est public | le mainteneur décide ; rien d'autre n'a été poussé |
+| `publier`, code 90, « lisible sans identifiant » | le paquet est public (créé par le workflow : il naît public) | rien d'autre n'a été poussé ; le mainteneur décide : supprimer le paquet, le recréer privé d'avance (« Installer, configurer et tester la chaîne », point 2), rejouer le workflow sur la même étiquette |
 | `publier`, code 20, poussée en échec | droits du jeton, quota, réseau | relire le journal de l'exécution, rejouer |
 
 ### Pourquoi le déploiement reste un geste
@@ -784,10 +816,46 @@ et le clone finit propre, à l'étiquette. Aucun journal ne se perd.
 L'hébergeur (une machine virtuelle louée, Ubuntu 24.04, 4 processeurs virtuels et 8 Go)
 est hors de ce module.
 
+## La première utilisation du registre, au poste — jouée le 15 décembre 2026
+
+La livraison du corpus v3 est la première à passer par le workflow `images`. Ce qui a été
+joué, dans l'ordre, et ce que chaque pas a appris :
+
+1. **`corpus-v3`** (`8c9ee18`) : workflow rouge à « Construire », rien construit ni
+   publié. Le workflow pose `ETIQUETTE` dans l'environnement, et le `Makefile` passait
+   `--etiquette` à toute action de `livrer`, que `construire` refusait. Correctif : le
+   `Makefile` ne passe `--etiquette` qu'à `sante`, et un test joue chaque commande du
+   workflow avec l'environnement qu'il pose. `corpus-v3` reste en place.
+2. **`corpus-v3-1`** (`2c61b0f`) : construire et relire verts (aucun constat non admis) ;
+   « Publier » rouge, code 90 : la sonde, poussée la première, **lisible sans
+   identifiant** — le paquet, créé par le workflow, était né public. Rien d'autre
+   poussé. Le paquet a été supprimé, puis les quatre créés privés d'avance
+   (« Installer, configurer et tester la chaîne », point 2).
+3. **Rejeu sur `corpus-v3-1`** (`workflow_dispatch`) : vert ; les quatre images
+   construites, relues, publiées ; après chaque poussée, la lecture sans identifiant
+   refusée. Les paquets restent privés.
+
+   | Image | Version | Empreinte au registre |
+   |---|---|---|
+   | `api-modele` | 1.5.2 | `sha256:25fcdda44c23452d9458ac5b3e1744f56f7c769b3a33be3d491b1caba2088834` |
+   | `api-catalogue` | 0.7.3 | `sha256:dd0ea758c26da223696ccb17c70a3206c19d053927b864873c0fd9c9a8d2ac6a` |
+   | `application-conseiller` | 0.9.4 | `sha256:c622b93ffe39ba6d94d8d3ef3dff6e83051653387c620d0749fdb1cf01187ae3` |
+   | `monitorage-sonde` | 0.5.1 | `sha256:e80f74342cf6425bd01c41e474fc06a75fb65efe6234b98421f03b7ff7e2a61d` |
+
+4. **Au poste** : `docker login ghcr.io` avec le jeton `read:packages` ; `tirer` refusé
+   comme attendu (le catalogue et l'application, construits sur le poste avant le
+   registre, différaient) ; `tirer AMORCER=1` : l'API et la sonde tirées, le catalogue
+   et l'application amorcés, les anciennes gardées sous `…-avant-registre`. Les images
+   locales ont l'empreinte du registre.
+5. **Second rejeu** : vert, les quatre « déjà au registre », rien construit ni publié.
+6. **Staging** (`CIBLE=staging HOTE=serveur`), à blanc puis réel : santé verte, API
+   1.5.2 sur l'encodage 4 du corpus v3, application 0.9.4
+   ([journal](journal/20261215T085657Z_staging_corpus-v3-1.md)) ; puis `arreter`.
+
 ## La première utilisation sur le serveur — écrite, non jouée
 
-**Rien de cette section n'a été joué.** À la livraison `livraison-registre`, la chaîne
-par le registre s'éprouve jusqu'au staging du poste ; la production reste à
+**Rien de cette section n'a été joué.** À la livraison `corpus-v3-1`, la chaîne par le
+registre a été jouée jusqu'au staging du poste (section précédente) ; la production reste à
 `serveur-acces`, livrée par l'ancien chemin : images construites sur le poste, transférées
 par `transferer.sh images`.
 Le système servira à la première nécessité : une image à changer sur le serveur, ou une
@@ -968,6 +1036,121 @@ Le geste ordinaire, depuis la console de l'hébergeur ; rien d'autre n'est à la
 Les règles d'alerte de Grafana (module 13) envoient leurs propres courriels, plus
 détaillés, sur la qualité et l'application.
 
+## La documentation de l'API sur le serveur (0.7.0)
+
+L'API du modèle porte une page de documentation interactive (Swagger, `/v1/docs`) : on y
+lit le contrat et on y joue une requête. En staging et en production, elle est **fermée**
+et l'API n'est publiée nulle part. Une option de `livrer` l'ouvre sur le serveur, le temps
+d'une démonstration, pour qui tient un accès SSH à la machine.
+
+**Ce que l'option ouvre** : la page, et le port de l'API sur l'adresse locale du serveur,
+`127.0.0.1:8010`.
+
+**Ce qu'elle n'ouvre pas** :
+
+- rien sur l'adresse publique : ni le proxy ni le pare-feu ne changent ;
+- aucune route protégée : la page, le contrat qu'elle affiche et `/v1/sante` répondent
+  sans clé ; `/v1/info`, `/v1/recherche`, `/v1/reponse` et `/v1/verification` en exigent
+  une (401 sinon) ;
+- ni `/metrics` (404 attendu par ce port, à mesurer en staging), ni le contrôle
+  d'exploitation des modèles.
+
+### L'ouvrir, la vérifier, la refermer
+
+Sur le serveur, depuis son clone, par `bash -lc` comme les autres commandes (« La cible
+serveur ») :
+
+```bash
+make livrer ACTION=deployer CIBLE=production HOTE=serveur SWAGGER=1 A_BLANC=1   # dit si l'option est demandée
+make livrer ACTION=deployer CIBLE=production HOTE=serveur SWAGGER=1             # ouvre
+make livrer ACTION=sante    CIBLE=production HOTE=serveur SWAGGER=1             # 26 contrôles au lieu de 22
+make livrer-etat HOTE=serveur                                                   # ouverte, fermée ou non lue, en ce moment
+make livrer ACTION=deployer CIBLE=production HOTE=serveur                       # referme
+```
+
+- **L'option se demande à chaque geste.** Un `deployer` sans elle, ou un `retour`, joué
+  avant la démonstration, **referme la page**. L'oubli ferme, il n'ouvre jamais.
+- **Elle ne vient que de la ligne de commande.** Une variable `SWAGGER` exportée dans le
+  terminal est ignorée ; une valeur autre que `1` est refusée.
+- **Elle n'est admise que sur l'hôte `serveur`** (code 20 sinon). Sur le poste, la même
+  page s'ouvre par `make demo-direct`.
+- **Un redémarrage de la machine ne la referme pas.** Docker relance le conteneur tel
+  qu'il était, page et port compris : après la démonstration, la refermer est un geste.
+- **Seul le conteneur de l'API devrait être recréé** (à mesurer en staging, avec la durée
+  de la coupure). Le temps que l'API charge ses vecteurs, l'application reste debout mais
+  ne répond pas aux questions. Au-delà d'une minute, les alertes du module 13 peuvent
+  envoyer un courriel.
+
+**Quatre contrôles de plus avec l'option**, joués sans clé : `/v1/docs` rend 200 ; le port
+de l'API n'est lié qu'à `127.0.0.1:8010` ; `/v1/info` sans clé rend 401 ; `/metrics` rend
+404. Sans l'option, `sante` ne cherche pas la page, même ouverte : c'est `etat` qui dit
+l'état réel, lu sur le port que Docker publie. Le journal porte, à chaque passage, la
+ligne « Documentation de l'API » : `ouverte (127.0.0.1:8010)` ou `fermée`.
+
+**Ce que dit `etat`**, pour une cible en marche :
+
+| Ligne | Ce qu'elle veut dire |
+|---|---|
+| `ouverte (127.0.0.1:8010)` | Docker publie le port de l'API à cette adresse ; `adresse non locale` à sa place est une anomalie : refermer |
+| `fermée` | Docker a répondu, et ne publie pas ce port |
+| `non lue (<cause>)` | la lecture a échoué (conteneur absent, Docker injoignable) : **la page est peut-être ouverte** ; lever la cause, puis relire |
+
+### La joindre par un tunnel
+
+Depuis le poste de la démonstration, port 8010 libre (aucune pile locale) :
+
+```bash
+ssh -N -L 8010:127.0.0.1:8010 <serveur>    # puis http://127.0.0.1:8010/v1/docs dans le navigateur
+```
+
+Un second `-L` joint Grafana par le même tunnel.
+
+### Ce qu'on y exécute
+
+- **`POST /v1/reponse` est payant** : chaque « Execute » appelle un modèle de langage.
+- **`POST /v1/verification` ne s'exécute pas** pendant une démonstration : il appelle les
+  fournisseurs avec leurs clés, et sa réponse nomme les variables qui les portent.
+- `GET /v1/info` et `POST /v1/recherche` n'appellent aucun modèle de langage.
+
+### Poser une clé réservée, la révoquer
+
+La page ne garde aucune clé : on la saisit dans « Authorize », et un rechargement
+l'efface. L'extrait `curl` qu'elle affiche après une requête **montre la clé en clair** :
+d'où une clé réservée à la démonstration, révoquée ensuite.
+
+1. **Poser** : sur la machine, ajouter `,<nom>:<valeur>` **à la fin** de `API_MODELE_CLES`
+   dans `11_api_modele/.env` : `livrer sante` emploie la première clé, qui ne doit pas
+   changer. Le nom s'écrit en minuscules, chiffres, `_` et `-` ; la valeur vient de
+   `openssl rand -hex 32`. Une entrée fautive empêche l'API de démarrer.
+2. **Prendre effet** : l'API lit ses clés au démarrage. Le `deployer` avec `SWAGGER=1` la
+   recrée.
+3. **Révoquer** : retirer l'entrée par la commande ci-dessous, puis `deployer` — avec
+   `SWAGGER=1` pour laisser la page ouverte, sans elle pour la refermer. La clé retirée
+   rend alors 401.
+
+Le retrait se fait par cette commande, jamais par une retouche à la main : **une virgule
+laissée derrière l'entrée est un trousseau fautif, et l'API ne démarre plus**. Elle
+s'exécute à la racine du clone, dans le terminal de celui qui tient les clés ; `NOM`
+reçoit le nom de l'entrée, et vide, elle refuse. Elle n'affiche aucune clé.
+
+```bash
+( NOM= F=11_api_modele/.env
+  [ "$(grep -cE "^API_MODELE_CLES=.+,$NOM:" "$F")" = 1 ] ||
+    { echo 'refus : nom vide, clé absente, ou première du trousseau'; exit 1; }
+  sed -i -E "/^API_MODELE_CLES=/s/,$NOM:[^,]*//" "$F" &&
+    echo "retirée — reste(nt) : $(grep -cE "^API_MODELE_CLES=(.*,)?$NOM:" "$F")" )
+```
+
+Elle doit finir par `reste(nt) : 0`. Elle ne retire pas la première entrée du trousseau.
+
+La clé ne s'écrit ni dans un fichier versionné, ni dans un journal, ni dans une capture.
+
+### Ce qui a été joué
+
+**Rien encore sur une pile réelle** : ni en staging, ni sur le serveur. L'option est
+vérifiée sur doubles. Restent à mesurer la durée pendant laquelle l'API ne répond pas, et
+le 404 de `/metrics` par le port publié, déduit du réseau de Docker.
+
 ## Le journal
 
 `journal/<horodatage UTC>_<cible>_<étiquette>.md`, un fichier par déploiement ou retour,
@@ -976,6 +1159,7 @@ cible. Chaque journal porte :
 
 - qui (l'utilisateur du poste) et quand ;
 - l'étiquette et son commit ;
+- la documentation de l'API, ouverte ou fermée (0.7.0) ;
 - les images et leurs **empreintes** (et une réécriture, avec l'ancienne) ;
 - l'état des migrations avant et après ;
 - le tableau de santé, et l'attente d'un relevé de Prometheus postérieur au lever ;
@@ -1078,7 +1262,7 @@ Le registre (0.6.0) se teste sur doubles, sans aucun appel :
 - `tests/test_readme.py` : ce README, accessible, et son tableau des déclencheurs comparé
   aux déclencheurs configurés.
 
-Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-71`
+Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-86`
 (`verification/mutations/`) :
 
 - la santé qui passerait avec un service manquant ;
@@ -1138,4 +1322,10 @@ Mutations `E4V-01` à `E4V-06`, `E5V-01` à `E5V-05`, `SRV-01` à `SRV-71`
 - le geste des journaux (`SRV-66` à `SRV-71`) : `clone` qui retire un journal absent de
   l'étiquette, ou que le poste n'a pas ; qui admet un autre écart, ou une ligne d'index
   absente de l'étiquette ; `journaux` qui réécrit un journal différent ; un index qui perd
-  une ligne, admis.
+  une ligne, admis ;
+- la documentation de l'API (`SRV-72` à `SRV-86`) : option admise sur le poste ; son fichier
+  passé avant les autres, ou ajouté sans être demandé ; port publié sur toute adresse ;
+  variable en trop ; `SWAGGER` lu dans le terminal ; commande à blanc muette ; chacun des
+  quatre contrôles de santé neutralisé, ou joué sans l'option ; journal ou `etat` qui
+  disent la page fermée quand elle est ouverte ; `etat` qui la dit fermée quand la lecture
+  du port échoue.

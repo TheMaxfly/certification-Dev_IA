@@ -1,0 +1,9 @@
+id = "SRV-83"
+origine = "Serveur, spec 11 (2026-12-14) — les contrôles de l'option joués sans elle : santé rouge partout où la page est fermée"
+fichier = "15_livraison/src/livraison/sante.py"
+avant = '''    if cible.swagger:
+'''
+apres = '''    if True:
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_sante.py", "-k", "swagger_sans_l_option"]

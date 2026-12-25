@@ -26,6 +26,7 @@ from conftest import (
     cible_prometheus,
     cibles,
     cibles_sauf,
+    ouvrir_swagger,
     requete,
     sante_application,
 )
@@ -33,7 +34,7 @@ from conftest import (
 from livraison import __main__ as principal
 from livraison import deployer, journal, retour
 from livraison.codes import Arret, Code
-from livraison.outils import Outils
+from livraison.outils import Outils, Sortie
 
 
 def composes(poste: Poste) -> list[tuple[str, ...]]:
@@ -270,6 +271,95 @@ def test_etat(o: Outils, ecran):
     assert ecran[4].endswith("_production_e4-livraison.md")
 
 
+@pytest.mark.parametrize(
+    ("publies", "attendu"),
+    [
+        (["127.0.0.1:8010"], "ouverte (127.0.0.1:8010)"),
+        ([], "fermée"),
+        (["0.0.0.0:8010"], "ouverte (adresse non locale:8010)"),
+    ],
+    ids=["ouverte", "fermee", "ailleurs"],
+)
+def test_swagger_etat_lit_le_port_reellement_publie(
+    o: Outils, poste: Poste, ecran, publies: list[str], attendu: str
+):
+    """0.7.0 : `etat` n'a pas l'option ; il dit ce que Docker publie, pour la cible en
+    marche seulement, sans recopier une adresse non locale."""
+    poste.ports_api = publies
+    assert deployer.etat(o, "serveur") == Code.OK
+    lues = [e for e in ecran if "documentation de l'API" in e]
+    assert lues == [f"  documentation de l'API : {attendu}"]
+    (port,) = [c.argv for c in poste.appels if c.nom == "docker.port.api"]
+    assert port == ("docker", "port", "api-modele-api-1")
+
+
+@pytest.mark.parametrize(
+    ("refus", "cause"),
+    [
+        (
+            Sortie(1, stderr="No such container: api-modele-api-1\nune suite\n"),
+            "No such container: api-modele-api-1",
+        ),
+        (Sortie(125), "docker port, code 125"),
+    ],
+    ids=["dite", "muette"],
+)
+def test_swagger_etat_un_port_non_lu_n_est_pas_une_page_fermee(
+    o: Outils, poste: Poste, ecran, refus: Sortie, cause: str
+):
+    """Une lecture qui échoue ne dit rien de la page : « non lue », et la cause sur une
+    ligne ; le reste de l'état est donné quand même."""
+    poste.ports_api, poste.port_refus = ["127.0.0.1:8010"], refus
+    assert deployer.etat(o, "serveur") == Code.OK
+    lues = [e for e in ecran if "documentation de l'API" in e]
+    assert lues == [f"  documentation de l'API : non lue ({cause})"]
+
+
+@pytest.mark.parametrize(
+    ("swagger", "attendu"),
+    [
+        (True, "ouverte (127.0.0.1:8010) — option --swagger demandée."),
+        (False, "fermée — option --swagger non demandée."),
+    ],
+    ids=["demandee", "non demandee"],
+)
+def test_swagger_le_deploiement_reel_dit_l_option_avant_de_lever(
+    o: Outils, poste: Poste, bouclage: Bouclage, ecran, swagger: bool, attendu: str
+):
+    """La même ligne que la commande à blanc, une seule fois, juste après l'annonce du
+    déploiement : Compose n'a encore rien levé."""
+    ouvrir_swagger(poste, bouclage)
+    deployer.deployer(o, "production", hote="serveur", swagger=swagger)
+    lues = [i for i, e in enumerate(ecran) if e.startswith("Documentation de l'API")]
+    assert [ecran[i] for i in lues] == [f"Documentation de l'API : {attendu}"]
+    assert ecran[lues[0] - 1].startswith("Déploiement de e4-livraison")
+
+
+def test_swagger_l_oublier_referme(o: Outils, poste: Poste, bouclage: Bouclage):
+    """Un déploiement avec l'option, puis sans elle, puis un retour : après le premier,
+    le fichier de l'option n'est plus passé à Compose, et le journal dit « fermée »."""
+    ouvrir_swagger(poste, bouclage)
+    gestes = (
+        lambda: deployer.deployer(o, "production", hote="serveur", swagger=True),
+        lambda: deployer.deployer(o, "production", hote="serveur"),
+        lambda: retour.retour(o, "production", E4, "essai", hote="serveur"),
+    )
+    lus: list[tuple[bool, bool]] = []
+    for geste in gestes:
+        poste.appels.clear()
+        geste()
+        *_, up = composes(poste)
+        texte = (o.journal / journaux(o)[-1]).read_text(encoding="utf-8")
+        lus.append(
+            (
+                any(x.endswith(deployer.cibles.COMPOSE_SWAGGER) for x in up),
+                "| Documentation de l'API | ouverte (127.0.0.1:8010) |" in texte,
+            )
+        )
+        assert texte.count("| Documentation de l'API |") == 1
+    assert lus == [(True, True), (False, False), (False, False)]
+
+
 def test_etat_d_une_cible_eteinte_avec_le_poste_dit_le_geste(
     o: Outils, poste: Poste, ecran
 ):
@@ -299,8 +389,6 @@ def test_etat_des_reseaux_seuls_restent(o: Outils, poste: Poste, ecran):
 
 
 def test_docker_qui_ne_repond_pas(o: Outils):
-    from livraison.outils import Sortie
-
     o.lanceur = lambda c: Sortie(1, "", "absent")
     with pytest.raises(Arret, match="docker ne répond pas"):
         deployer.en_marche(o, "api-modele")
@@ -552,8 +640,6 @@ def test_un_arret_qui_laisse_des_reseaux_est_un_echec(o: Outils, poste: Poste):
 
 
 def test_docker_qui_ne_dit_pas_ce_qui_reste(o: Outils, poste: Poste):
-    from livraison.outils import Sortie
-
     appel = Poste.__call__
 
     def muet(c):
@@ -571,9 +657,9 @@ def test_l_autre_cible_est_lue_avec_le_meme_hote(o: Outils, poste: Poste, monkey
     lues: list[tuple[str, str]] = []
     lire = deployer.cibles.lire
 
-    def espion(nom, dossier=None, hote="poste"):
+    def espion(nom, dossier=None, hote="poste", **options):
         lues.append((nom, hote))
-        return lire(nom, dossier, hote)
+        return lire(nom, dossier, hote, **options)
 
     monkeypatch.setattr(deployer.cibles, "lire", espion)
     with pytest.raises(Arret, match="la cible production tourne"):

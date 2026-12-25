@@ -1,9 +1,10 @@
 # Le profil d'hôte `serveur` de `livrer` (module 15, 0.2.0) : `--hote serveur`, ou
 # LIVRER_HOTE=serveur.
 #
-# Passé EN DERNIER à `docker compose -f`, après les Compose des modules 11, 12 et 13 puis
-# le mode processeur du 11 (compose.cpu.yml) : il l'emporte sur eux. Placé avant ceux du
-# 12 et du 13, il serait sans effet sur leurs services.
+# Passé à `docker compose -f` après les Compose des modules 11, 12 et 13 puis le mode
+# processeur du 11 (compose.cpu.yml) : il l'emporte sur eux. Placé avant ceux du 12 et du
+# 13, il serait sans effet sur leurs services. Seul le fichier de l'option `--swagger`
+# (options/swagger.compose.yaml), quand elle est demandée, passe après lui.
 #
 # Il ne porte QUE la politique de redémarrage, pour les huit services de la pile : un
 # serveur relance la pile après un redémarrage de la machine. Ni image, ni port, ni

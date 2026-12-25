@@ -1,0 +1,19 @@
+# L'option `--swagger` de `livrer` (module 15, 0.7.0) : `make livrer … SWAGGER=1`, sur le
+# seul hôte `serveur`.
+#
+# Passé EN DERNIER à `docker compose -f`, après le profil d'hôte : le Compose du 12 retire
+# le port de l'API, celui-ci le remet. Il ouvre la documentation interactive de l'API du
+# modèle (`/v1/docs`) et publie l'API sur l'adresse locale de la machine, où elle ne se
+# joint que par un tunnel SSH. L'adresse et le port sont écrits en toutes lettres : aucune
+# variable ne peut les changer.
+#
+# Il ne porte rien d'autre, et un test le vérifie : ni le contrôle d'exploitation des
+# modèles, ni aucun réglage de l'API. Sans l'option, `livrer` ne le lit pas : la
+# documentation reste fermée et l'API n'est pas publiée.
+
+services:
+  api:
+    environment:
+      API_MODELE_DOCUMENTATION: "vrai"
+    ports:
+      - "127.0.0.1:8010:8010"

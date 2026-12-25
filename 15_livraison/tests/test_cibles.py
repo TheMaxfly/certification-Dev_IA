@@ -362,3 +362,74 @@ def test_un_echantillon_qui_n_est_pas_celui_de_l_encodage_est_refuse(
     with pytest.raises(Arret, match=motif) as e:
         cibles.lire("staging", ecrire(tmp_path, "staging", texte))
     assert e.value.code == Code.PREREQUIS
+
+
+# --------------------------------------------------------------------------- #
+#  0.7.0 : l'option `--swagger`, sur l'hôte `serveur` seul
+# --------------------------------------------------------------------------- #
+
+#: Les fichiers Compose de chaque hôte, écrits en toutes lettres : ce que `livrer`
+#: passait avant l'option (0.6.1).
+AVANT = {
+    "poste": (
+        "11_api_modele/docker-compose.yml",
+        "12_application/compose.yaml",
+        "13_monitorage/compose.yaml",
+    ),
+    "serveur": (
+        "11_api_modele/docker-compose.yml",
+        "12_application/compose.yaml",
+        "13_monitorage/compose.yaml",
+        "11_api_modele/compose.cpu.yml",
+        "15_livraison/hotes/serveur.compose.yaml",
+    ),
+}
+PROJETS = {"staging": "senpai-staging", "production": "api-modele"}
+
+
+def commande_avant(o: Outils, nom: str, hote: str) -> tuple[str, ...]:
+    """La commande de la 0.6.1, recomposée sans rien lire de `cibles`."""
+    argv = ["docker", "compose"]
+    for module in ("11_api_modele", "12_application", "02_api_manga"):
+        argv += ["--env-file", str(o.racine / module / ".env")]
+    argv += ["--env-file", str(MODULE / "cibles" / f"{nom}.env")]
+    argv += ["-p", PROJETS[nom]]
+    for f in AVANT[hote]:
+        argv += ["-f", str(o.racine / f)]
+    return (*argv, "up", "-d", "--no-build", "--remove-orphans")
+
+
+@pytest.mark.parametrize("hote", ["poste", "serveur"])
+@pytest.mark.parametrize("nom", cibles.NOMS)
+def test_swagger_sans_l_option_la_commande_est_celle_d_avant(
+    o: Outils, nom: str, hote: str
+):
+    """À l'octet près, pour chaque cible et chaque hôte."""
+    c = cibles.lire(nom, hote=hote)
+    up = cibles.commande_compose(c, o, "up", "-d", "--no-build", "--remove-orphans")
+    assert up.argv == commande_avant(o, nom, hote)
+    assert c.swagger is False and c.documentation == "fermée"
+
+
+@pytest.mark.parametrize("nom", cibles.NOMS)
+def test_swagger_son_fichier_passe_en_dernier_apres_le_profil_d_hote(
+    o: Outils, nom: str
+):
+    c = cibles.lire(nom, hote="serveur", swagger=True)
+    up = cibles.commande_compose(c, o, "up", "-d")
+    assert fichiers_f(up.argv) == [
+        str(o.racine / f)
+        for f in (*AVANT["serveur"], "15_livraison/options/swagger.compose.yaml")
+    ]
+    assert c.documentation == "ouverte (127.0.0.1:8010)"
+    assert (DEPOT / cibles.COMPOSE_SWAGGER).is_file()
+
+
+@pytest.mark.parametrize("nom", cibles.NOMS)
+def test_swagger_est_refusee_sur_le_poste(nom: str):
+    for hote in ({}, {"hote": "poste"}):
+        with pytest.raises(
+            Arret, match="hôte serveur seulement.*make demo-direct"
+        ) as e:
+            cibles.lire(nom, swagger=True, **hote)
+        assert e.value.code == Code.PREREQUIS

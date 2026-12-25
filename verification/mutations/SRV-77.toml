@@ -1,0 +1,9 @@
+id = "SRV-77"
+origine = "Serveur, spec 11 (2026-12-14) — une variable SWAGGER exportée dans le terminal ouvre la page sans que la commande le dise"
+fichier = "Makefile"
+avant = '''SWAGGER :=
+'''
+apres = '''SWAGGER ?=
+'''
+dossier = "15_livraison"
+commande = ["uv", "run", "--locked", "--extra", "dev", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests/test_principal.py", "-k", "swagger_le_makefile_la_passe"]
