@@ -23,3 +23,6 @@ Une ligne par déploiement, retour arrière ou arrêt, écrite par `livrer`
 | 2026-12-08 01:09:26 | staging | déploiement | `serveur-acces` | santé verte | [20261208T010926Z_staging_serveur-acces.md](20261208T010926Z_staging_serveur-acces.md) |
 | 2026-12-08 01:33:08 | production | déploiement | `serveur-acces` | santé verte | [20261208T013308Z_production_serveur-acces.md](20261208T013308Z_production_serveur-acces.md) |
 | 2026-12-15 08:56:57 | staging | déploiement | `corpus-v3-1` | santé verte | [20261215T085657Z_staging_corpus-v3-1.md](20261215T085657Z_staging_corpus-v3-1.md) |
+| 2026-12-25 08:48:16 | staging | déploiement | `serveur-swagger` | santé verte | [20261225T084816Z_staging_serveur-swagger.md](20261225T084816Z_staging_serveur-swagger.md) |
+| 2026-12-25 09:15:42 | staging | déploiement | `serveur-swagger` | santé verte | [20261225T091542Z_staging_serveur-swagger.md](20261225T091542Z_staging_serveur-swagger.md) |
+| 2026-12-25 09:23:10 | staging | déploiement | `serveur-swagger` | santé verte | [20261225T092310Z_staging_serveur-swagger.md](20261225T092310Z_staging_serveur-swagger.md) |
