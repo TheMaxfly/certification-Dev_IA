@@ -1052,7 +1052,7 @@ d'une démonstration, pour qui tient un accès SSH à la machine.
 - aucune route protégée : la page, le contrat qu'elle affiche et `/v1/sante` répondent
   sans clé ; `/v1/info`, `/v1/recherche`, `/v1/reponse` et `/v1/verification` en exigent
   une (401 sinon) ;
-- ni `/metrics` (404 attendu par ce port, à mesurer en staging), ni le contrôle
+- ni `/metrics` (404 par ce port, mesuré en staging le 25 décembre 2026), ni le contrôle
   d'exploitation des modèles.
 
 ### L'ouvrir, la vérifier, la refermer
@@ -1076,10 +1076,10 @@ make livrer ACTION=deployer CIBLE=production HOTE=serveur                       
   page s'ouvre par `make demo-direct`.
 - **Un redémarrage de la machine ne la referme pas.** Docker relance le conteneur tel
   qu'il était, page et port compris : après la démonstration, la refermer est un geste.
-- **Seul le conteneur de l'API devrait être recréé** (à mesurer en staging, avec la durée
-  de la coupure). Le temps que l'API charge ses vecteurs, l'application reste debout mais
-  ne répond pas aux questions. Au-delà d'une minute, les alertes du module 13 peuvent
-  envoyer un courriel.
+- **Seul le conteneur de l'API est recréé** (mesuré en staging : les autres gardent leur
+  identifiant et leur heure de création). Le temps que l'API recharge ses vecteurs,
+  environ 16 s mesurées, l'application reste debout mais ne répond pas aux questions.
+  Au-delà d'une minute, les alertes du module 13 peuvent envoyer un courriel.
 
 **Quatre contrôles de plus avec l'option**, joués sans clé : `/v1/docs` rend 200 ; le port
 de l'API n'est lié qu'à `127.0.0.1:8010` ; `/v1/info` sans clé rend 401 ; `/metrics` rend
@@ -1147,9 +1147,24 @@ La clé ne s'écrit ni dans un fichier versionné, ni dans un journal, ni dans u
 
 ### Ce qui a été joué
 
-**Rien encore sur une pile réelle** : ni en staging, ni sur le serveur. L'option est
-vérifiée sur doubles. Restent à mesurer la durée pendant laquelle l'API ne répond pas, et
-le 404 de `/metrics` par le port publié, déduit du réseau de Docker.
+**L'option est éprouvée en staging, sur le poste, le 25 décembre 2026, à l'étiquette
+`serveur-swagger` ; elle n'a pas été jouée sur le serveur.** Le staging se lève avec le
+profil d'hôte du serveur (`HOTE=serveur`), qui admet l'option ; son API sert la base de
+préproduction (`apimanga_preprod`, encodage 4).
+
+| Geste | Journal | Mesuré |
+|---|---|---|
+| `deployer CIBLE=staging HOTE=serveur SWAGGER=1`, une clé réservée posée en dernier | [`20261225T084816Z`](journal/20261225T084816Z_staging_serveur-swagger.md) | santé verte, 26 contrôles ; `/v1/docs` 200, avec sa politique de sécurité du contenu ; `/v1/info` sans clé 401 ; `/metrics` par le port publié 404 ; port lié à `127.0.0.1:8010` seul ; avec la clé, dans la page : `/v1/info` 200, `/v1/reponse` 200, deux séries citées, 3,6 à 3,8 s |
+| la clé retirée par la commande ci-dessus, puis le même `deployer` | [`20261225T091542Z`](journal/20261225T091542Z_staging_serveur-swagger.md) | seul le conteneur de l'API recréé ; l'API sans réponse pendant environ 16 s, l'application debout ; santé verte, 26 contrôles ; la clé retirée rend 401 (`cle_invalide`) ; une question posée dans l'application : réponse |
+| `deployer` sans l'option, puis `arreter` | [`20261225T092310Z`](journal/20261225T092310Z_staging_serveur-swagger.md) | page refermée, port non publié ; santé verte, 22 contrôles ; `etat` : « fermée » ; pile arrêtée et retirée |
+
+Au premier lever, la pile arrêtée avant, l'API répond 31,5 s après le lancement de
+`deployer`.
+
+**Sur le serveur, rien n'a été joué** : la production y reste à `serveur-acces`, sans
+l'option. Les commandes de « L'ouvrir, la vérifier, la refermer » y sont écrites, non
+jouées ; un passage demanderait d'abord d'y livrer le code de `main` (« La première
+utilisation sur le serveur »).
 
 ## Le journal
 
